@@ -244,6 +244,52 @@ class LoRA:
         return f"{self.path}:{self.strength:g}:{self.mode}"
 
 
+def _shared_runtime_root() -> Path | None:
+    """Locate the shared Tela runtime root (TELA_HOME, else <models>/../tela-runtime)."""
+    import folder_paths
+
+    configured = os.environ.get("TELA_HOME")
+    candidates = []
+    if configured:
+        candidates.append(Path(configured).expanduser())
+    # Model folders may be junctions (models_dir can point elsewhere), so
+    # probe every registered category root instead of trusting models_dir.
+    for category in ("diffusion_models", "unet", "vae", "loras"):
+        try:
+            for folder in folder_paths.get_folder_paths(category):
+                candidate = Path(folder)
+                candidates.append(candidate.parent.parent / "tela-runtime")
+                candidates.append(candidate.parent / "tela-runtime")
+        except Exception:
+            continue
+    try:
+        candidates.append(Path(folder_paths.models_dir).parent / "tela-runtime")
+    except Exception:
+        pass
+    for candidate in candidates:
+        if (candidate / "active.json").is_file():
+            return candidate
+    return None
+
+
+def _shared_executable(root: Path, name: str, approved) -> Path | None:
+    """Resolve the active runtime inside a shared root, if it is usable."""
+    try:
+        payload = json.loads((root / "active.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    version = payload.get("active")
+    if not version:
+        return None
+    executable = root / f"tela-{version}" / "bin" / name
+    if not executable.is_file():
+        return None
+    try:
+        return require_approved_executable(executable, approved)
+    except RuntimeError:
+        return None
+
+
 def find_executable() -> Path:
     root = Path(__file__).resolve().parent
     release = load_runtime_release(root)
@@ -256,6 +302,13 @@ def find_executable() -> Path:
         return require_approved_executable(executable, approved)
 
     name = "tela.exe" if sys.platform == "win32" else "tela"
+
+    # Shared runtime: one copy serves both this plugin and the H3 Director.
+    shared = _shared_runtime_root()
+    if shared is not None:
+        shared_exe = _shared_executable(shared, name, approved)
+        if shared_exe is not None:
+            return shared_exe
     if release is not None:
         managed = managed_runtime(root / ".runtime", release)
         if managed is not None:

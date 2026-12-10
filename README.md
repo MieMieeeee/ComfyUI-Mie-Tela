@@ -10,7 +10,7 @@
 
 ## What this plugin implements
 
-Generate MiniMax H3 video with audio in ComfyUI using the official Tela runtime. **Windows and Linux default to Tela v0.5.18 (cu128), with cu134 also available.** Windows GPU workflows were tested with v0.5.18. The latest version tested in native Linux GPU workflows is **v0.5.8 (cu128)**. Both Linux v0.5.18 builds passed package, ABI and CLI checks. [Runtime builds](runtime_release.json)
+Generate MiniMax H3 images and video with audio in ComfyUI using the official Tela runtime. **Windows and Linux default to Tela v0.5.18 (cu128), with cu134 also available.** Windows GPU workflows were tested with v0.5.18. The latest version tested in native Linux GPU workflows is **v0.5.8 (cu128)**. Both Linux v0.5.18 builds passed package, ABI and CLI checks. [Runtime builds](runtime_release.json)
 
 ### Capability matrix
 
@@ -18,6 +18,7 @@ Generate MiniMax H3 video with audio in ComfyUI using the official Tela runtime.
 
 | Plugin capability | Where it applies | Tela runtime requirement |
 | --- | --- | --- |
+| **MiniMax H3 Image** | Generate still images from text or add reference images. `Steps = 0` uses the checkpoint's native schedule. | Tested on Windows with v0.5.18 |
 | **FL2VA text-to-video and first/last-frame animation, Ref2VA multimodal references** | First pass. Ref2VA accepts reference images, one reference video or image sequence, and one standalone audio track with all approved runtimes. | All approved runtimes |
 | **Ref2VA first- and last-frame locks** | First pass and refinement. Lock either end while keeping up to nine ordinary reference pictures. | First-pass locks require v0.5.1 or newer. Combining locks with ordinary references in the first pass requires v0.5.8 or newer. |
 | **Two or three standalone audio references** | First-pass Ref2VA. Disconnect Keep Audio to generate sound from multiple reference tracks. | v0.5.8 or newer approved runtime (ABI 5) |
@@ -151,6 +152,7 @@ The legacy **Tela Render 🐑** node needs `ffmpeg` and `ffprobe` on ComfyUI’s
 | Node | Use |
 | --- | --- |
 | **Tela Check Runtime 🐑** | Click **Check Runtime** to check the installed files, launch Tela, and verify CUDA. |
+| **Tela Image 🐑** | Generate a still with MiniMax H3 Image. Select a 2D Image VAE and connect the `IMAGE` output to **Save Image**. |
 | **Tela FL2VA Sampler 🐑** | Text-to-video and keyframe generation. Connect an optional `First Frame` or `Last Frame`. |
 | **Tela Ref2VA Sampler 🐑** | Multimodal reference-to-video. Connect ordered reference images, a guide video, and reference audio. |
 | **Tela Add LoRA 🐑** | Adds one LoRA with its own weight and application mode. Connect the last node's output to either sampler. |
@@ -188,6 +190,8 @@ Both samplers let you select registered weights under **Text Encoder**, **Video 
 | `latent_upscale_models` | `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors` for the two-stage workflow. |
 
 ## Example workflows
+
+**Images.** Choose the H3 Image diffusion model, the Qwen3-VL text encoder and the H3 2D Image VAE. The example uses `minimax_h3_image_pruned_int8_convrot.safetensors`, `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` and `minimax_h3_image_vae_fp16.safetensors`. It renders at 2048 × 2048 with an `8gb` VRAM budget and Auto steps. [Tela H3 Image workflow](example_workflows/Tela%20H3%20Image.json)
 
 | Workflow | V1 | V2 |
 | --- | --- | --- |

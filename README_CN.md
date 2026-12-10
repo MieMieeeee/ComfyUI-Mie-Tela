@@ -10,7 +10,7 @@
 
 ## 插件实现了什么
 
-把 Tela 官方运行时接入 ComfyUI，用于生成 MiniMax H3 有声视频。**Windows 和 Linux 均默认安装 Tela v0.5.18（cu128），也可选 cu134。** Windows 已用 v0.5.18 完成 GPU 工作流实测。原生 Linux GPU 工作流目前实测到 **v0.5.8（cu128）**。v0.5.18 的两个 Linux 构建已通过安装包、ABI 和 CLI 检查。 [运行时清单](runtime_release.json)
+把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows 和 Linux 均默认安装 Tela v0.5.18（cu128），也可选 cu134。** Windows 已用 v0.5.18 完成 GPU 工作流实测。原生 Linux GPU 工作流目前实测到 **v0.5.8（cu128）**。v0.5.18 的两个 Linux 构建已通过安装包、ABI 和 CLI 检查。 [运行时清单](runtime_release.json)
 
 ### 功能与版本支持
 
@@ -18,6 +18,7 @@
 
 | 插件功能 | 适用流程 | Tela 运行时要求 |
 | --- | --- | --- |
+| **MiniMax H3 Image 图片生成** | 支持文生图和参考图输入。`Steps = 0` 时使用模型内置的采样调度。 | 已用 v0.5.18 在 Windows 实测 |
 | **FL2VA 文生视频和首尾帧生视频，Ref2VA 全能参考** | 一采。Ref2VA 可接参考图、一路参考视频或图片序列，以及一路独立参考音频。 | 所有已验收版本 |
 | **Ref2VA 首尾帧锁定** | 一采和二采均可锁定任一端，并保留最多 9 张普通参考图。 | 一采单独锁帧需要 v0.5.1 或更新版本。与普通参考图混用需要 v0.5.8 或更新版本。 |
 | **两至三路独立参考音频** | Ref2VA 一采。断开 Keep Audio 后，Tela 可以根据多段参考生成音轨。 | v0.5.8 或更新的已验收版本（ABI 5） |
@@ -151,6 +152,7 @@ Tela v0.5.18 的两个 Linux 官方包已在 WSL2 的 Ubuntu 环境通过 SHA-25
 | 节点 | 用途 |
 | --- | --- |
 | **Tela Check Runtime 🐑** | 点击 **Check Runtime** 检查运行时文件、Tela 启动和 CUDA 初始化。 |
+| **Tela Image 🐑** | 使用 MiniMax H3 Image 生成单张图片。选择 2D 图像 VAE 后，将 `IMAGE` 输出接入 **保存图像**。 |
 | **Tela FL2VA Sampler 🐑** | 文生视频及首尾帧生成。可按需接 `First Frame` 和 `Last Frame`。 |
 | **Tela Ref2VA Sampler 🐑** | 全能参考。接入有序参考图、参考视频和参考音频。 |
 | **Tela Add LoRA 🐑** | 向 LoRA 栈添加一项，分别设置权重和应用方式。将最后一个节点的输出接到采样器。 |
@@ -188,6 +190,8 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 | `latent_upscale_models` | 两阶段工作流使用 `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors`。 |
 
 ## 示例工作流
+
+**图片生成。** 在 **Tela Image 🐑** 中选择 H3 Image 主模型、Qwen3-VL 文本编码器和 H3 2D 图像 VAE。示例使用 `minimax_h3_image_pruned_int8_convrot.safetensors`、`qwen3vl_32b_minimax_h3_int8_convrot.safetensors` 和 `minimax_h3_image_vae_fp16.safetensors`，输出 2048 × 2048，显存预算为 `8gb`，步数为 Auto。 [Tela H3 Image 工作流](example_workflows/Tela%20H3%20Image.json)
 
 | 示例用途 | V1 | V2 |
 | --- | --- | --- |

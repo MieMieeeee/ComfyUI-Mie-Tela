@@ -1,5 +1,6 @@
 from comfy_api.latest import ComfyExtension
 
+from .image_node import TelaImage
 from .latent_node import TelaPikaLatent
 from .nodes import TelaAddLoRA, TelaRender
 from .refine_node import TelaRefineLatent
@@ -19,7 +20,7 @@ class TelaExtension(ComfyExtension):
 
     async def get_node_list(self):
         return [TelaFL2VASampler, TelaRef2VASampler, TelaCheckRuntime, TelaAddLoRA,
-                TelaRender, TelaH3Sampler, TelaPikaLatent, TelaRefineLatent,
+                TelaRender, TelaH3Sampler, TelaPikaLatent, TelaRefineLatent, TelaImage,
                 TelaFL2VASamplerV2, TelaRef2VASamplerV2, TelaH3Models,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaFL2VAReferences, TelaRef2VAReferences]
 

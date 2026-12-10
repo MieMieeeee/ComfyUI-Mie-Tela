@@ -101,7 +101,7 @@ class RuntimeNodeTest(unittest.TestCase):
             nodes = done2.value
         self.assertCountEqual([node.__name__ for node in nodes], [
             "TelaFL2VASampler", "TelaRef2VASampler", "TelaCheckRuntime", "TelaAddLoRA",
-            "TelaRender", "TelaH3Sampler", "TelaPikaLatent", "TelaRefineLatent",
+            "TelaRender", "TelaH3Sampler", "TelaPikaLatent", "TelaRefineLatent", "TelaImage",
             "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models",
             "TelaRuntimeSettings", "TelaWindowSettings", "TelaPreviewSettings", "TelaFL2VAReferences", "TelaRef2VAReferences",
         ])
