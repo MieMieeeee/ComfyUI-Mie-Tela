@@ -19,6 +19,7 @@ from .nodes import (
 )
 from .persona_pack import named_pack
 from .refine_node import refine_latent
+from .residency import FOLLOW_SERVER, POLICIES
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
@@ -300,6 +301,7 @@ def sampler_schema(node_id, display_name, model_type=None):
         if model_type == "Ref2VA":
             # Appended last so widget values saved by earlier workflows keep their positions.
             inputs.extend((*ref2va_frame_inputs(), persona_pack_input()))
+        inputs.append(residency_input())
 
     return io.Schema(
         node_id=node_id,
@@ -310,6 +312,12 @@ def sampler_schema(node_id, display_name, model_type=None):
         inputs=inputs,
         outputs=sampler_output_ports(include_images=model_type is not None),
     )
+
+
+def residency_input():
+    return io.Combo.Input("residency_policy", display_name="Model Residency", options=POLICIES, default=FOLLOW_SERVER,
+                          optional=True, socketless=True, advanced=True,
+                          tooltip="Automatic keeps the Tela model loaded while VRAM permits. Release After Run frees it after sampling.")
 
 
 class TelaFL2VASampler(TelaRuntimeNode):
@@ -364,7 +372,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preview_interval=PREVIEW_DEFAULTS["interval"], preview_size=PREVIEW_DEFAULTS["size"],
               preview_frames=PREVIEW_DEFAULTS["frames"], preview_fps=PREVIEW_DEFAULTS["fps"],
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
-              frame_locks=None, persona_pack=""):
+              frame_locks=None, persona_pack="", residency_policy=FOLLOW_SERVER):
     if not allow_auto_vae:
         for label, selection, directory, placeholder in (
             ("Text Encoder", text_encoder, "text_encoders", SELECT_ENCODER),
@@ -449,7 +457,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
             audio_refs=audio_references if len(audio_references) > 1 else (),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
-            pins=pins, refmods=refmods,
+            pins=pins, refmods=refmods, residency_policy=residency_policy,
         )
         return sampler_outputs(latent, audio, video_vae, return_images=return_images, images=images,
                                audio_vae=audio_vae, vae_cache=vae_cache)
@@ -471,7 +479,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         out_audio = silent_audio(frames)
     # ComfyUI tracks patchers by weak reference. Keep them alive through the VRAM handoff.
     refined = refine_latent(video, audio_latent, positive, checkpoint, loras, sampler, schedule, seed, vram_budget,
-                            video_shift, spark=spark, audio_shift=audio_shift)
+                            video_shift, spark=spark, audio_shift=audio_shift, residency_policy=residency_policy)
     del clip
     vae_cache.clear()
     return sampler_outputs(refined, out_audio, video_vae, return_images=return_images, vae_cache=vae_cache,

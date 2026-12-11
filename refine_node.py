@@ -1,6 +1,7 @@
 """Run a separate Tela refinement pass from an upscaled H3 latent."""
 
 from pathlib import Path
+import json
 import logging
 import sys
 from time import sleep
@@ -11,12 +12,13 @@ from comfy_api.latest import io
 from safetensors.torch import load_file, save_file
 
 from .backend import (
-    LoRA, allocate_comfy_task_directory, find_executable, manual_runtime_identity, prepare_vram_for_subprocess, run_output_process,
+    LoRA, allocate_comfy_task_directory, find_executable, find_h3_library, manual_runtime_identity, prepare_vram_for_subprocess, run_output_process,
     tela_subprocess_env,
 )
-from .latent_worker import UPGRADE_TELA_HINT
+from .latent_worker import NATIVE_REPLAY_RUNTIME, UPGRADE_TELA_HINT
 from .nodes import MISSING_CHECKPOINT, TelaRuntimeNode, checkpoint_names, lora_names
 from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, build_request, simple_refine_sigmas, split_latents
+from .residency import FOLLOW_SERVER, try_resident_task
 
 
 logger = logging.getLogger(__name__)
@@ -61,17 +63,24 @@ class TelaRefineLatent(TelaRuntimeNode):
 
 
 def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, seed, vram_budget,
-                  video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT):
+                  video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT, residency_policy=FOLLOW_SERVER):
     executable = find_executable()
-    if sampler == "res_multistep":
+    try:
+        library = find_h3_library(executable)
+    except FileNotFoundError:
+        library = None
+    native_replay = False
+    if library is not None or sampler == "res_multistep":
         stat = executable.stat()
-        _, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
-        if abi < 5:
+        version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
+        if sampler == "res_multistep" and abi < 5:
             raise ValueError(f"res_multistep requires Tela v0.5.8 (H3 ABI 5). {UPGRADE_TELA_HINT}")
+        native_replay = library is not None and (version, abi) == NATIVE_REPLAY_RUNTIME
     checkpoint_path = Path(folder_paths.get_full_path_or_raise("diffusion_models", checkpoint)).resolve()
     work = allocate_comfy_task_directory("mie-tela-refine-")
     request_path = work / "request.safetensors"
     output = work / "refined.safetensors"
+    config = work / "replay.json"
     command = [
         str(executable), "render", "--request", request_path.name, "-o", output.name,
         "--checkpoint", str(checkpoint_path), "--audio", "none", "--preview", "off",
@@ -84,9 +93,21 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
 
     try:
         save_file(build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift), request_path)
-        prepare_vram_for_subprocess(model_management)
-        run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
-                           "a refined H3 latent", env=tela_subprocess_env(executable), cwd=work)
+        if native_replay:
+            cli_options = command[6:]
+            options = [f"{key[2:]}={value}" for key, value in zip(cli_options[::2], cli_options[1::2])]
+            config.write_text(json.dumps({
+                "library": str(library), "request": request_path.name,
+                "latent_shape": list(video.shape[1:]), "options": options,
+            }), encoding="utf-8")
+            worker = Path(__file__).with_name("latent_worker.py")
+            command = [sys.executable, str(worker), str(config), str(output)]
+        description = "a refined H3 latent"
+        if not native_replay or not try_resident_task(executable, library, config, output, model_management,
+                                                       description, residency_policy=residency_policy):
+            prepare_vram_for_subprocess(model_management)
+            run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
+                               description, env=tela_subprocess_env(executable), cwd=work)
         refined = load_file(output)["video"].unsqueeze(0)
         if refined.shape != video.shape:
             shape = tuple(refined.shape)
@@ -98,7 +119,7 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
         return {"samples": refined}
     finally:
         # Keep refined.log and retry briefly if another Windows handle still holds a tensor file.
-        for path in (request_path, output):
+        for path in (request_path, output, config):
             for delay in (0.05, 0.1, 0.2, None):
                 try:
                     path.unlink(missing_ok=True)

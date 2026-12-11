@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-mie-tela"
-version = "0.13.0"
+version = "0.14.0"
 description = "Generate MiniMax H3 images and video with audio in ComfyUI via Tela. Supports FL2VA, Ref2VA, acceleration LoRAs, and two-stage AV Latent upscaling."
 readme = "README.md"
 requires-python = ">=3.10"

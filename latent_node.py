@@ -22,6 +22,7 @@ from .nodes import (
     find_weight, ordered_reference_pictures, ref2va_inputs, reference_audio_samples, resolve_weight, save_reference,
 )
 from .refine_request import AUDIO_SHIFT
+from .residency import FOLLOW_SERVER, try_resident_task
 
 
 PIKA_REF2VA = "pika_h3_flex_ref2va_v1_bf16.safetensors"
@@ -89,7 +90,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     video_shift=12.0, audio_mode="generate", text_encoder="auto", video_vae="auto", audio_vae="auto",
                     vae_tileshare=False, force_single_pass=False, spark=None, explicit_schedule=False,
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
-                    window_settings=None, strict_runtime_options=False, pins=(), refmods=()):
+                    window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
+                    residency_policy=FOLLOW_SERVER):
     executable = find_executable()
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
@@ -183,20 +185,22 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             **media,
         }), encoding="utf-8")
         worker = Path(__file__).resolve().with_name("latent_worker.py")
-        prepare_vram_for_subprocess(model_management)
         try:
             description = "a native H3 latent with Force Single Pass enabled" if force_single_pass else "a native H3 latent"
             if (sampler == "res_multistep" and reference_video is not None and not force_single_pass
                     and (window_settings or {}).get("window_blend", "auto") == "auto"):
                 description += " (res_multistep needs single-pass or pin windowing; guided auto windowing can choose average)"
-            run_output_process(
-                [sys.executable, str(worker), str(config), str(output)],
-                output, model_management.throw_exception_if_processing_interrupted, description,
-                progress_file=progress_file, preview_file=preview_file,
-                on_progress=make_comfy_progress_callback(settings["size"] != PREVIEW_DEFAULTS["size"]),
-                on_media=preview_media.show if preview_media else None,
-                env=tela_subprocess_env(executable, library=library), cwd=work,
-            )
+            progress = dict(progress_file=progress_file, preview_file=preview_file,
+                            on_progress=make_comfy_progress_callback(settings["size"] != PREVIEW_DEFAULTS["size"]),
+                            on_media=preview_media.show if preview_media else None)
+            if not try_resident_task(executable, library, config, output, model_management, description,
+                                     residency_policy=residency_policy, **progress):
+                prepare_vram_for_subprocess(model_management)
+                run_output_process(
+                    [sys.executable, str(worker), str(config), str(output)], output,
+                    model_management.throw_exception_if_processing_interrupted, description,
+                    env=tela_subprocess_env(executable, library=library), cwd=work, **progress,
+                )
             with np.load(output, allow_pickle=False) as data:
                 latent = {"samples": torch.from_numpy(data["latent"]).unsqueeze(0)}
                 audio = {

@@ -116,7 +116,7 @@ class SamplerNodeTest(unittest.TestCase):
                 schema = node.define_schema()
                 new_ids = {"audio_shift", "custom_vram_budget", "live_preview", "additional_reference_audio",
                            "preview_interval", "preview_size", "preview_frames", "preview_fps", "preview_decoder",
-                           "lock_first_frame", "lock_last_frame", "persona_pack"}
+                           "lock_first_frame", "lock_last_frame", "persona_pack", "residency_policy"}
                 old_inputs = [port for port in schema.inputs if port["id"] not in new_ids]
                 self.assertEqual(schema.inputs[:len(old_inputs)], old_inputs)
                 self.assertEqual([port["id"] for port in old_inputs[-7:-4]],
@@ -482,6 +482,7 @@ class SamplerNodeTest(unittest.TestCase):
                 output.write_bytes(b"safetensors")
 
             with patch.object(refine_node, "find_executable", return_value=fake_exe), \
+                 patch.object(refine_node, "find_h3_library", side_effect=FileNotFoundError), \
                  patch.object(refine_node.folder_paths, "get_temp_directory", return_value=str(temp_dir)), \
                  patch.object(refine_node.folder_paths, "get_full_path_or_raise", return_value=str(fake_exe)), \
                  patch.object(refine_node, "build_request", return_value={}), \

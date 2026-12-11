@@ -13,13 +13,14 @@ from aiohttp import web
 from comfy_api.latest import io
 from server import PromptServer
 
-from .backend import find_executable, find_h3_library, probe_tela_runtime, runtime_root
+from .backend import find_executable, find_h3_library, probe_tela_runtime, runtime_cache_key, runtime_root
 from .install import (
     approved_runtime_releases, cuda_build_error, detect_cuda_driver_version, format_cuda_driver_version,
     installed_runtimes, load_runtime_release, managed_runtime, previous_runtime, required_runtime_files,
     rollback_runtime, runtime_build, runtime_selection, selected_runtime, update_runtime, verify_runtime,
 )
 from .nodes import normalize_prompt_model_paths
+from .residency import release_all_workers
 
 
 logger = logging.getLogger(__name__)
@@ -130,8 +131,11 @@ def update_runtime_status(on_progress, *, build=None):
     if not _runtime_update_lock.acquire(blocking=False):
         raise RuntimeError("A Tela update is already running on this ComfyUI server.")
     try:
+        previous = runtime_cache_key()
         update_runtime(Path(__file__).resolve().parent, build=build, on_progress=on_progress,
                        verify=lambda directory, release: verify_managed_runtime(directory, release, on_progress))
+        if runtime_cache_key() != previous:
+            release_all_workers()
         return check_runtime_status(on_progress)
     finally:
         _runtime_update_lock.release()
@@ -143,8 +147,11 @@ def rollback_runtime_status(on_progress):
     if not _runtime_update_lock.acquire(blocking=False):
         raise RuntimeError("A Tela update is already running on this ComfyUI server.")
     try:
+        previous = runtime_cache_key()
         rollback_runtime(Path(__file__).resolve().parent,
                          verify=lambda directory, release: verify_managed_runtime(directory, release, on_progress))
+        if runtime_cache_key() != previous:
+            release_all_workers()
         return check_runtime_status(on_progress)
     finally:
         _runtime_update_lock.release()

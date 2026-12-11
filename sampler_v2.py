@@ -7,7 +7,7 @@ from .nodes import TelaLoRAStack, TelaRuntimeNode, ref2va_inputs
 from .refine_request import AUDIO_SHIFT
 from .sampler_node import (
     ATTENTION_MODES, BASE_VRAM_BUDGETS, additional_reference_audio_input,
-    model_weight_inputs, persona_pack_input, ref2va_frame_inputs, sample_h3, sampler_output_ports,
+    model_weight_inputs, persona_pack_input, ref2va_frame_inputs, residency_input, sample_h3, sampler_output_ports,
 )
 
 TelaModel = io.Custom("MIE_TELA_MODEL")
@@ -57,6 +57,7 @@ class TelaRuntimeSettings(io.ComfyNode):
             io.Combo.Input("attention_mode", display_name="Attention", options=list(ATTENTION_MODES), default="default"),
             io.Boolean.Input("vae_tileshare", display_name="INT8 TileShare", default=False,
                              tooltip="Use the Tela v0.4.8 TileShare decoder during first-pass generation."),
+            residency_input(),
         ])
 
     @classmethod

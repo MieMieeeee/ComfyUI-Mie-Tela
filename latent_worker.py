@@ -1,14 +1,19 @@
 """Run Tela's H3 ABI in a separate process and transfer its native video latent."""
 
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from base64 import b64encode
 import ctypes as c
 from io import BytesIO
 import json
+import math
 import os
 from pathlib import Path
+from queue import Queue
 import re
+import signal
 import sys
+from threading import Thread
+import traceback
 from time import monotonic
 
 
@@ -16,6 +21,7 @@ RGB = c.POINTER(c.c_uint8)
 PCM = c.POINTER(c.c_float)
 PIKA_KNOTS = "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0"
 SUPPORTED_H3_ABIS = (2, 4, 5)
+NATIVE_REPLAY_RUNTIME = ("0.5.19", 5)
 PREVIEW_DEFAULTS = {"interval": 1.0, "size": 256, "frames": 1, "fps": 12, "decoder": "Latent2RGB"}
 TAEH3_NAME = "taeh3.safetensors"
 UPGRADE_TELA_HINT = "Open Tela Check Runtime and click Update Tela to install an approved runtime."
@@ -449,6 +455,108 @@ def dll_search_path(path):
     return os.add_dll_directory(str(path.parent)) if os.name == "nt" else nullcontext()
 
 
+def replay_inputs(input_type, request):
+    # The request is a fixed ASCII filename within the task directory.
+    return input_type(request=os.fsencode(request))
+
+
+def render_replay(library, engine, abi, inputs, job, output):
+    import numpy as np
+    from safetensors.numpy import save_file
+
+    result = Outputs()
+    if library.h3_render(engine, c.byref(inputs), c.byref(result)):
+        raise RuntimeError(native_error(library.h3_error(engine)))
+    shape = tuple(job["latent_shape"])
+    spec = OutputSpec()
+    if abi >= 4:
+        if library.h3_get_output_spec(engine, c.byref(spec)):
+            raise RuntimeError(native_error(library.h3_error(engine)))
+        reported = (spec.latent_c, spec.latent_t, spec.latent_h, spec.latent_w)
+        if any(value > 0 and value != expected for value, expected in zip(reported, shape)):
+            raise RuntimeError(f"Tela reported a refined latent of shape {reported}; expected {shape}.")
+    if not result.latent or result.latent_floats != math.prod(shape):
+        raise RuntimeError(f"Tela returned {result.latent_floats} latent values; expected {math.prod(shape)}.")
+    latent = np.ctypeslib.as_array(result.latent, shape=(result.latent_floats,)).reshape(shape)
+    save_file({"video": latent.copy()}, output)
+
+
+def native_options(options):
+    encoded = [encode_native_option(option) for option in options]
+    return (c.c_char_p * len(encoded))(*encoded)
+
+
+class EngineSession:
+    def __init__(self):
+        self.library = None
+        self.engine = None
+        self.options = None
+        self.stack = ExitStack()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        try:
+            self.close_engine()
+        finally:
+            self.stack.close()
+
+    def load(self, path):
+        if self.library is None:
+            self.stack.enter_context(dll_search_path(path))
+            self.library = c.CDLL(str(path))
+            self.abi, self.input_type = bind(self.library)
+            self.path = path
+        elif self.path != path:
+            raise RuntimeError("The Tela library changed within a worker session.")
+        return self.library, self.abi, self.input_type
+
+    def configure(self, options):
+        if self.engine is None:
+            argv = native_options(options)
+            self.engine = self.library.h3_open(argv, len(argv))
+            if not self.engine:
+                raise RuntimeError(native_error(self.library.h3_error(None)))
+            print(f"tela_worker engine=open pid={os.getpid()}", file=sys.stderr, flush=True)
+        elif options != self.options:
+            update = self.library.h3_set
+            update.argtypes = [c.c_void_p, c.POINTER(c.c_char_p), c.c_int]
+            update.restype = c.c_int
+            argv = native_options(["reset", *options])
+            if update(self.engine, argv, len(argv)):
+                error = native_error(self.library.h3_error(self.engine))
+                self.close_engine()
+                raise RuntimeError(error)
+            print(f"tela_worker engine=updated pid={os.getpid()}", file=sys.stderr, flush=True)
+        else:
+            print(f"tela_worker engine=reused pid={os.getpid()}", file=sys.stderr, flush=True)
+        self.options = list(options)
+        return self.engine
+
+    def free_vram(self):
+        if self.engine is not None:
+            free = self.library.h3_free_vram
+            free.argtypes = [c.c_void_p]
+            free.restype = c.c_int
+            if free(self.engine):
+                raise RuntimeError(native_error(self.library.h3_error(self.engine)))
+
+    def close_engine(self):
+        if self.engine:
+            self.library.h3_close(self.engine)
+            self.engine = None
+            self.options = None
+
+
+def replay(job, output, session=None):
+    path = Path(job["library"]).resolve()
+    with (nullcontext(session) if session is not None else EngineSession()) as active:
+        library, abi, input_type = active.load(path)
+        engine = active.configure(device_options(job, job["options"]))
+        render_replay(library, engine, abi, replay_inputs(input_type, job["request"]), job, output)
+
+
 def load_pcm(job, key):
     if job.get(key):
         import numpy as np
@@ -492,7 +600,7 @@ def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, soun
         inputs.audio_ref_count = len(audio_refs)
 
 
-def render(job, output):
+def render(job, output, session=None):
     import numpy as np
     from PIL import Image
 
@@ -502,13 +610,10 @@ def render(job, output):
     print(f"render_settings sampling={sampling} frames={job['frames']} "
           f"size={job['width']}x{job['height']} budget={job['vram_budget']}", file=sys.stderr, flush=True)
     path = Path(job["library"]).resolve()
-    with dll_search_path(path):
-        library = c.CDLL(str(path))
-        abi, input_type = bind(library)
+    with (nullcontext(session) if session is not None else EngineSession()) as active:
+        library, abi, input_type = active.load(path)
         print(f"render_settings H3 ABI {abi} library={path}", file=sys.stderr, flush=True)
         options = generation_options(job, abi) if "sampler" in job else pika_options(job, abi)
-        options = [encode_native_option(option) for option in options]
-        native_options = (c.c_char_p * len(options))(*options)
         references = []
         for image_path in job["references"]:
             with Image.open(image_path) as image:
@@ -529,9 +634,7 @@ def render(job, output):
         audio_refs = [(np.load(item["path"], mmap_mode="r", allow_pickle=False), item["rate"])
                       for item in job.get("audio_refs", ())]
         populate_media(inputs, abi, guide, job.get("guide_fps", 24), guide_sound, guide_rate, sound, sound_rate, audio_refs)
-        engine = library.h3_open(native_options, len(options))
-        if not engine:
-            raise RuntimeError(native_error(library.h3_error(None)))
+        engine = active.configure(device_options(job, options))
         callback_ref = None
         progress_path = Path(job["progress_file"]) if job.get("progress_file") else None
         if progress_path is not None:
@@ -595,15 +698,71 @@ def render(job, output):
         finally:
             if callback_ref is not None:
                 library.h3_set_progress(engine, None, None)
-            library.h3_close(engine)
+
+
+def device_options(job, options):
+    return [*options, f"device={job['device']}"] if "device" in job else options
+
+
+def serve_worker():
+    commands = sys.stdin.buffer
+    if os.name != "nt":
+        # Windows uses a Job Object. On Linux a reader can detect parent death during CUDA work.
+        pending_commands = Queue()
+
+        def read_commands():
+            for line in sys.stdin.buffer:
+                pending_commands.put(line)
+            if os.getpgrp() == os.getpid():
+                os.killpg(os.getpgrp(), signal.SIGKILL)
+            pending_commands.put(None)
+
+        Thread(target=read_commands, daemon=True).start()
+        commands = iter(pending_commands.get, None)
+    home = Path.cwd()
+    with EngineSession() as session:
+        for line in commands:
+            message = json.loads(line)
+            operation = message["operation"]
+            if operation == "stop":
+                return
+            response = Path(message["response"])
+            result = {"ok": True}
+            try:
+                if operation == "park":
+                    session.free_vram()
+                elif operation == "render":
+                    config = Path(message["config"])
+                    job = json.loads(config.read_text(encoding="utf-8"))
+                    job["device"] = message["device"]
+                    os.chdir(config.parent)
+                    for key in ("first_frame", "last_frame"):
+                        if job.get(key):
+                            job[key] = str(Path(job[key]).resolve())
+                    (replay if "request" in job else render)(job, message["output"], session)
+                else:
+                    raise ValueError(f"Invalid Tela worker command: {operation}")
+            except Exception as error:
+                traceback.print_exc()
+                session.close_engine()
+                result = {"ok": False, "message": str(error)}
+            finally:
+                os.chdir(home)
+            pending = response.with_suffix(".tmp")
+            pending.write_text(json.dumps(result), encoding="utf-8")
+            pending.replace(response)
+            if not result["ok"]:
+                return
 
 
 if __name__ == "__main__":
-    if sys.argv[1] in ("--abi", "--verify-abi"):
+    if sys.argv[1] == "--worker":
+        serve_worker()
+    elif sys.argv[1] in ("--abi", "--verify-abi"):
         path = Path(sys.argv[2]).resolve()
         with dll_search_path(path):
             library = c.CDLL(str(path))
             print(bind(library)[0] if sys.argv[1] == "--verify-abi" else library_abi(library))
     else:
         config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-        render(config, sys.argv[2])
+        (replay if "request" in config else render)(config, sys.argv[2])

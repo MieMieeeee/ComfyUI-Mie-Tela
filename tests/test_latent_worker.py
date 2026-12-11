@@ -3,6 +3,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 import numpy as np
 
@@ -11,6 +12,23 @@ import latent_worker
 
 
 class TelaLatentTest(unittest.TestCase):
+    def test_configure_warm_engine_resets_only_when_options_change(self):
+        worker = latent_worker
+        session = worker.EngineSession()
+        session.library = Mock()
+        session.library.h3_open.return_value = 123
+        session.library.h3_set.return_value = 0
+        self.assertEqual(session.configure(["checkpoint=a", "first-frame=frame.png"]), 123)
+        self.assertEqual(session.configure(["checkpoint=a", "first-frame=frame.png"]), 123)
+        self.assertEqual(session.configure(["checkpoint=a"]), 123)
+        session.library.h3_open.assert_called_once()
+        self.assertEqual(list(session.library.h3_set.call_args.args[1]), [b"reset", b"checkpoint=a"])
+
+    def test_native_replay_starts_with_an_empty_input(self):
+        inputs = latent_worker.replay_inputs(latent_worker.InputsV5, "request.safetensors")
+        self.assertEqual(inputs.request, b"request.safetensors")
+        self.assertFalse(inputs.prompt or inputs.guide or inputs.sheets or inputs.audio_refs)
+
     @unittest.skipUnless(os.name == "nt", "requires the Windows ANSI code page")
     def test_windows_dll_encodes_paths_in_the_ansi_code_page(self):
         path = "F:/中文模型/权重.safetensors"

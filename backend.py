@@ -663,7 +663,7 @@ def _emit_tela_summary(log_path: Path) -> None:
                 line = raw_line.strip()
                 if line.startswith(("[tela:perf:warn]", "tela: context windowing enabled")):
                     logger.warning("[Mie-Tela] %s", line)
-                elif line.startswith(TELA_SUMMARY_PREFIXES):
+                elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ")):
                     logger.info("[Mie-Tela] %s", line)
                 elif line.startswith("window_step "):
                     logger.debug("[Mie-Tela] %s", line)
