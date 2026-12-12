@@ -13,7 +13,7 @@ from comfy_api.latest import io
 
 from .backend import (
     H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, find_executable, find_h3_library, make_comfy_progress_callback,
-    prepare_vram_for_subprocess, reference_frame_indices, run_output_process, runtime_root, tela_subprocess_env,
+    manual_runtime_identity, prepare_vram_for_subprocess, reference_frame_indices, run_output_process, runtime_root, tela_subprocess_env,
     temporary_inputs, validate_guide_frames, validate_reference_inputs,
 )
 from .latent_worker import PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME
@@ -91,8 +91,13 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     vae_tileshare=False, force_single_pass=False, spark=None, explicit_schedule=False,
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
-                    residency_policy=FOLLOW_SERVER):
+                    residency_policy=FOLLOW_SERVER, native_upscale=None):
     executable = find_executable()
+    if native_upscale:
+        stat = executable.stat()
+        version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
+        if (version, abi) != ("0.5.20", 5):
+            raise ValueError("Native upscale requires Tela v0.5.20. Use Update Tela in Tela Check Runtime.")
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
     if not (tokenizer / "vocab.json").is_file():
@@ -177,6 +182,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             "vae_tileshare": vae_tileshare,
             "force_single_pass": force_single_pass,
             "window_settings": window_settings,
+            "native_upscale": native_upscale,
             "strict_runtime_options": strict_runtime_options,
             "pins": list(pins),
             "refmods": [str(path) for path in refmods],

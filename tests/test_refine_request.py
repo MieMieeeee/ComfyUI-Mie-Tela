@@ -9,10 +9,21 @@ from latent_worker import generation_options
 from refine_request import (
     align_audio_latent, build_request, condition_rows, fit_audio_to_frames,
     h3_audio_steps, make_start, sampling_profile, silent_audio,
-    simple_refine_sigmas, video_geometry,
+    simple_refine_sigmas, temporal_noise_mask, video_geometry,
 )
 
 class TelaRefineRequestTest(unittest.TestCase):
+    def test_only_temporal_video_masks_are_supported_for_replay(self):
+        video = torch.zeros(1, 24, 2, 4, 4)
+        weights = torch.tensor([0., 0.75])
+        full = weights.reshape(1, 1, 2, 1, 1).expand(1, 1, 2, 4, 4).clone()
+        self.assertIsNone(temporal_noise_mask({}, video))
+        self.assertTrue(torch.equal(temporal_noise_mask({"noise_mask": full}, video).flatten(), weights))
+        full[0, 0, 0, 0, 1] = 1
+        for bad in (full, torch.tensor([0., float("nan")]), torch.tensor([-1., 1.]), torch.ones(3)):
+            with self.subTest(shape=bad.shape), self.assertRaises(ValueError):
+                temporal_noise_mask({"noise_mask": bad}, video)
+
     def test_simple_3_step_schedule_uses_tail_and_ends_at_zero(self):
         sigmas = simple_refine_sigmas(3, 0.2)
         expected = torch.tensor([12*0.2/(1+11*0.2), 12*0.134/(1+11*0.134), 12*0.067/(1+11*0.067), 0])
@@ -143,6 +154,20 @@ class TelaRefineRequestTest(unittest.TestCase):
                 },
             )]
             req = build_request(video, None, positive, torch.tensor([0.2, 0.0]), seed=9)
+            self.assertEqual(req["mask_video"].numel(), 0)
+            audio = torch.ones(1, 32, 2, 65)
+            fixed = build_request(video, audio, positive, torch.tensor([1., 0.]), seed=9)
+            self.assertFalse(fixed["mask_audio"].any())
+            joint = build_request(video, audio, positive, torch.tensor([1., 0.]), seed=9, audio_history_steps=36)
+            self.assertTrue(torch.all(joint["mask_audio"][..., :36] == 0))
+            self.assertTrue(torch.all(joint["mask_audio"][..., 36:] == 1))
+            with self.assertRaisesRegex(ValueError, "Audio history"):
+                build_request(video, audio, positive, torch.tensor([1., 0.]), seed=9, audio_history_steps=65)
+            mask = temporal_noise_mask({"noise_mask": torch.tensor([0., 1.])}, video)
+            masked = build_request(video, None, positive, torch.tensor([0.2, 0.0]), seed=9, video_mask=mask)
+            self.assertTrue(torch.equal(masked["mask_video"], mask[0].expand_as(video[0])))
+            self.assertTrue(masked["mask_video"].is_contiguous())
+            self.assertTrue(torch.equal(masked["noise_video"], req["noise_video"]))
             self.assertEqual(req["shift_audio"].item(), 3.0)
             self.assertEqual(req["audio_scale"].item(), 4.0)
             self.assertEqual(req["segments"][:, :3].tolist(), [[0, 2, 0], [2, 3, 3], [3, 4, 1], [4, 5, 6]])

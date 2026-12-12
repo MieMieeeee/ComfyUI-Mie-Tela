@@ -2,15 +2,40 @@
 
 <img align="right" src="assets/icon.png" alt="ComfyUI-Mie-Tela 图标" width="96">
 
-[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.19 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19)
+[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.20 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
 
-**功能快照** · 2026-12-11
+**功能快照** · 2026-12-12
 
 [English](README.md) | [简体中文](README_CN.md)
 
 ## 插件实现了什么
 
-把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows 和 Linux 均默认安装 Tela v0.5.19（cu128），也可选 cu134。** Windows 和 WSL2 下的 Linux 已用 v0.5.19 完成 GPU 工作流实测。v0.5.19 的两个 Linux 构建已通过安装包、ABI 和 CLI 检查。 [运行时清单](runtime_release.json)
+把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows 和 Linux 新安装默认使用 Tela v0.5.20（cu128），也可选 cu134。** 已安装的版本保留。可在 **Tela Check Runtime** 中选择 **Update Tela**，旧工作流无需重新接线。[运行时清单](runtime_release.json)
+
+### 从哪份工作流开始？
+
+**第一次跑视频，建议先用 FL2VA V2。** 选好本机模型和 LoRA，修改提示词即可运行。默认生成 512 × 320、124 帧的有声视频，无需准备图片、视频或音频。
+
+**基础生成**
+
+| 目标 | 工作流 | 怎么用 |
+| --- | --- | --- |
+| 文生视频 | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler%20%F0%9F%90%91.json) | 留空首尾帧，直接输入提示词。 |
+| 图生视频、首尾帧生视频 | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) | 沿用文生视频工作流。将加载的图片接到 **Tela FL2VA References** 的 **First Frame**，需要指定结尾时再接 **Last Frame**。 |
+| 全能参考生视频 | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler%20%F0%9F%90%91.json) | 示例接了两张图、一个引导视频和一条 **Keep Audio** 音轨。换成自己的素材，断开不用的输入，并同步修改提示词中的参考编号。 |
+| 文生图、参考图生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 选择 H3 Image 主模型和 2D 图像 VAE。可选接参考图，`Steps = 0` 使用模型内置调度。 |
+
+**放大与多段续接**
+
+| 目标 | 工作流 | 关键设置 |
+| --- | --- | --- |
+| 用参考图生成单段视频，再换模型放大 | [单段独立二采 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | 替换一张参考图。Pika Ref2VA 一采后放大 AV Latent，再用 TaoMate FL2VA 二采，保留一采音轨。 |
+| 用一条提示词生成高分辨率视频 | [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json) | 一次采样，低分辨率起步，最后一步放大。默认 Turbo 8 步 LoRA 搭配 Euler 和 `3+1`，实际运行 4 步。 |
+| 换提示词，延续上一段的动作或声音 | [三段续接](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6 步。左侧橙色节点同时控制两处接缝。默认音画一起续接，重叠 39 帧。 |
+| 放大多段视频，独立选择二采模型和 LoRA | [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json) | Pika 6 步一采，TaoMate 3 步二采，保留一采原音。 |
+| 用上一段末尾的几张图约束下一段 | [Ref2VA 多帧钉帧](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | 从图片批次尾部取 N 帧，约束下一段开头的 N 帧。参考视频接口仍可另接素材。 |
+
+单段原生放大和两份三段续接示例都无需外部素材。**分窗**处理同一次生成里的长视频，**续接**让你按段换提示词。两种方式的重叠参数分别设置。
 
 ### 功能与版本支持
 
@@ -21,9 +46,12 @@
 | **MiniMax H3 Image 图片生成** | 支持文生图和参考图输入。`Steps = 0` 时使用模型内置的采样调度。 | 已用 v0.5.19 在 Windows 实测 |
 | **FL2VA 文生视频和首尾帧生视频，Ref2VA 全能参考** | 一采。Ref2VA 可接参考图、一路参考视频或图片序列，以及一路独立参考音频。 | 所有已验收版本 |
 | **Ref2VA 首尾帧锁定** | 一采和二采均可锁定任一端，并保留最多 9 张普通参考图。 | 一采单独锁帧需要 v0.5.1 或更新版本。与普通参考图混用需要 v0.5.8 或更新版本。 |
+| **[Ref2VA 多帧钉帧](#ref2va-多帧钉帧)** | V2 一采。指定参考图约束哪些成片帧，可同时接普通参考图和参考视频。 | 已用 v0.5.19 在 Windows 实测 |
 | **两至三路独立参考音频** | Ref2VA 一采。断开 Keep Audio 后，Tela 可以根据多段参考生成音轨。 | v0.5.8 或更新的已验收版本（ABI 5） |
 | **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
-| **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19（ABI 5）及兼容的 ComfyUI 显存管理 |
+| **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20 |
+| **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20 单次渲染，v0.5.19 分两次渲染 |
+| **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19 和 v0.5.20（ABI 5）及兼容的 ComfyUI 显存管理 |
 | **采样器、调度器与自定义 `SIGMAS`** | V2 可直接选 `euler`、`lcm`、`piflow` 或 `pika_6` 预设。`res_multistep` 通过 `KSamplerSelect` 接入，多窗运行时选 `pin`。 | `res_multistep` 需要 v0.5.8 或更新的已验收版本（ABI 5） |
 | **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可输入 `7230mb` 等自定义值。 | 所有已验收版本 |
 | **分窗设置与强制单窗** | 用于一采。V2 可设窗口长度、重叠、混合模式、RoPE、Warm-up 和 Carry。 | Warm-up 和自定义 Carry 需要 v0.5.1 或更新的已验收版本（ABI 4 或 5） |
@@ -57,8 +85,49 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | 设置节点 | 参数 |
 | --- | --- |
 | **Tela Runtime Settings** | 显存预算、自定义预算、注意力模式、INT8 TileShare 和模型驻留。 |
+| **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、模式、倍率和细化降噪。输出尺寸对齐到 32 的倍数。 |
 | **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数和强制单窗。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep` 分窗时请选择 `pin`。 |
 | **Tela Preview Settings** | 默认关闭。开启一采预览后可设置间隔、尺寸、动画和解码器。 |
+
+## Ref2VA 多帧钉帧
+
+把 **Tela Ref2VA Frame Pins** 接到 **Tela Ref2VA References** 的 **Frame Pins** 插口，并将 **Tela Ref2VA Sampler V2** 的 **Start From** 设为 `empty latent`。按图片批次顺序填写从 0 开始的帧号，每张图对应一个帧号。例如 `0,1,2` 用来引导下一段的前 3 帧。不同来源、尺寸各异的单图可以通过串联多个 Frame Pins 节点接入。所有帧号必须在成片范围内，且不能与其他钉帧或首尾帧重复。
+
+**分段续接只需在 Tela Ref2VA Tail Pins 上设置一次 `overlap_frames`（重叠帧数 N）。** 默认 3，可改为 1、5 等，设为 0 可对比直接拼接。节点按 A 段的实际长度取最后 N 帧，引导 B 段的第 0 至 N−1 帧。把同一节点的 **Overlap Frames** 输出接到 **Tela Join H3 Segments**，它会保留 A 的全部画面，再接上 B 去掉重叠后的画面，音频按 24 fps 同步裁切。N 最多等于 A 的帧数，并且要给 B 至少留一帧。更改 H3 段长后无需重算裁切位置。
+
+将示例中的猫图换成自己的参考图，也可以在 **Reference Video** 插口额外接入环境或运镜参考。钉帧提供画面和运动线索，接缝的视觉效果和音轨是否顺畅取决于两段的实际输出。[打开可配置的 V2 分段续接工作流](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json)
+
+## 从上一段的视频 latent 续写
+
+将上一段采样器的 **Video Latent** 或 **AV Latent** 接到 **Tela Prepare Continuation 🐑**。选择要保留的历史帧数（5、22、39……）和要新增的帧数（17 的正整数倍）。例如，22 帧历史加 221 帧新内容，会生成 243 帧的目标段。把 **samples** 接到 **Tela Ref2VA Sampler** 的 `input latent`，使用新段提示词，新增画面从噪声生成时将降噪设为 1。把 **overlap_frames** 接到 **Tela Join H3 Segments**，最终只追加新增的 221 帧。下一段始终从本条链刚采样出的 latent 取历史。
+
+时间遮罩在采样时保护已有的视频 latent。独立解码两个段时，即使重叠 latent 相同，像素也可能因视频 VAE 的时间上下文发生变化。若需要本段对白，将同画幅、同总帧数、含该段声音的 **AV Latent** 接到可选的 **target_av**。续写会保留其中的音频；不接时输出静音。仅有角色参考音频时，可先用该段提示词和参考素材生成带声的 AV Latent，再把它用于续写。原有普通 latent 的二采保持原用法。
+
+分段二采时，把上一段**二采完成的 Video Latent** 接到 **previous**，把当前段**一采放大后的 AV Latent** 接到 **target_av**。打开 **keep_target_video**，将输出接入 FL2VA 或 Ref2VA 采样器，选择 `input latent`。二采会锁住重叠部分，其余帧从一采放大的画面继续细化。拼接时裁掉重复的历史，再统一解码。
+
+要让视频 VAE 在接点两侧都看到前后画面，可以先拼视频 latent 再统一解码。保留 A 段全部 latent，用 **LatentCut** 沿 `t` 轴去掉 B 段已重叠的开头，用 **LatentConcat** 沿 `t` 轴追加新部分，后面的段按同样方式追加。历史为 N 个像素帧时，跳过 `2 + 5 × ((N − 5) / 17)` 个 latent 时间步。例如 22 帧对应 7 步。最后用 **VAE Decode** 解码整条时间轴，配上 **Tela Join H3 Segments** 拼好的音轨。使用 Tela v0.5.20 的 INT8 权重时，原生一采可选 INT8 ConvRot 视频 VAE，续写和最终解码可单独选择 ComfyUI 支持的 FP16 视频 VAE。
+
+## 什么时候用 Tela Segment Sampler 🐑
+
+直接生成视频时，使用 **Tela FL2VA Sampler** 或 **Tela Ref2VA Sampler**。V1 和 V2 都会解码出 `images`，同时返回 `audio`、`video_latent` 和 `av_latent`。画面帧和音轨可以直接接 **Create Video**。
+
+**Tela Segment Sampler** 在同一个节点内选择 FL2VA 或 Ref2VA，使用 V2 的模型、参考和设置节点。它跳过成片画面解码，输出 `video_latent`、`audio`、`av_latent` 和 `render_calls`。需要分段续接时，接入同阶段上一段的 `previous` 并设置 `history_frames`。输出保留重叠区，由后续节点统一裁切、解码和组装。
+
+[打开两段续接示例「屋顶追蝶」](example_workflows/Tela%20Segment%20Sampler%20%F0%9F%90%91.json)。无需外部素材。选好本机模型和 8 步 LoRA，使用 FP16 视频 VAE 解码。两个 FL2VA 采样器各生成 124 帧，A 的 `av_latent` 接到 B 的 `previous`。左侧的整数同时控制 B 继承的帧数和 **Tela Join H3 Segments** 裁掉的帧数。默认 22 帧，输出 226 帧、24 fps 的 MP4，约 9.42 秒。可改为 5、39 等有效值。
+
+**B 段的 `continuation_mode` 默认选 `video_only`。** 旧工作流保持这个行为。A、B 分别生成声音，拼接时按画面时间裁掉 B 开头对应的音频。同一句对白请放在一段内。B 先生成本段音轨，再带画面遮罩采样。未命中缓存时，两段共调用 3 次原生渲染。
+
+**音画续接**。把 A 的 `av_latent` 接到 B 的 `previous`，选择 `audio_video`，建议先试 39 帧（1.625 秒）。Tela v0.5.20 在一次渲染中保留重叠区的音视频 latent，并一起生成后续音画。`audio_only` 仅继承声音。两者都需要 A 的 AV，不接 Keep Audio。重叠区 latent 一致仍可能听到接缝，建议回听对白和音乐。二采沿用本段一采音轨。
+
+使用 v0.5.19 或给音画续接单独指定不同的 `continuation_model` 时，先生成音轨再回放画面。动态遮罩也先生成音轨。这些固定音轨路径不能同时接独立音色参考。
+
+如果要先审一采、稍后再放大，使用 H3 Engine 或自己的保存节点存下未裁切的 AV Latent 和原始音轨。二采时将放大后的 AV Latent 接到 `samples`，将原始音轨接到 `original_audio`，选择 `input latent`。详见[单段接口与输出顺序](SEGMENT_API.md)。
+
+**长镜头的明暗和纹理漂移（实验）**。在一采续接段的高级选项中选择 `drift_control`。默认 `off` 沿用旧工作流。先试 `anchor`，将第一段的 `video_latent` 或 `av_latent` 接到后面各段的 `anchor_latent`，`previous` 仍接各自的上一段。它逐渐调整新增画面的 latent 统计量，不增加渲染次数。强度过高可能变暗或出现颗粒。
+
+`dynamic` 按 Euler 的每一步调整历史遮罩，`dynamic_anchor` 再叠加上述约束。两者均可能改变背景内容，8 步续接在两个版本均需 9 次原生调用。首段和二采保持 `off`。详见[适用范围与代价](SEGMENT_API.md#drift_control)。
+
+**多段共用设置**。三段示例使用 **Tela Continuation Settings 🐑**，接入共用画布后同时控制 B、C 两段的模式、重叠帧数、漂移校正和裁切。各段的 `previous` 接紧邻的上一段，`anchor_latent` 可一直连接 A 段。一采漂移校正只接 B、C。独立二采沿用相同的续接模式和重叠帧数。只需要共享漂移模式和强度时，也可以使用 **Tela Drift Control 🐑**。
 
 ## 两阶段采样的注意力对比
 
@@ -102,7 +171,9 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 
 ### 模型驻留
 
-使用 Tela v0.5.19 和兼容的 ComfyUI 显存管理时，**Automatic（自动）** 会在任务之间保留视频采样进程和模型，ComfyUI 需要显存时 Tela 可以释放。**Release After Run（运行后释放）** 在采样结束时关闭进程。**Follow Server Default（跟随服务器默认）** 默认使用自动策略，服务器设置 `MIE_TELA_RESIDENCY=release` 后默认运行完释放。
+使用 Tela v0.5.19 或 v0.5.20，且启用兼容的 ComfyUI 显存管理时，**Automatic（自动）** 会在显存允许时保留视频采样进程和模型。**Release After Run（运行后释放）** 在采样结束时关闭进程。**Follow Server Default（跟随服务器默认）** 默认使用自动策略，服务器设置 `MIE_TELA_RESIDENCY=release` 后默认运行完释放。
+
+ComfyUI 加载文本编码器、放大模型或 VAE 时可能需要回收显存。如果 Tela 在 15 秒内没有确认释放，插件会记录 `Could not park Tela; closing worker` 并关闭该进程。下次采样会重新加载模型。看到这条警告时，先看任务最终是否成功。若每段都在等回收，可试用 **Release After Run**。
 
 V2 在 **Tela Runtime Settings** 里设置 **Model Residency**，将 **Options** 输出同时接给一采、二采。V1 在采样节点的高级选项内设置。选项随工作流保存。较旧的 Tela 或不兼容的 ComfyUI 显存管理沿用每次采样独立启动进程的方式。
 
@@ -111,7 +182,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 ## Windows 安装
 
 1. 在 **Mie V9 启动器**或 **ComfyUI Manager** 里通过 Git URL 安装 [MieMieeeee/ComfyUI-Mie-Tela](https://github.com/MieMieeeee/ComfyUI-Mie-Tela.git)。管理器会执行插件的安装脚本。部分 Manager 设置会等到下次启动 ComfyUI 时执行。
-2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.5.19（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
+2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.5.20（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
 3. 启动 ComfyUI，添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。节点在当前 ComfyUI 服务器上检查运行时文件，并试启动 Tela 验证 CUDA。缺少运行时时，节点会提供官方下载和安装指引。显示 **Runtime ready** 后，导入示例工作流并选择模型和参考素材。
 
 手工安装时，把仓库克隆到 `ComfyUI/custom_nodes`，再用 ComfyUI 自带的 Python 在插件目录执行 `python install.py`。以下命令适用于标准 Windows 便携版，请在插件目录执行。
@@ -122,14 +193,14 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ### 自动下载太慢或失败
 
-1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.19 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.20 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 2. 保持 ZIP 原样，放到**插件根目录**，和 `install.py` 同级。之前的下载半成品无需手动清理。
 3. 重启 ComfyUI。插件启动钩子会校验并解压根目录里的 ZIP。安装完成后，用 **Tela Check Runtime 🐑** 确认 Tela 可以启动。
 
 ## Linux 安装
 
 1. 通过 **ComfyUI Manager** 安装插件，或将仓库克隆到 `ComfyUI/custom_nodes`。手动安装时，激活 ComfyUI 使用的 Python 环境，再在插件目录执行 `python install.py`。
-2. 首次安装会下载并校验 **Tela v0.5.19（cu128）**。离线安装时，将 v0.5.19 的 `tela-linux-x86_64.tar.gz` 完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.5.19 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+2. 首次安装会下载并校验 **Tela v0.5.20（cu128）**。离线安装时，将 v0.5.20 的 `tela-linux-x86_64.tar.gz` 完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.5.20 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 3. 添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。确认 CUDA 初始化成功后，再运行工作流。
 
 校验和解压成功后，安装器会删除本次使用的归档。清理失败时会在日志中提示归档路径，已安装的运行时仍可使用。
@@ -138,7 +209,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 Tela 从 v0.5.2 起更换了上游运行时许可，使用时请查看对应版本的条款。[Tela v0.5.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.1/LICENSE) · [Tela v0.5.8 BSL 1.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.8/LICENSE)
 
-Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install selected build**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19)
+Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install selected build**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
 
 在 **Tela Check Runtime 🐑** 节点点 **Update Tela**，或在插件目录运行 `python install.py --update`，即可安装当前插件清单里对应平台和 CUDA 构建的最新版本。ComfyUI Manager 日常更新插件时沿用当前仍在清单里的 Tela。切换运行时后，同一工作流会重新采样，固定种子的生成结果也可能变化。
 
@@ -146,15 +217,36 @@ Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿
 
 如果已经下载了清单内的最新归档，可以放到插件根目录并点 **Update Tela**。文件的 SHA-256 和清单匹配后即可安装。清单外的归档原样保留。手动管理也可以解压清单内的官方包，并在启动 ComfyUI 前把 `TELA_EXECUTABLE` 指向其中的可执行文件。
 
+Tela v0.5.20 已在 Windows V9 上验证普通音画续接与动态遮罩。141 帧画布继承 39 帧时，普通音画续接只调用一次渲染，保留区内的视频和音频 latent 与前一段末尾逐值相同。
+
 Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采实时预览的 GPU 实测。Windows 的两个 CUDA 构建可以并存安装，通过 **Restore Previous Version** 切回之前的构建。
 
 插件 v0.10.0 已在 Linux x86_64 的 ComfyUI V9 上通过 AV Latent 两阶段实测，使用 RTX 3080 和 Tela v0.5.8（cu128）。Ref2VA 一采输出 320 × 192，将 AV Latent 放大后由 FL2VA 二采输出 480 × 288。两个视频均为 22 帧、24 fps，解码后的 32 kHz PCM 音轨逐字节一致。
 
-Tela v0.5.19 的两个 Linux 官方包已在 WSL2 的 Ubuntu 环境通过 SHA-256 校验、解包、H3 ABI 5 校验和 CLI 兼容性检查。原生 Linux GPU 工作流待验收。 [Tela v0.5.19 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19)
-
 **Check Runtime** 会显示实际使用的可执行文件、共享库、ABI 和 CUDA 状态。旧工作流可以继续使用原来的接线和保存值。在 ABI 4 下，原先开启 `vae_tileshare` 的工作流使用标准 INT8 解码。
 
 旧版 **Tela Render 🐑** 节点需要 ComfyUI 进程的 PATH 能找到 `ffmpeg` 和 `ffprobe`。
+
+### Linux 实测 · RTX 3060 12 GB
+
+在原生 Linux x86_64、ComfyUI V9（0.44.2）、24 GiB 系统内存上使用 **Tela v0.5.20 cu128，H3 ABI 5**。以实际导出的 MP4 核对帧数、画面和音轨。测试使用本机的模型路径，表中列出实际运行尺寸。两种 Linux 构建均在 WSL2 通过了校验和、解包、ABI 和 CLI 检查。以下 GPU 结果仅适用于 cu128。
+
+| 工作流 | 采样设置 | 成片 |
+| --- | --- | --- |
+| 三段音画续接 | Pika 6，3 × 90 帧，每个接缝重叠 39 帧 | 384 × 224，192 帧，8 秒 |
+| 只续声音、只续画面（分别测试） | Pika 6，3 × 56 帧，重叠 22 帧，运行后释放 | 320 × 192，124 帧，视频 5.167 秒，音频 5.142 秒 |
+| 三段独立二采 | 同样的段长和重叠量，开启 `anchor`，TaoMate 3 步 | 768 × 448，192 帧，8 秒 |
+| 单段原生放大 | `3+1`，384 × 224 起步 | 768 × 448，39 帧，1.625 秒 |
+| 单段原生放大，默认示例 | `3+1`，960 × 544 起步 | 1920 × 1088，141 帧，5.875 秒 |
+| Ref2VA 多帧钉帧 | 两段各 39 帧，重叠 3 帧 | 480 × 288，75 帧，3.125 秒 |
+
+默认原生放大示例的 ComfyUI 执行时间约 **7 分 15 秒**。每 2 秒采样一次，整卡显存最高读数为 **11,399 MiB**。这是单次实测，其他机器的速度和显存占用可能不同。
+
+音画续接时每段一采只调用一次渲染。独立二采与对应的 `anchor` 一采使用同一份缓存，导出后解码为 32 kHz PCM，音轨逐字节一致。三段工作流使用同一份 INT8 ConvRot 视频 VAE。三段示例的默认尺寸更大，首次试跑可以先将共用画布设为 384 × 224、90 帧，独立二采时将三处放大节点都设为 768 × 448。
+
+**短段的音频时长。** H3 音频 latent 每秒 40 步。24 fps 下的 56 帧落在 93⅓ 步，按 93 步生成时每段约少 8.3 毫秒。两项 56 帧测试的成片音轨都比画面短约 25 毫秒。需要严格对齐时，优先选 39、90、141 等同时满足 H3 帧数规则和 40 Hz 音频时间网格的段长。重叠量可从 39 帧开始试，需小于段长。
+
+这台机器将模型放在本地磁盘，设置了 `H3_HOST_RAM_MB=18432` 和 `H3_HOST_PIN_LIMIT_MB=8192`。它们是本次云机的内存设置。系统内存紧张时，Tela 会从磁盘读取部分权重。若显存回收反复超时，请参阅[模型驻留](#模型驻留)。
 
 ## 节点
 
@@ -164,6 +256,8 @@ Tela v0.5.19 的两个 Linux 官方包已在 WSL2 的 Ubuntu 环境通过 SHA-25
 | **Tela Image 🐑** | 使用 MiniMax H3 Image 生成单张图片。选择 2D 图像 VAE 后，将 `IMAGE` 输出接入 **保存图像**。 |
 | **Tela FL2VA Sampler 🐑** | 文生视频及首尾帧生成。可按需接 `First Frame` 和 `Last Frame`。 |
 | **Tela Ref2VA Sampler 🐑** | 全能参考。接入有序参考图、参考视频和参考音频。 |
+| **Tela Segment Sampler 🐑** | 逐段采样，返回视频 latent、音频、AV latent 和渲染调用次数。保留重叠区，方便统一裁切和解码。 |
+| **Tela Continuation Settings 🐑** | 从共用画布计算画面和音频裁切值，同时控制各段的续接模式、历史帧数和画面漂移校正。 |
 | **Tela Add LoRA 🐑** | 向 LoRA 栈添加一项，分别设置权重和应用方式。将最后一个节点的输出接到采样器。 |
 
 两个采样器都支持 `empty latent` 一采和 `input latent` 二采。将解码后的 `IMAGE` 帧批次和 `AUDIO` 接入 **创建视频**，帧率设为 24，再接 **保存视频**。使用 VideoHelperSuite 时，把 **Video Combine** 的帧率设为 24，并打开 `save_output` 将成片保存到 ComfyUI 的输出目录。`video_latent` 可以接放大或下一阶段采样。
@@ -195,10 +289,26 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 | `diffusion_models` | Tela 兼容的 H3 FL2VA 或 Ref2VA 视频 checkpoint。示例使用 Pruned INT8。 |
 | `text_encoders` | `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` |
 | `vae` | `minimax_h3_video_vae_int8_convrot.safetensors`、`minimax_h3_audio_vae_fp32.safetensors`。 |
-| `loras` | 与采样配置匹配的 H3 LoRA。两阶段示例使用 Pika Ref2VA 和 TaoMate 3 步。 |
+| `loras` | Pika 要与 FL2VA 或 Ref2VA 匹配。三段示例用 Pika FL2VA，独立二采另用 TaoMate。原生放大示例用 FL2VA Turbo 8。 |
 | `latent_upscale_models` | 两阶段工作流使用 `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors`。 |
 
 ## 示例工作流
+
+### Tela v0.5.20 · 面包店快递员
+
+两份三段示例默认只需要一份 **H3 INT8 ConvRot 视频 VAE**。左侧模型配置传递文件路径，右侧 `VAELoader` 用同一文件创建 ComfyUI 的 VAE 对象，在拼接后统一解码。如果更换文件，请同步修改一采、二采和右侧加载器。旧版 ComfyUI 若无法读取量化权重，可将解码器换为 FP16。二采的 3D-Conv 放大模型是另一种模型。
+
+两份三段示例的一采都用 Pika FL2VA LoRA 和 `pika_6`（固定 6 步，降噪 1）。画面漂移控制可选 `off` 或 `anchor`。若要试用 `dynamic` 或 `dynamic_anchor`，请先换用适配 Euler 的 LoRA，并将 A、B、C 的一采一起切换到 Euler。
+
+默认每段 141 帧对应 42 个视频 latent 时间步。B、C 分别跳过前 39 帧对应的 12 个时间步，只追加 30 个时间步（102 帧）。音频按 24 fps 换算，跳过 1.625 秒，保留 4.25 秒。左侧控制节点会自动计算这些值。
+
+- [三段续接](example_workflows/Tela%20Segment%20Continuation.json)默认使用 `audio_video`。在 **Tela Continuation Settings** 里改一次，B、C 两段一起切换。`video_only` 只续画面，`audio_only` 只续声音并忽略画面漂移控制。每段默认 141 帧，重叠 39 帧，成片 345 帧。改变重叠量时，视频和音频裁切跟随调整。
+- [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json)默认开启 `anchor`。二采使用 TaoMate 3 步，保留本段一采原音。修改放大尺寸时，请将三个放大节点设为相同的目标尺寸。
+- [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json)通过 **Tela Native Upscale Settings** 接到 V2 采样器的 `options`。选择 `3+1` 或 `2+1` 时，模式决定步数，最后一步在大画布完成。选择 `denoise` 时先按采样器设定完成一采，再用 `refine_denoise` 细化。`off` 按原尺寸生成。主采样器使用 `empty latent`，denoise 保持 1。两阶段共用主模型和 LoRA。
+
+两种放大示例都需要在 `models/latent_upscale_models` 中选择 H3 3D-Conv 放大权重。已有 AV Latent 或需要更换二采模型时，使用独立二采流程。
+
+**原生放大的步数由谁决定？** `2+1` 和 `3+1` 使用 Tela 的分段调度。建议保留示例的 Euler 和默认调度器，断开自定义 `SIGMAS` 和 `Sampler Override`。这两种模式不支持 `pika_6` 或 `piflow`。若要完整跑完 Pika 6 步再细化，请用对应的 Pika LoRA 和 `denoise` 模式。
 
 **图片生成。** 在 **Tela Image 🐑** 中选择 H3 Image 主模型、Qwen3-VL 文本编码器和 H3 2D 图像 VAE。示例使用 `minimax_h3_image_pruned_int8_convrot.safetensors`、`qwen3vl_32b_minimax_h3_int8_convrot.safetensors` 和 `minimax_h3_image_vae_fp16.safetensors`，输出 2048 × 2048，显存预算为 `8gb`，步数为 Auto。 [Tela H3 Image 工作流](example_workflows/Tela%20H3%20Image.json)
 

@@ -1,0 +1,2692 @@
+{
+  "id": "7f53bfa4-6116-449c-83b5-b9f583d79a55",
+  "revision": 1,
+  "last_node_id": 84,
+  "last_link_id": 48,
+  "nodes": [
+    {
+      "id": 7,
+      "type": "MieTelaContinuationSettings",
+      "title": "B + C    ·    续接控制    /    Continuation",
+      "pos": [
+        642,
+        310
+      ],
+      "size": [
+        495,
+        326
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 36
+        },
+        {
+          "name": "continuation_mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "continuation_mode"
+          }
+        },
+        {
+          "name": "drift_control",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "drift_control"
+          }
+        },
+        {
+          "name": "anchor_strength",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "anchor_strength"
+          }
+        },
+        {
+          "name": "history_frames",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "history_frames"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "drift_control",
+          "type": "COMBO",
+          "slot_index": 0,
+          "links": [
+            9,
+            22
+          ]
+        },
+        {
+          "name": "anchor_strength",
+          "type": "FLOAT",
+          "slot_index": 1,
+          "links": [
+            11,
+            24
+          ]
+        },
+        {
+          "name": "continuation_mode",
+          "type": "COMBO",
+          "slot_index": 2,
+          "links": [
+            37,
+            43
+          ]
+        },
+        {
+          "name": "history_frames",
+          "type": "INT",
+          "slot_index": 3,
+          "links": [
+            38,
+            44
+          ]
+        },
+        {
+          "name": "latent_start",
+          "type": "INT",
+          "slot_index": 4,
+          "links": [
+            39,
+            45
+          ]
+        },
+        {
+          "name": "latent_count",
+          "type": "INT",
+          "slot_index": 5,
+          "links": [
+            40,
+            46
+          ]
+        },
+        {
+          "name": "audio_start",
+          "type": "FLOAT",
+          "slot_index": 6,
+          "links": [
+            41,
+            47
+          ]
+        },
+        {
+          "name": "audio_duration",
+          "type": "FLOAT",
+          "slot_index": 7,
+          "links": [
+            42,
+            48
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaContinuationSettings"
+      },
+      "widgets_values": [
+        "audio_video",
+        "off",
+        0.25,
+        39
+      ],
+      "widgets_values_named": {
+        "continuation_mode": "audio_video",
+        "drift_control": "off",
+        "anchor_strength": 0.25,
+        "history_frames": 39
+      },
+      "color": "#754223",
+      "bgcolor": "#47301e",
+      "order": 0
+    },
+    {
+      "id": 1,
+      "type": "MieTelaAddLoRA",
+      "title": "一采 · Pika FL2VA 6 步",
+      "pos": [
+        642,
+        810
+      ],
+      "size": [
+        495,
+        166
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "lora",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "lora"
+          }
+        },
+        {
+          "name": "strength",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "strength"
+          }
+        },
+        {
+          "name": "apply_mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "apply_mode"
+          }
+        },
+        {
+          "name": "stack",
+          "type": "MIE_TELA_LORA_STACK",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stack",
+          "type": "MIE_TELA_LORA_STACK",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaAddLoRA"
+      },
+      "widgets_values": [
+        "MiniMax-H3\\pika_h3_flex_fl2va_v1_bf16.safetensors",
+        1,
+        "branch"
+      ],
+      "widgets_values_named": {
+        "lora": "MiniMax-H3\\pika_h3_flex_fl2va_v1_bf16.safetensors",
+        "strength": 1,
+        "apply_mode": "branch"
+      },
+      "color": "#24505a",
+      "bgcolor": "#192f38"
+    },
+    {
+      "id": 2,
+      "type": "MieTelaH3Models",
+      "title": "一采 · FL2VA",
+      "pos": [
+        642,
+        1050
+      ],
+      "size": [
+        495,
+        214
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "checkpoint",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "checkpoint"
+          }
+        },
+        {
+          "name": "text_encoder",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "text_encoder"
+          }
+        },
+        {
+          "name": "video_vae",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "video_vae"
+          }
+        },
+        {
+          "name": "audio_vae",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "audio_vae"
+          }
+        },
+        {
+          "name": "lora_stack",
+          "type": "MIE_TELA_LORA_STACK",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MIE_TELA_MODEL",
+          "links": [
+            2,
+            5,
+            18
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaH3Models"
+      },
+      "widgets_values": [
+        "MiniMax-H3\\minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+        "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
+        "MiniMax-H3\\minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "widgets_values_named": {
+        "checkpoint": "MiniMax-H3\\minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+        "text_encoder": "MiniMax-H3\\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "video_vae": "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
+        "audio_vae": "MiniMax-H3\\minimax_h3_audio_vae_fp32.safetensors"
+      },
+      "color": "#24505a",
+      "bgcolor": "#192f38"
+    },
+    {
+      "id": 5,
+      "type": "EmptyMiniMaxH3LatentAV",
+      "title": "三段共用画布   ·   24 fps",
+      "pos": [
+        642,
+        98
+      ],
+      "size": [
+        495,
+        132
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "height"
+          }
+        },
+        {
+          "name": "length",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "length"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            4,
+            7,
+            20,
+            36
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "EmptyMiniMaxH3LatentAV"
+      },
+      "widgets_values": [
+        960,
+        544,
+        141
+      ],
+      "widgets_values_named": {
+        "width": 960,
+        "height": 544,
+        "length": 141
+      },
+      "color": "#24505a",
+      "bgcolor": "#192f38"
+    },
+    {
+      "id": 10,
+      "type": "PrimitiveStringMultiline",
+      "title": "A    ·    分段提示词",
+      "pos": [
+        1218,
+        90
+      ],
+      "size": [
+        457,
+        304
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "value",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "value"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            3
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "widgets_values": [
+        "A single continuous side-scrolling tracking shot in a polished cinematic 3D character animation. Full body, strict side profile. A cheerful young adult courier with a distinctive upturned nose, swept dark brown hair, a tailored mustard yellow jacket with white piping, navy trousers, red canvas sneakers with white soles and a small teal backpack with a brass clasp walks briskly toward screen right at a constant pace. The walker is already mid-stride, marching smoothly without pause, arms counter-swing with alternating steps. Both red shoes land visibly on the same uninterrupted, flat terracotta tile floor. The camera glides right at exactly the walking speed, keeping the character centered at a constant size, filling two thirds of the frame height. The foreground walkway stays wide open. Behind the walker, a turquoise paneled bakery wall and a long oak shelf with neat rows of round golden bread loaves glide steadily to the left. The walker strides briskly past the bread display. Soft even studio lighting, stable exposure, fine woven fabric, crisp seams, clean rounded silhouettes, fast shutter speed, sharp focus on the face and shoes and a steady level camera. The walking cycle continues through the last frame. A continuous cheerful 8-bit chiptune instrumental plays throughout, with a catchy bright square-wave melody, a steady bassline and a consistent 120 BPM rhythm. The music is clearly audible above the light rhythmic footfalls. Music and footsteps only."
+      ],
+      "widgets_values_named": {
+        "value": "A single continuous side-scrolling tracking shot in a polished cinematic 3D character animation. Full body, strict side profile. A cheerful young adult courier with a distinctive upturned nose, swept dark brown hair, a tailored mustard yellow jacket with white piping, navy trousers, red canvas sneakers with white soles and a small teal backpack with a brass clasp walks briskly toward screen right at a constant pace. The walker is already mid-stride, marching smoothly without pause, arms counter-swing with alternating steps. Both red shoes land visibly on the same uninterrupted, flat terracotta tile floor. The camera glides right at exactly the walking speed, keeping the character centered at a constant size, filling two thirds of the frame height. The foreground walkway stays wide open. Behind the walker, a turquoise paneled bakery wall and a long oak shelf with neat rows of round golden bread loaves glide steadily to the left. The walker strides briskly past the bread display. Soft even studio lighting, stable exposure, fine woven fabric, crisp seams, clean rounded silhouettes, fast shutter speed, sharp focus on the face and shoes and a steady level camera. The walking cycle continues through the last frame. A continuous cheerful 8-bit chiptune instrumental plays throughout, with a catchy bright square-wave melody, a steady bassline and a consistent 120 BPM rhythm. The music is clearly audible above the light rhythmic footfalls. Music and footsteps only."
+      },
+      "color": "#483c5a",
+      "bgcolor": "#2b2635"
+    },
+    {
+      "id": 11,
+      "type": "MieTelaSegmentSamplerV1",
+      "title": "A   ·   一采  /  画面与音乐",
+      "pos": [
+        1218,
+        462
+      ],
+      "size": [
+        457,
+        560
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MIE_TELA_MODEL",
+          "link": 2
+        },
+        {
+          "name": "mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "mode"
+          }
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": 3
+        },
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 4
+        },
+        {
+          "name": "start_from",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "start_from"
+          }
+        },
+        {
+          "name": "sampler",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "sampler"
+          }
+        },
+        {
+          "name": "steps",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "steps"
+          }
+        },
+        {
+          "name": "denoise",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "denoise"
+          }
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "seed"
+          }
+        },
+        {
+          "name": "references",
+          "type": "MIE_TELA_FL2VA_REFERENCES,MIE_TELA_REF2VA_REFERENCES",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "previous",
+          "type": "LATENT",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "history_frames",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "history_frames"
+          },
+          "shape": 7
+        },
+        {
+          "name": "original_audio",
+          "type": "AUDIO",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "continuation_model",
+          "type": "MIE_TELA_MODEL",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "scheduler",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "scheduler"
+          },
+          "shape": 7
+        },
+        {
+          "name": "video_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "video_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "audio_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "audio_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "sampler_override",
+          "type": "SAMPLER",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "continuation_mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "continuation_mode"
+          },
+          "shape": 7
+        },
+        {
+          "name": "drift_control",
+          "type": "COMBO",
+          "shape": 7,
+          "link": null,
+          "widget": {
+            "name": "drift_control"
+          }
+        },
+        {
+          "name": "anchor_latent",
+          "type": "LATENT",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "name": "anchor_strength",
+          "type": "FLOAT",
+          "shape": 7,
+          "link": null,
+          "widget": {
+            "name": "anchor_strength"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video_latent",
+          "type": "LATENT",
+          "links": [
+            10,
+            13,
+            23
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            16
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "av_latent",
+          "type": "LATENT",
+          "links": [
+            8
+          ],
+          "slot_index": 2
+        },
+        {
+          "name": "render_calls",
+          "type": "INT",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaSegmentSamplerV1"
+      },
+      "widgets_values": [
+        "FL2VA",
+        "empty latent",
+        "pika_6",
+        6,
+        1,
+        192614,
+        "fixed",
+        0,
+        "default",
+        6,
+        3,
+        "video_only",
+        "off",
+        0.25
+      ],
+      "widgets_values_named": {
+        "mode": "FL2VA",
+        "start_from": "empty latent",
+        "sampler": "pika_6",
+        "steps": 6,
+        "denoise": 1,
+        "seed": 192614,
+        "control_after_generate": "fixed",
+        "history_frames": 0,
+        "scheduler": "default",
+        "video_shift": 6,
+        "audio_shift": 3,
+        "continuation_mode": "video_only",
+        "drift_control": "off",
+        "anchor_strength": 0.25
+      },
+      "color": "#24505a",
+      "bgcolor": "#192f38"
+    },
+    {
+      "id": 20,
+      "type": "PrimitiveStringMultiline",
+      "title": "B    ·    分段提示词",
+      "pos": [
+        1750,
+        90
+      ],
+      "size": [
+        457,
+        304
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "value",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "value"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            6
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "widgets_values": [
+        "A single continuous side-scrolling tracking shot in a polished cinematic 3D character animation. Full body, strict side profile. A cheerful young adult courier with a distinctive upturned nose, swept dark brown hair, a tailored mustard yellow jacket with white piping, navy trousers, red canvas sneakers with white soles and a small teal backpack with a brass clasp walks briskly toward screen right at a constant pace. The walker is already mid-stride, marching smoothly without pause, arms counter-swing with alternating steps. Both red shoes land visibly on the same uninterrupted, flat terracotta tile floor. The camera glides right at exactly the walking speed, keeping the character centered at a constant size, filling two thirds of the frame height. The foreground walkway stays wide open. Rows of golden loaves slide away to the left behind the walker. The walker strides past a neat row of pink iced doughnuts on the same long oak shelf against the turquoise paneled wall. Soft even studio lighting, stable exposure, fine woven fabric, crisp seams, clean rounded silhouettes, fast shutter speed, sharp focus on the face and shoes and a steady level camera. The walking cycle continues through the last frame. A continuous cheerful 8-bit chiptune instrumental plays throughout, with a catchy bright square-wave melody, a steady bassline and a consistent 120 BPM rhythm. The music is clearly audible above the light rhythmic footfalls. Music and footsteps only."
+      ],
+      "widgets_values_named": {
+        "value": "A single continuous side-scrolling tracking shot in a polished cinematic 3D character animation. Full body, strict side profile. A cheerful young adult courier with a distinctive upturned nose, swept dark brown hair, a tailored mustard yellow jacket with white piping, navy trousers, red canvas sneakers with white soles and a small teal backpack with a brass clasp walks briskly toward screen right at a constant pace. The walker is already mid-stride, marching smoothly without pause, arms counter-swing with alternating steps. Both red shoes land visibly on the same uninterrupted, flat terracotta tile floor. The camera glides right at exactly the walking speed, keeping the character centered at a constant size, filling two thirds of the frame height. The foreground walkway stays wide open. Rows of golden loaves slide away to the left behind the walker. The walker strides past a neat row of pink iced doughnuts on the same long oak shelf against the turquoise paneled wall. Soft even studio lighting, stable exposure, fine woven fabric, crisp seams, clean rounded silhouettes, fast shutter speed, sharp focus on the face and shoes and a steady level camera. The walking cycle continues through the last frame. A continuous cheerful 8-bit chiptune instrumental plays throughout, with a catchy bright square-wave melody, a steady bassline and a consistent 120 BPM rhythm. The music is clearly audible above the light rhythmic footfalls. Music and footsteps only."
+      },
+      "color": "#483c5a",
+      "bgcolor": "#2b2635"
+    },
+    {
+      "id": 21,
+      "type": "MieTelaSegmentSamplerV1",
+      "title": "B   ·   一采续接   /   读取共享设置",
+      "pos": [
+        1750,
+        462
+      ],
+      "size": [
+        457,
+        560
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MIE_TELA_MODEL",
+          "link": 5
+        },
+        {
+          "name": "mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "mode"
+          }
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": 6
+        },
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 7
+        },
+        {
+          "name": "start_from",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "start_from"
+          }
+        },
+        {
+          "name": "sampler",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "sampler"
+          }
+        },
+        {
+          "name": "steps",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "steps"
+          }
+        },
+        {
+          "name": "denoise",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "denoise"
+          }
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "seed"
+          }
+        },
+        {
+          "name": "references",
+          "type": "MIE_TELA_FL2VA_REFERENCES,MIE_TELA_REF2VA_REFERENCES",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "previous",
+          "type": "LATENT",
+          "link": 8,
+          "shape": 7
+        },
+        {
+          "name": "history_frames",
+          "type": "INT",
+          "link": 38,
+          "widget": {
+            "name": "history_frames"
+          },
+          "shape": 7
+        },
+        {
+          "name": "original_audio",
+          "type": "AUDIO",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "continuation_model",
+          "type": "MIE_TELA_MODEL",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "scheduler",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "scheduler"
+          },
+          "shape": 7
+        },
+        {
+          "name": "video_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "video_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "audio_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "audio_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "sampler_override",
+          "type": "SAMPLER",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "continuation_mode",
+          "type": "COMBO",
+          "link": 37,
+          "widget": {
+            "name": "continuation_mode"
+          },
+          "shape": 7
+        },
+        {
+          "name": "drift_control",
+          "type": "COMBO",
+          "shape": 7,
+          "link": 9,
+          "widget": {
+            "name": "drift_control"
+          }
+        },
+        {
+          "name": "anchor_latent",
+          "type": "LATENT",
+          "shape": 7,
+          "link": 10
+        },
+        {
+          "name": "anchor_strength",
+          "type": "FLOAT",
+          "shape": 7,
+          "link": 11,
+          "widget": {
+            "name": "anchor_strength"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video_latent",
+          "type": "LATENT",
+          "links": [
+            12
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            15
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "av_latent",
+          "type": "LATENT",
+          "links": [
+            21
+          ],
+          "slot_index": 2
+        },
+        {
+          "name": "render_calls",
+          "type": "INT",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaSegmentSamplerV1"
+      },
+      "widgets_values": [
+        "FL2VA",
+        "empty latent",
+        "pika_6",
+        6,
+        1,
+        192615,
+        "fixed",
+        39,
+        "default",
+        6,
+        3,
+        "audio_video",
+        "off",
+        0.25
+      ],
+      "widgets_values_named": {
+        "mode": "FL2VA",
+        "start_from": "empty latent",
+        "sampler": "pika_6",
+        "steps": 6,
+        "denoise": 1,
+        "seed": 192615,
+        "control_after_generate": "fixed",
+        "history_frames": 39,
+        "scheduler": "default",
+        "video_shift": 6,
+        "audio_shift": 3,
+        "continuation_mode": "audio_video",
+        "drift_control": "off",
+        "anchor_strength": 0.25
+      },
+      "color": "#24505a",
+      "bgcolor": "#192f38"
+    },
+    {
+      "id": 24,
+      "type": "LatentCut",
+      "title": "B   ·   只取新增画面  /  latent 时间步",
+      "pos": [
+        1750,
+        1095
+      ],
+      "size": [
+        457,
+        124
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 12
+        },
+        {
+          "name": "dim",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "dim"
+          }
+        },
+        {
+          "name": "index",
+          "type": "INT",
+          "link": 39,
+          "widget": {
+            "name": "index"
+          }
+        },
+        {
+          "name": "amount",
+          "type": "INT",
+          "link": 40,
+          "widget": {
+            "name": "amount"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            14
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "LatentCut"
+      },
+      "widgets_values": [
+        "t",
+        12,
+        30
+      ],
+      "widgets_values_named": {
+        "dim": "t",
+        "index": 12,
+        "amount": 30
+      },
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 25,
+      "type": "LatentConcat",
+      "title": "B   ·   拼接视频 latent",
+      "pos": [
+        1750,
+        1286
+      ],
+      "size": [
+        457,
+        94
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples1",
+          "type": "LATENT",
+          "link": 13
+        },
+        {
+          "name": "samples2",
+          "type": "LATENT",
+          "link": 14
+        },
+        {
+          "name": "dim",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "dim"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            26
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "LatentConcat"
+      },
+      "widgets_values": [
+        "t"
+      ],
+      "widgets_values_named": {
+        "dim": "t"
+      },
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 26,
+      "type": "TrimAudioDuration",
+      "title": "B   ·   裁去重叠音频  /  秒",
+      "pos": [
+        1750,
+        1450
+      ],
+      "size": [
+        457,
+        92
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 15
+        },
+        {
+          "name": "start_index",
+          "type": "FLOAT",
+          "link": 41,
+          "widget": {
+            "name": "start_index"
+          }
+        },
+        {
+          "name": "duration",
+          "type": "FLOAT",
+          "link": 42,
+          "widget": {
+            "name": "duration"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            17
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "TrimAudioDuration"
+      },
+      "widgets_values": [
+        1.625,
+        4.25
+      ],
+      "widgets_values_named": {
+        "start_index": 1.625,
+        "duration": 4.25
+      },
+      "color": "#483c5a",
+      "bgcolor": "#2b2635"
+    },
+    {
+      "id": 27,
+      "type": "AudioConcat",
+      "title": "B   ·   拼接音轨",
+      "pos": [
+        1750,
+        1600
+      ],
+      "size": [
+        457,
+        90
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "audio1",
+          "type": "AUDIO",
+          "link": 16
+        },
+        {
+          "name": "audio2",
+          "type": "AUDIO",
+          "link": 17
+        },
+        {
+          "name": "direction",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "direction"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            29
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "AudioConcat"
+      },
+      "widgets_values": [
+        "after"
+      ],
+      "widgets_values_named": {
+        "direction": "after"
+      },
+      "color": "#483c5a",
+      "bgcolor": "#2b2635"
+    },
+    {
+      "id": 30,
+      "type": "PrimitiveStringMultiline",
+      "title": "C    ·    分段提示词",
+      "pos": [
+        2282,
+        90
+      ],
+      "size": [
+        457,
+        304
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "value",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "value"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            19
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "widgets_values": [
+        "A single continuous side-scrolling tracking shot in a polished cinematic 3D character animation. Full body, strict side profile. A cheerful young adult courier with a distinctive upturned nose, swept dark brown hair, a tailored mustard yellow jacket with white piping, navy trousers, red canvas sneakers with white soles and a small teal backpack with a brass clasp walks briskly toward screen right at a constant pace. The walker is already mid-stride, marching smoothly without pause, arms counter-swing with alternating steps. Both red shoes land visibly on the same uninterrupted, flat terracotta tile floor. The camera glides right at exactly the walking speed, keeping the character centered at a constant size, filling two thirds of the frame height. The foreground walkway stays wide open. Behind the walker the pink iced doughnuts slide left out of view. The walker strides past a row of small cream cakes topped with red strawberries on the same oak shelf against the turquoise wall. Soft even studio lighting, stable exposure, fine woven fabric, crisp seams, clean rounded silhouettes, fast shutter speed, sharp focus on the face and shoes and a steady level camera. The walking cycle continues through the last frame. A continuous cheerful 8-bit chiptune instrumental plays throughout, with a catchy bright square-wave melody, a steady bassline and a consistent 120 BPM rhythm. The music is clearly audible above the light rhythmic footfalls. Music and footsteps only."
+      ],
+      "widgets_values_named": {
+        "value": "A single continuous side-scrolling tracking shot in a polished cinematic 3D character animation. Full body, strict side profile. A cheerful young adult courier with a distinctive upturned nose, swept dark brown hair, a tailored mustard yellow jacket with white piping, navy trousers, red canvas sneakers with white soles and a small teal backpack with a brass clasp walks briskly toward screen right at a constant pace. The walker is already mid-stride, marching smoothly without pause, arms counter-swing with alternating steps. Both red shoes land visibly on the same uninterrupted, flat terracotta tile floor. The camera glides right at exactly the walking speed, keeping the character centered at a constant size, filling two thirds of the frame height. The foreground walkway stays wide open. Behind the walker the pink iced doughnuts slide left out of view. The walker strides past a row of small cream cakes topped with red strawberries on the same oak shelf against the turquoise wall. Soft even studio lighting, stable exposure, fine woven fabric, crisp seams, clean rounded silhouettes, fast shutter speed, sharp focus on the face and shoes and a steady level camera. The walking cycle continues through the last frame. A continuous cheerful 8-bit chiptune instrumental plays throughout, with a catchy bright square-wave melody, a steady bassline and a consistent 120 BPM rhythm. The music is clearly audible above the light rhythmic footfalls. Music and footsteps only."
+      },
+      "color": "#483c5a",
+      "bgcolor": "#2b2635"
+    },
+    {
+      "id": 31,
+      "type": "MieTelaSegmentSamplerV1",
+      "title": "C   ·   一采续接   /   读取共享设置",
+      "pos": [
+        2282,
+        462
+      ],
+      "size": [
+        457,
+        560
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MIE_TELA_MODEL",
+          "link": 18
+        },
+        {
+          "name": "mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "mode"
+          }
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": 19
+        },
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 20
+        },
+        {
+          "name": "start_from",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "start_from"
+          }
+        },
+        {
+          "name": "sampler",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "sampler"
+          }
+        },
+        {
+          "name": "steps",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "steps"
+          }
+        },
+        {
+          "name": "denoise",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "denoise"
+          }
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "seed"
+          }
+        },
+        {
+          "name": "references",
+          "type": "MIE_TELA_FL2VA_REFERENCES,MIE_TELA_REF2VA_REFERENCES",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "previous",
+          "type": "LATENT",
+          "link": 21,
+          "shape": 7
+        },
+        {
+          "name": "history_frames",
+          "type": "INT",
+          "link": 44,
+          "widget": {
+            "name": "history_frames"
+          },
+          "shape": 7
+        },
+        {
+          "name": "original_audio",
+          "type": "AUDIO",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "continuation_model",
+          "type": "MIE_TELA_MODEL",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "scheduler",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "scheduler"
+          },
+          "shape": 7
+        },
+        {
+          "name": "video_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "video_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "audio_shift",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "audio_shift"
+          },
+          "shape": 7
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "sampler_override",
+          "type": "SAMPLER",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "continuation_mode",
+          "type": "COMBO",
+          "link": 43,
+          "widget": {
+            "name": "continuation_mode"
+          },
+          "shape": 7
+        },
+        {
+          "name": "drift_control",
+          "type": "COMBO",
+          "shape": 7,
+          "link": 22,
+          "widget": {
+            "name": "drift_control"
+          }
+        },
+        {
+          "name": "anchor_latent",
+          "type": "LATENT",
+          "shape": 7,
+          "link": 23
+        },
+        {
+          "name": "anchor_strength",
+          "type": "FLOAT",
+          "shape": 7,
+          "link": 24,
+          "widget": {
+            "name": "anchor_strength"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video_latent",
+          "type": "LATENT",
+          "links": [
+            25
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            28
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "av_latent",
+          "type": "LATENT",
+          "links": [],
+          "slot_index": 2
+        },
+        {
+          "name": "render_calls",
+          "type": "INT",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaSegmentSamplerV1"
+      },
+      "widgets_values": [
+        "FL2VA",
+        "empty latent",
+        "pika_6",
+        6,
+        1,
+        192616,
+        "fixed",
+        39,
+        "default",
+        6,
+        3,
+        "audio_video",
+        "off",
+        0.25
+      ],
+      "widgets_values_named": {
+        "mode": "FL2VA",
+        "start_from": "empty latent",
+        "sampler": "pika_6",
+        "steps": 6,
+        "denoise": 1,
+        "seed": 192616,
+        "control_after_generate": "fixed",
+        "history_frames": 39,
+        "scheduler": "default",
+        "video_shift": 6,
+        "audio_shift": 3,
+        "continuation_mode": "audio_video",
+        "drift_control": "off",
+        "anchor_strength": 0.25
+      },
+      "color": "#24505a",
+      "bgcolor": "#192f38"
+    },
+    {
+      "id": 34,
+      "type": "LatentCut",
+      "title": "C   ·   只取新增画面  /  latent 时间步",
+      "pos": [
+        2282,
+        1095
+      ],
+      "size": [
+        457,
+        124
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 25
+        },
+        {
+          "name": "dim",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "dim"
+          }
+        },
+        {
+          "name": "index",
+          "type": "INT",
+          "link": 45,
+          "widget": {
+            "name": "index"
+          }
+        },
+        {
+          "name": "amount",
+          "type": "INT",
+          "link": 46,
+          "widget": {
+            "name": "amount"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            27
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "LatentCut"
+      },
+      "widgets_values": [
+        "t",
+        12,
+        30
+      ],
+      "widgets_values_named": {
+        "dim": "t",
+        "index": 12,
+        "amount": 30
+      },
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 35,
+      "type": "LatentConcat",
+      "title": "C   ·   拼接视频 latent",
+      "pos": [
+        2282,
+        1286
+      ],
+      "size": [
+        457,
+        94
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples1",
+          "type": "LATENT",
+          "link": 26
+        },
+        {
+          "name": "samples2",
+          "type": "LATENT",
+          "link": 27
+        },
+        {
+          "name": "dim",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "dim"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            31
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "LatentConcat"
+      },
+      "widgets_values": [
+        "t"
+      ],
+      "widgets_values_named": {
+        "dim": "t"
+      },
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 36,
+      "type": "TrimAudioDuration",
+      "title": "C   ·   裁去重叠音频  /  秒",
+      "pos": [
+        2282,
+        1450
+      ],
+      "size": [
+        457,
+        92
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 28
+        },
+        {
+          "name": "start_index",
+          "type": "FLOAT",
+          "link": 47,
+          "widget": {
+            "name": "start_index"
+          }
+        },
+        {
+          "name": "duration",
+          "type": "FLOAT",
+          "link": 48,
+          "widget": {
+            "name": "duration"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            30
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "TrimAudioDuration"
+      },
+      "widgets_values": [
+        1.625,
+        4.25
+      ],
+      "widgets_values_named": {
+        "start_index": 1.625,
+        "duration": 4.25
+      },
+      "color": "#483c5a",
+      "bgcolor": "#2b2635"
+    },
+    {
+      "id": 37,
+      "type": "AudioConcat",
+      "title": "C   ·   拼接音轨",
+      "pos": [
+        2282,
+        1600
+      ],
+      "size": [
+        457,
+        90
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "audio1",
+          "type": "AUDIO",
+          "link": 29
+        },
+        {
+          "name": "audio2",
+          "type": "AUDIO",
+          "link": 30
+        },
+        {
+          "name": "direction",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "direction"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            34
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "AudioConcat"
+      },
+      "widgets_values": [
+        "after"
+      ],
+      "widgets_values_named": {
+        "direction": "after"
+      },
+      "color": "#483c5a",
+      "bgcolor": "#2b2635"
+    },
+    {
+      "id": 51,
+      "type": "VAELoader",
+      "title": "统一解码 · INT8 ConvRot",
+      "pos": [
+        2813,
+        540
+      ],
+      "size": [
+        536,
+        90
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "vae_name",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "vae_name"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            32
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors"
+      },
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 52,
+      "type": "VAEDecode",
+      "title": "拼接后统一解码   /   VAE Decode",
+      "pos": [
+        2813,
+        720
+      ],
+      "size": [
+        536,
+        96
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 31
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 32
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            33
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "VAEDecode"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 53,
+      "type": "CreateVideo",
+      "title": "合成音画   ·   24 fps",
+      "pos": [
+        2813,
+        890
+      ],
+      "size": [
+        536,
+        200
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 33
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "fps"
+          }
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 34,
+          "shape": 7
+        },
+        {
+          "name": "bit_depth",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "bit_depth"
+          },
+          "shape": 7
+        },
+        {
+          "name": "color_space",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "color_space"
+          },
+          "shape": 7
+        },
+        {
+          "name": "chroma_subsampling",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "chroma_subsampling"
+          },
+          "shape": 7
+        },
+        {
+          "name": "codec",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "codec"
+          },
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            35
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+        24,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 54,
+      "type": "SaveVideo",
+      "title": "面包店快递员 · 960 × 544",
+      "pos": [
+        2813,
+        1170
+      ],
+      "size": [
+        536,
+        460
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 35
+        },
+        {
+          "name": "filename_prefix",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "filename_prefix"
+          }
+        },
+        {
+          "name": "format",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "format"
+          }
+        },
+        {
+          "name": "format.codec",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "format.codec"
+          }
+        },
+        {
+          "name": "format.codec.encoding",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "format.codec.encoding"
+          }
+        },
+        {
+          "name": "codec",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "codec"
+          },
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "SaveVideo"
+      },
+      "widgets_values": [
+        "video/tela_segments/bakery_joint",
+        "mp4",
+        "h264",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/tela_segments/bakery_joint",
+        "format": "mp4",
+        "format.codec": "h264",
+        "format.codec.encoding": "auto",
+        "codec": "auto"
+      },
+      "color": "#265044",
+      "bgcolor": "#1c332e"
+    },
+    {
+      "id": 81,
+      "type": "Note",
+      "pos": [
+        2813,
+        90
+      ],
+      "size": [
+        536,
+        304
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "A 从头生成，B 接 A 的尾部，C 接 B 的尾部。\n三段一采都使用 Pika FL2VA LoRA、pika_6 和降噪 1。\n要改变续接方式，只改左侧橙色控制节点。\n\nGenerate A from scratch. B continues from the end of A, and C continues from the end of B. All three first-pass samplers use the Pika FL2VA LoRA, pika_6 and denoise 1. Use the orange settings node on the left to change both joins."
+      ],
+      "title": "三段共用 Pika 6  /  Pika 6 for A, B and C",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 22
+    },
+    {
+      "id": 82,
+      "type": "MarkdownNote",
+      "pos": [
+        0,
+        40
+      ],
+      "size": [
+        580,
+        509
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "### ① continuation_mode · 续接内容 / What carries over\n\n- `audio_video` 延续动作和声音。Continue motion and sound.\n- `video_only` 只续画面，重新生成声音。Continue motion and generate new audio.\n- `audio_only` 只续声音，忽略画面漂移控制。Continue sound with new visuals and no drift correction.\n\n### ② drift_control · 画面漂移 / Visual drift\n\n- `off` 不校正。Keep the original result.\n- `anchor` 参考 A 段校正明暗和纹理。Use A as the reference for brightness and texture.\n- `dynamic` 逐步调整历史遮罩，耗时更长。Adjust the history mask at each step. This takes longer.\n- `dynamic_anchor` 同时使用两种校正。Combine the dynamic mask with the anchor.\n\n**Pika 6 请选择 off 或 anchor。** 两种动态模式仅支持 Euler。先换用 FL2VA Turbo 8 LoRA，再将 A、B、C 一采都设为 euler、8 步、降噪 1。\n\n**Use off or anchor with Pika 6.** Both dynamic modes require Euler. To try them, switch to the FL2VA Turbo 8 LoRA and set all three first-pass samplers to euler, 8 steps and denoise 1.\n\n### ③ anchor_strength · 首段校正强度 / Anchor strength\n\n仅用于 anchor 和 dynamic_anchor。范围 0～1，建议从 0.25 开始。过强可能使画面变暗或出现颗粒。\n\nApplies to anchor and dynamic_anchor only. Start at 0.25 on a scale of 0 to 1. High values can darken the image or add grain.\n\n### ④ history_frames · 重叠帧数 / Overlap in frames\n\n从 5、22、39、56……中选择，每次增加 17 帧。不能超过上一段长度，本段至少留 17 帧新画面。B、C 的音画裁切自动更新。\n\nChoose 5, 22, 39, 56 or more in steps of 17. The overlap must fit the previous segment and leave at least 17 new frames. Audio and video trims for B and C update automatically."
+      ],
+      "title": "续接控制  /  Continuation settings",
+      "color": "#825028",
+      "bgcolor": "#35291f",
+      "order": 23
+    },
+    {
+      "id": 83,
+      "type": "MarkdownNote",
+      "pos": [
+        0,
+        624
+      ],
+      "size": [
+        580,
+        382
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "**默认每段 141 帧，重叠 39 帧，24 fps。** A 完整保留，B、C 各追加 102 帧。\n\n**At 24 fps, each 141-frame segment overlaps by 39 frames.** Keep all of A and append 102 frames each from B and C.\n\n### 画面为什么取 30 个时间步？ / Why keep 30 latent time steps?\n\nH3 将前 5 帧编码成 2 个时间步，之后每 17 帧对应 5 步。141 帧共 42 步，前 39 帧占 12 步。LatentCut 沿 t 轴跳过 12 步，取剩下的 **30 步**，对应新增的 102 帧。\n\nH3 encodes the first 5 frames as 2 time steps, then adds 5 steps per 17 frames. Each segment has 42 steps. LatentCut skips the first 12 along the t axis and keeps **30 steps** for the 102 new frames.\n\n视频时间步与 Pika 的 6 步采样无关。Latent time steps are independent of Pika’s six sampling steps.\n\n### 音频如何裁切？ / How much audio is trimmed?\n\nB、C 各跳过 39 ÷ 24 = **1.625 秒**，保留 102 ÷ 24 = **4.25 秒**。即使只续画面或只续声音，音画也要同步裁切。\n\nFor B and C, skip **1.625 seconds** (39 ÷ 24) and keep **4.25 seconds** (102 ÷ 24). Trim both tracks together even when only one carries over.\n\n**成片 / Output**　141 + 102 + 102 = 345 帧 / frames · 14.375 秒 / seconds\n\n修改段长或重叠量后自动重算。Trim values update when the segment length or overlap changes."
+      ],
+      "title": "画面与音频裁切  /  Video and audio trims",
+      "color": "#24505a",
+      "bgcolor": "#192f38",
+      "order": 24
+    },
+    {
+      "id": 84,
+      "type": "MarkdownNote",
+      "pos": [
+        0,
+        1081
+      ],
+      "size": [
+        580,
+        261
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "**只需一份视频 VAE 文件。** 左侧 Tela H3 Models 将权重路径交给 Tela，右侧 VAELoader 用相同文件创建 ComfyUI 的 VAE 对象。\n\nA、B、C 拼接完成后，右侧 VAE Decode 统一解码整条视频，让解码器看到接缝两侧的画面。\n\n若本机模型文件名不同，请同步修改以上选择。旧版 ComfyUI 无法加载量化权重时，可将右侧解码换为 FP16。\n\n**One video VAE file is enough.** Tela H3 Models passes the file path to Tela. VAELoader opens the same file for ComfyUI. VAE Decode decodes the joined latent in one pass so it can see frames on both sides of each join.\n\nIf your filename differs, update all selections. If an older ComfyUI build cannot load the quantized weights, select FP16 for the decoder on the right."
+      ],
+      "title": "共用视频 VAE  /  Shared video VAE",
+      "color": "#24505a",
+      "bgcolor": "#192f38",
+      "order": 25
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      4,
+      "MIE_TELA_LORA_STACK"
+    ],
+    [
+      2,
+      2,
+      0,
+      11,
+      0,
+      "MIE_TELA_MODEL"
+    ],
+    [
+      3,
+      10,
+      0,
+      11,
+      2,
+      "STRING"
+    ],
+    [
+      4,
+      5,
+      0,
+      11,
+      3,
+      "LATENT"
+    ],
+    [
+      5,
+      2,
+      0,
+      21,
+      0,
+      "MIE_TELA_MODEL"
+    ],
+    [
+      6,
+      20,
+      0,
+      21,
+      2,
+      "STRING"
+    ],
+    [
+      7,
+      5,
+      0,
+      21,
+      3,
+      "LATENT"
+    ],
+    [
+      8,
+      11,
+      2,
+      21,
+      11,
+      "LATENT"
+    ],
+    [
+      9,
+      7,
+      0,
+      21,
+      21,
+      "COMBO"
+    ],
+    [
+      10,
+      11,
+      0,
+      21,
+      22,
+      "LATENT"
+    ],
+    [
+      11,
+      7,
+      1,
+      21,
+      23,
+      "FLOAT"
+    ],
+    [
+      12,
+      21,
+      0,
+      24,
+      0,
+      "LATENT"
+    ],
+    [
+      13,
+      11,
+      0,
+      25,
+      0,
+      "LATENT"
+    ],
+    [
+      14,
+      24,
+      0,
+      25,
+      1,
+      "LATENT"
+    ],
+    [
+      15,
+      21,
+      1,
+      26,
+      0,
+      "AUDIO"
+    ],
+    [
+      16,
+      11,
+      1,
+      27,
+      0,
+      "AUDIO"
+    ],
+    [
+      17,
+      26,
+      0,
+      27,
+      1,
+      "AUDIO"
+    ],
+    [
+      18,
+      2,
+      0,
+      31,
+      0,
+      "MIE_TELA_MODEL"
+    ],
+    [
+      19,
+      30,
+      0,
+      31,
+      2,
+      "STRING"
+    ],
+    [
+      20,
+      5,
+      0,
+      31,
+      3,
+      "LATENT"
+    ],
+    [
+      21,
+      21,
+      2,
+      31,
+      11,
+      "LATENT"
+    ],
+    [
+      22,
+      7,
+      0,
+      31,
+      21,
+      "COMBO"
+    ],
+    [
+      23,
+      11,
+      0,
+      31,
+      22,
+      "LATENT"
+    ],
+    [
+      24,
+      7,
+      1,
+      31,
+      23,
+      "FLOAT"
+    ],
+    [
+      25,
+      31,
+      0,
+      34,
+      0,
+      "LATENT"
+    ],
+    [
+      26,
+      25,
+      0,
+      35,
+      0,
+      "LATENT"
+    ],
+    [
+      27,
+      34,
+      0,
+      35,
+      1,
+      "LATENT"
+    ],
+    [
+      28,
+      31,
+      1,
+      36,
+      0,
+      "AUDIO"
+    ],
+    [
+      29,
+      27,
+      0,
+      37,
+      0,
+      "AUDIO"
+    ],
+    [
+      30,
+      36,
+      0,
+      37,
+      1,
+      "AUDIO"
+    ],
+    [
+      31,
+      35,
+      0,
+      52,
+      0,
+      "LATENT"
+    ],
+    [
+      32,
+      51,
+      0,
+      52,
+      1,
+      "VAE"
+    ],
+    [
+      33,
+      52,
+      0,
+      53,
+      0,
+      "IMAGE"
+    ],
+    [
+      34,
+      37,
+      0,
+      53,
+      2,
+      "AUDIO"
+    ],
+    [
+      35,
+      53,
+      0,
+      54,
+      0,
+      "VIDEO"
+    ],
+    [
+      36,
+      5,
+      0,
+      7,
+      0,
+      "LATENT"
+    ],
+    [
+      37,
+      7,
+      2,
+      21,
+      20,
+      "COMBO"
+    ],
+    [
+      38,
+      7,
+      3,
+      21,
+      12,
+      "INT"
+    ],
+    [
+      39,
+      7,
+      4,
+      24,
+      2,
+      "INT"
+    ],
+    [
+      40,
+      7,
+      5,
+      24,
+      3,
+      "INT"
+    ],
+    [
+      41,
+      7,
+      6,
+      26,
+      1,
+      "FLOAT"
+    ],
+    [
+      42,
+      7,
+      7,
+      26,
+      2,
+      "FLOAT"
+    ],
+    [
+      43,
+      7,
+      2,
+      31,
+      20,
+      "COMBO"
+    ],
+    [
+      44,
+      7,
+      3,
+      31,
+      12,
+      "INT"
+    ],
+    [
+      45,
+      7,
+      4,
+      34,
+      2,
+      "INT"
+    ],
+    [
+      46,
+      7,
+      5,
+      34,
+      3,
+      "INT"
+    ],
+    [
+      47,
+      7,
+      6,
+      36,
+      1,
+      "FLOAT"
+    ],
+    [
+      48,
+      7,
+      7,
+      36,
+      2,
+      "FLOAT"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   共享模型与 LoRA",
+      "bounding": [
+        620,
+        720,
+        540,
+        606
+      ],
+      "color": "#527f8f",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "A    黄油面包   /   起步",
+      "bounding": [
+        1195,
+        0,
+        504,
+        1738
+      ],
+      "color": "#527f8f",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "B    粉色甜甜圈    /   续接",
+      "bounding": [
+        1727,
+        0,
+        504,
+        1738
+      ],
+      "color": "#8f6d86",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "C    草莓蛋糕    /   续接",
+      "bounding": [
+        2259,
+        0,
+        504,
+        1738
+      ],
+      "color": "#8a604d",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 6,
+      "title": "04   统一解码与保存",
+      "bounding": [
+        2788,
+        440,
+        585,
+        1238
+      ],
+      "color": "#528779",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 7,
+      "title": "00   续接控制   /   B、C 共用",
+      "bounding": [
+        620,
+        0,
+        540,
+        675
+      ],
+      "color": "#b3703c",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.91,
+      "offset": [
+        115,
+        132
+      ]
+    }
+  },
+  "version": 0.4
+}

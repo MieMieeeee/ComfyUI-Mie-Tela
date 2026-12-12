@@ -99,12 +99,15 @@ class RuntimeNodeTest(unittest.TestCase):
             coro2.send(None)
         except StopIteration as done2:
             nodes = done2.value
-        self.assertCountEqual([node.__name__ for node in nodes], [
+        core_names = [
             "TelaFL2VASampler", "TelaRef2VASampler", "TelaCheckRuntime", "TelaAddLoRA",
             "TelaRender", "TelaH3Sampler", "TelaPikaLatent", "TelaRefineLatent", "TelaImage",
             "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models",
-            "TelaRuntimeSettings", "TelaWindowSettings", "TelaPreviewSettings", "TelaFL2VAReferences", "TelaRef2VAReferences",
-        ])
+            "TelaRuntimeSettings", "TelaWindowSettings", "TelaPreviewSettings", "TelaFL2VAReferences",
+            "TelaRef2VAReferences", "TelaRef2VAFramePins", "TelaRef2VATailPins", "TelaJoinH3Segments", "TelaPrepareContinuation",
+            "TelaSegmentSamplerV1", "TelaDriftControl", "TelaContinuationSettings", "TelaNativeUpscaleSettings",
+        ]
+        self.assertCountEqual([node.__name__ for node in nodes], core_names)
 
     def test_register_routes_is_idempotent(self):
         runtime_node = load_plugin_module("runtime_node")

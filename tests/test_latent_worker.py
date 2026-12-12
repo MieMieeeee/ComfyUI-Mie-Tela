@@ -3,7 +3,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -12,6 +12,54 @@ import latent_worker
 
 
 class TelaLatentTest(unittest.TestCase):
+    def test_unified_engine_symbols_include_probes_session_and_audio(self):
+        names = ("abi_version", "open", "set", "render", "get_audio_latent",
+                 "set_progress", "get_output_spec", "free_vram", "close")
+        for prefix in ("h3_", "tela_"):
+            lib = Mock(spec=[prefix + name for name in names])
+            with self.subTest(prefix=prefix), patch.object(latent_worker.c, "CDLL", return_value=lib):
+                adapter = latent_worker.load_engine_library("local")
+                for name in names:
+                    self.assertIs(getattr(adapter, "h3_" + name), getattr(lib, prefix + name))
+                self.assertIs(latent_worker.audio_reader(adapter), getattr(lib, prefix + "get_audio_latent"))
+
+    def test_audio_latent_is_copied_before_the_next_render(self):
+        c = latent_worker.c
+        buf = np.ones((32, 2, 65), dtype=np.float32)
+
+        def read(engine, data, count, shape, ndim):
+            c.cast(data, c.POINTER(c.POINTER(c.c_float)))[0] = buf.ctypes.data_as(c.POINTER(c.c_float))
+            count._obj.value = buf.size
+            shape[:3] = buf.shape
+            ndim._obj.value = 3
+            return 0
+
+        self.assertIsNone(latent_worker.audio_reader(object()))
+        for symbol in ("h3_get_audio_latent", "tela_get_audio_latent"):
+            lib = Mock(spec=[symbol])
+            getattr(lib, symbol).side_effect = read
+            reader = latent_worker.audio_reader(lib)
+            buf.fill(1)
+            sound = latent_worker.copy_replay_audio(reader, None, 65)
+            buf.fill(0)
+            self.assertTrue(np.all(sound == 1))
+            with self.assertRaisesRegex(RuntimeError, "invalid audio"):
+                latent_worker.copy_replay_audio(reader, None, 64)
+
+    def test_unified_paths_are_utf8_for_open_and_reset(self):
+        session = latent_worker.EngineSession()
+        lib = Mock()
+        session.library = latent_worker._TelaSymbols(lib)
+        lib.tela_open.return_value = 21
+        lib.tela_set.return_value = 0
+        for key in ("checkpoint", "lora"):
+            option = key + "=F:/测试目录/模型🐑.safetensors"
+            session.configure([option])
+            if key == "checkpoint":
+                self.assertEqual(lib.tela_open.call_args.args[0][0], option.encode("utf-8"))
+            else:
+                self.assertEqual(lib.tela_set.call_args.args[1][1], option.encode("utf-8"))
+
     def test_configure_warm_engine_resets_only_when_options_change(self):
         worker = latent_worker
         session = worker.EngineSession()
@@ -196,6 +244,18 @@ class TelaLatentTest(unittest.TestCase):
         specs = ["F:/identity.safetensors:0.4:branch", "F:/style.safetensors:0.7:fold"]
         options = latent_worker.generation_options(dict(job, loras=specs))
         self.assertEqual(options[-3:], ["lora=none", *(f"lora={spec}" for spec in specs)])
+
+    def test_native_upscale_split_and_refine_schedules(self):
+        job = dict(checkpoint="base", text_encoder="encoder", video_vae="video", audio_vae="audio",
+                   tokenizer="tokenizer", vram_budget="auto", sampler="euler", loras=[])
+        for mode, count in (("2+1", 3), ("3+1", 4), ("denoise", 8)):
+            spec = dict(path="F:/模型/up.safetensors", mode=mode, scale=2., denoise=.2)
+            knots = ",".join(str(x/count) for x in range(count, -1, -1))
+            options = latent_worker.generation_options(dict(job, knots=knots, native_upscale=spec), 5)
+            self.assertIn(f"steps={count}", options)
+            suffix = "denoise=0.2" if mode == "denoise" else mode
+            self.assertIn(f"latent-upscaler=F:/模型/up.safetensors:x2:{suffix}", options)
+            self.assertEqual(f"knots={knots}" in options, mode == "denoise")
 
     def test_generation_preserves_forced_audio_and_video_shift(self):
         job = dict(checkpoint="E:/h3.safetensors", text_encoder="E:/encoder.safetensors",

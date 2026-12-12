@@ -359,19 +359,18 @@ def runtime_root(executable: Path) -> Path:
     adjacent = executable.parent
     if (adjacent / "assets").is_dir():
         return adjacent
-    if adjacent.name.lower() != "bin" and executable.with_name("libh3.so").is_file():
+    if adjacent.name.lower() != "bin" and any(executable.with_name(n).is_file() for n in ("libh3.so", "libtela.so")):
         return adjacent
     return adjacent.parent
 
 
 def find_h3_library(executable: Path) -> Path:
     if sys.platform == "win32":
-        candidates = (executable.with_name("h3.dll"),)
+        # Older bundles contain both DLLs. Only h3.dll exports their H3 engine.
+        candidates = (executable.with_name("h3.dll"), executable.with_name("tela.dll"))
     else:
-        candidates = (
-            runtime_root(executable) / "lib" / "libh3.so",
-            executable.with_name("libh3.so"),
-        )
+        candidates = tuple(folder / name for folder in (runtime_root(executable) / "lib", executable.parent)
+                           for name in ("libh3.so", "libtela.so"))
     for path in candidates:
         if path.is_file():
             return path

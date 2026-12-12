@@ -1,6 +1,5 @@
 """Minimal ComfyUI stubs so unit tests can import node modules outside ComfyUI."""
 from dataclasses import dataclass
-import importlib
 import importlib.util
 from pathlib import Path
 import sys
@@ -102,6 +101,7 @@ def install_comfy_stubs():
         is_output_node: bool = False
         is_deprecated: bool = False
         not_idempotent: bool = False
+        enable_expand: bool = False
 
     class NodeOutput:
         def __init__(self, *args, ui=None, **kwargs):
@@ -133,6 +133,8 @@ def install_comfy_stubs():
         Video=_Port,
         Audio=_Port,
         Latent=_Port,
+        LatentUpscaleModel=_Port,
+        Vae=_Port,
         Sampler=_Port,
         Sigmas=_Port,
         Conditioning=_Port,

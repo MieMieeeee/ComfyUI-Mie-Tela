@@ -1,8 +1,10 @@
 """Run a separate Tela refinement pass from an upscaled H3 latent."""
 
 from pathlib import Path
+from functools import lru_cache
 import json
 import logging
+import subprocess
 import sys
 from time import sleep
 
@@ -15,9 +17,9 @@ from .backend import (
     LoRA, allocate_comfy_task_directory, find_executable, find_h3_library, manual_runtime_identity, prepare_vram_for_subprocess, run_output_process,
     tela_subprocess_env,
 )
-from .latent_worker import NATIVE_REPLAY_RUNTIME, UPGRADE_TELA_HINT
+from .latent_worker import NATIVE_REPLAY_RUNTIMES, UPGRADE_TELA_HINT
 from .nodes import MISSING_CHECKPOINT, TelaRuntimeNode, checkpoint_names, lora_names
-from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, build_request, simple_refine_sigmas, split_latents
+from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, build_request, simple_refine_sigmas, split_latents, temporal_noise_mask
 from .residency import FOLLOW_SERVER, try_resident_task
 
 
@@ -50,6 +52,7 @@ class TelaRefineLatent(TelaRuntimeNode):
     @classmethod
     def execute(cls, samples, positive, checkpoint, lora, lora_strength, steps, denoise, seed, vram_budget):
         video, audio = split_latents(samples)
+        mask = temporal_noise_mask(samples, video)
         if denoise == 0:
             return io.NodeOutput({"samples": video})
         if checkpoint == MISSING_CHECKPOINT:
@@ -59,11 +62,80 @@ class TelaRefineLatent(TelaRuntimeNode):
             lora_path = Path(folder_paths.get_full_path_or_raise("loras", lora)).resolve()
             loras = (LoRA(lora_path, lora_strength),)
         sigmas = simple_refine_sigmas(steps, denoise)
-        return io.NodeOutput(refine_latent(video, audio, positive, checkpoint, loras, "euler", sigmas, seed, vram_budget))
+        return io.NodeOutput(refine_latent(video, audio, positive, checkpoint, loras, "euler", sigmas, seed, vram_budget,
+                                          video_mask=mask))
+
+
+@lru_cache(maxsize=8)
+def _has_audio_replay(executable, library, mtime_ns, size):
+    worker = Path(__file__).with_name("latent_worker.py")
+    result = subprocess.run(
+        [sys.executable, str(worker), "--audio-replay", str(library)],
+        env=tela_subprocess_env(executable, library=library), capture_output=True, timeout=15,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if result.returncode:
+        raise RuntimeError("Tela audio replay probe failed: " + result.stderr.decode(errors="replace")[-350:])
+    return result.stdout.strip() == b"1"
+
+
+def audio_continuation_path():
+    executable = find_executable()
+    info = executable.stat()
+    # v0.5.19 can lock PCM in a normal render, but a captured request returns video only.
+    if manual_runtime_identity(executable, info.st_mtime_ns, info.st_size) == ("0.5.19", 5):
+        return "window"
+    library = find_h3_library(executable)
+    stat = library.stat()
+    if _has_audio_replay(executable, library, stat.st_mtime_ns, stat.st_size):
+        return "replay"
+    raise ValueError("Audio continuation needs Tela v0.5.19 or a supported replay audio runtime. "
+                     "Select video_only or update Tela.")
 
 
 def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, seed, vram_budget,
-                  video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT, residency_policy=FOLLOW_SERVER):
+                  video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT, residency_policy=FOLLOW_SERVER,
+                  video_mask=None, audio_history_steps=0, drift_steps=0):
+    if drift_steps and (sampler != "euler" or video_mask is None or audio_history_steps):
+        raise ValueError("Dynamic history requires masked Euler replay with fixed audio.")
+    request = build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift,
+                            video_mask=video_mask, audio_history_steps=audio_history_steps)
+
+    def run(data):
+        return _replay_request(data, video, audio, checkpoint, loras, sampler, vram_budget,
+                               spark, residency_policy, audio_history_steps)
+
+    return _dynamic_euler(request, drift_steps, run) if drift_steps else run(request)
+
+
+def _dynamic_euler(request, history, run):
+    """Advance just the video state. Keep fixed AV conditioning and the original noise field."""
+    sigmas = request["sigmas"]
+    clean = request["clean_video"]
+    if not 0 < history < clean.shape[1] or len(sigmas) < 3:
+        raise ValueError("Dynamic history needs a prefix, new frames and at least two Euler steps.")
+    # The final carried slice stays clean. Use the same mask for native input,
+    # per-row timestep conditioning, velocity and output blending.
+    taper = min(4, history)
+    weights = clean.new_ones((1, history, 1, 1))
+    for j in range(taper):
+        weights[:, -1-j] = j / taper
+    current = request["video"]
+    for j in range(len(sigmas) - 1):
+        model_management.throw_exception_if_processing_interrupted()
+        mask = request["mask_video"].clone()
+        mask[:, :history] = weights * (sigmas[j + 1] / sigmas[j])
+        step = dict(request, video=current, mask_video=mask, sigmas=sigmas[j:j+2].clone())
+        result = run(step)
+        current = result["samples"][0].contiguous()
+    # Never publish a perturbed copy of the history, even after a nonzero intermediate mask.
+    current = current.clone()
+    current[:, :history] = clean[:, :history]
+    return {"samples": current.unsqueeze(0)}
+
+
+def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budget,
+                    spark, residency_policy, audio_history_steps):
     executable = find_executable()
     try:
         library = find_h3_library(executable)
@@ -75,7 +147,11 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
         version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
         if sampler == "res_multistep" and abi < 5:
             raise ValueError(f"res_multistep requires Tela v0.5.8 (H3 ABI 5). {UPGRADE_TELA_HINT}")
-        native_replay = library is not None and (version, abi) == NATIVE_REPLAY_RUNTIME
+        native_replay = library is not None and (version, abi) in NATIVE_REPLAY_RUNTIMES
+    if audio_history_steps:
+        if audio_continuation_path() != "replay":
+            raise ValueError("This Tela runtime cannot return a replay audio latent.")
+        native_replay = True
     checkpoint_path = Path(folder_paths.get_full_path_or_raise("diffusion_models", checkpoint)).resolve()
     work = allocate_comfy_task_directory("mie-tela-refine-")
     request_path = work / "request.safetensors"
@@ -83,7 +159,7 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
     config = work / "replay.json"
     command = [
         str(executable), "render", "--request", request_path.name, "-o", output.name,
-        "--checkpoint", str(checkpoint_path), "--audio", "none", "--preview", "off",
+        "--checkpoint", str(checkpoint_path), "--audio", "generate" if audio_history_steps else "none", "--preview", "off",
         "--vram-budget", vram_budget, "--lora", "none",
     ]
     if spark is not None:
@@ -92,12 +168,16 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
         command.extend(("--lora", lora.argument()))
 
     try:
-        save_file(build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift), request_path)
+        save_file(request, request_path)
         if native_replay:
             cli_options = command[6:]
             options = [f"{key[2:]}={value}" for key, value in zip(cli_options[::2], cli_options[1::2])]
+            if audio_history_steps:
+                # The getter needs audio enabled. Decode the returned latent in ComfyUI.
+                options.append("decode=off")
             config.write_text(json.dumps({
                 "library": str(library), "request": request_path.name,
+                "return_audio_steps": audio.shape[-1] if audio_history_steps else 0,
                 "latent_shape": list(video.shape[1:]), "options": options,
             }), encoding="utf-8")
             worker = Path(__file__).with_name("latent_worker.py")
@@ -108,7 +188,8 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
             prepare_vram_for_subprocess(model_management)
             run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
                                description, env=tela_subprocess_env(executable), cwd=work)
-        refined = load_file(output)["video"].unsqueeze(0)
+        tensors = load_file(output)
+        refined = tensors.pop("video").unsqueeze(0)
         if refined.shape != video.shape:
             shape = tuple(refined.shape)
             del refined
@@ -116,7 +197,14 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
         if sys.platform == "win32":
             # Release any file-backed storage before Windows tries to remove the result file.
             refined = refined.clone()
-        return {"samples": refined}
+        result = {"samples": refined}
+        if audio_history_steps:
+            generated = tensors.pop("audio").unsqueeze(0)
+            if generated.shape != audio.shape:
+                raise RuntimeError("Tela returned an unexpected audio latent shape.")
+            result["generated_audio"] = generated.clone()
+            del generated
+        return result
     finally:
         # Keep refined.log and retry briefly if another Windows handle still holds a tensor file.
         for path in (request_path, output, config):

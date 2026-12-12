@@ -21,7 +21,7 @@ RGB = c.POINTER(c.c_uint8)
 PCM = c.POINTER(c.c_float)
 PIKA_KNOTS = "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0"
 SUPPORTED_H3_ABIS = (2, 4, 5)
-NATIVE_REPLAY_RUNTIME = ("0.5.19", 5)
+NATIVE_REPLAY_RUNTIMES = {("0.5.19", 5), ("0.5.20", 5)}
 PREVIEW_DEFAULTS = {"interval": 1.0, "size": 256, "frames": 1, "fps": 12, "decoder": "Latent2RGB"}
 TAEH3_NAME = "taeh3.safetensors"
 UPGRADE_TELA_HINT = "Open Tela Check Runtime and click Update Tela to install an approved runtime."
@@ -361,8 +361,15 @@ def generation_options(job, abi=2):
     # In ABI 4, a positive steps option clears explicit knots during engine configuration.
     if not job.get("explicit_schedule"):
         options.append(f"steps={len(knots.split(',')) - 1}")
+    upscale = job.get("native_upscale")
+    if not upscale or upscale["mode"] == "denoise":
+        options.append(f"knots={knots}")
+    if upscale:
+        mode = upscale["mode"]
+        suffix = f"denoise={upscale['denoise']:g}" if mode == "denoise" else mode
+        options.append(f"latent-upscaler={upscale['path']}:x{upscale['scale']:g}:{suffix}")
     options.extend((
-        f"knots={knots}", f"shift={job.get('shift', '12/3')}", f"audio={job.get('audio_mode', 'generate')}",
+        f"shift={job.get('shift', '12/3')}", f"audio={job.get('audio_mode', 'generate')}",
         "preview=off", "lora=none",
     ))
     if job.get("vae_tileshare"):
@@ -414,6 +421,21 @@ def native_error(message: bytes) -> str:
         return message.decode("mbcs" if os.name == "nt" else "utf-8", errors="replace")
 
 
+class _TelaSymbols:
+    """Map the plugin's legacy names to the unified v0.5.20 C API."""
+    def __init__(self, library):
+        self.library = library
+
+    def __getattr__(self, name):
+        symbol = "tela_" + name[3:] if name.startswith("h3_") else name
+        return getattr(self.library, symbol)
+
+
+def load_engine_library(path):
+    library = c.CDLL(str(path))
+    return library if hasattr(library, "h3_abi_version") else _TelaSymbols(library)
+
+
 def library_abi(library):
     library.h3_abi_version.restype = c.c_uint32
     return library.h3_abi_version()
@@ -460,10 +482,39 @@ def replay_inputs(input_type, request):
     return input_type(request=os.fsencode(request))
 
 
+def audio_reader(library):
+    for name in ("tela_get_audio_latent", "h3_get_audio_latent"):
+        reader = getattr(library, name, None)
+        if reader is not None:
+            reader.argtypes = [c.c_void_p, c.POINTER(c.POINTER(c.c_float)), c.POINTER(c.c_size_t),
+                               c.POINTER(c.c_int), c.POINTER(c.c_int)]
+            reader.restype = c.c_int
+            return reader
+    return None
+
+
+def copy_replay_audio(reader, engine, steps):
+    import numpy as np
+
+    ptr, count = c.POINTER(c.c_float)(), c.c_size_t()
+    shape, ndim = (c.c_int * 4)(), c.c_int()
+    if reader(engine, c.byref(ptr), c.byref(count), shape, c.byref(ndim)):
+        raise RuntimeError("Tela could not return the replay audio latent.")
+    expected = (32, 2, steps)
+    if not ptr or ndim.value != 3 or tuple(shape[:3]) != expected or count.value != math.prod(expected):
+        raise RuntimeError(f"Tela returned missing or invalid audio latent, expected {expected}.")
+    # The next render can reuse the engine's buffer. The getter already unscales it.
+    return np.ctypeslib.as_array(ptr, shape=(count.value,)).reshape(expected).copy()
+
+
 def render_replay(library, engine, abi, inputs, job, output):
     import numpy as np
     from safetensors.numpy import save_file
 
+    steps = job.get("return_audio_steps", 0)
+    reader = audio_reader(library) if steps else None
+    if steps and reader is None:
+        raise RuntimeError("This Tela runtime cannot return replay audio. Select video_only.")
     result = Outputs()
     if library.h3_render(engine, c.byref(inputs), c.byref(result)):
         raise RuntimeError(native_error(library.h3_error(engine)))
@@ -478,11 +529,17 @@ def render_replay(library, engine, abi, inputs, job, output):
     if not result.latent or result.latent_floats != math.prod(shape):
         raise RuntimeError(f"Tela returned {result.latent_floats} latent values; expected {math.prod(shape)}.")
     latent = np.ctypeslib.as_array(result.latent, shape=(result.latent_floats,)).reshape(shape)
-    save_file({"video": latent.copy()}, output)
+    tensors = {"video": latent.copy()}
+    if steps:
+        tensors["audio"] = copy_replay_audio(reader, engine, steps)
+    save_file(tensors, output)
 
 
-def native_options(options):
-    encoded = [encode_native_option(option) for option in options]
+def native_options(options, library=None):
+    # Unified Tela parses paths as UTF-8, even on Windows. The legacy H3
+    # bindings still require the system code page for filesystem options.
+    encode = str.encode if isinstance(library, _TelaSymbols) else encode_native_option
+    encoded = [encode(option) for option in options]
     return (c.c_char_p * len(encoded))(*encoded)
 
 
@@ -505,7 +562,7 @@ class EngineSession:
     def load(self, path):
         if self.library is None:
             self.stack.enter_context(dll_search_path(path))
-            self.library = c.CDLL(str(path))
+            self.library = load_engine_library(path)
             self.abi, self.input_type = bind(self.library)
             self.path = path
         elif self.path != path:
@@ -514,7 +571,7 @@ class EngineSession:
 
     def configure(self, options):
         if self.engine is None:
-            argv = native_options(options)
+            argv = native_options(options, self.library)
             self.engine = self.library.h3_open(argv, len(argv))
             if not self.engine:
                 raise RuntimeError(native_error(self.library.h3_error(None)))
@@ -523,7 +580,7 @@ class EngineSession:
             update = self.library.h3_set
             update.argtypes = [c.c_void_p, c.POINTER(c.c_char_p), c.c_int]
             update.restype = c.c_int
-            argv = native_options(["reset", *options])
+            argv = native_options(["reset", *options], self.library)
             if update(self.engine, argv, len(argv)):
                 error = native_error(self.library.h3_error(self.engine))
                 self.close_engine()
@@ -758,11 +815,14 @@ def serve_worker():
 if __name__ == "__main__":
     if sys.argv[1] == "--worker":
         serve_worker()
-    elif sys.argv[1] in ("--abi", "--verify-abi"):
+    elif sys.argv[1] in ("--abi", "--verify-abi", "--audio-replay"):
         path = Path(sys.argv[2]).resolve()
         with dll_search_path(path):
-            library = c.CDLL(str(path))
-            print(bind(library)[0] if sys.argv[1] == "--verify-abi" else library_abi(library))
+            library = load_engine_library(path)
+            if sys.argv[1] == "--audio-replay":
+                print(int(bind(library)[0] == 5 and audio_reader(library) is not None))
+            else:
+                print(bind(library)[0] if sys.argv[1] == "--verify-abi" else library_abi(library))
     else:
         config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
         (replay if "request" in config else render)(config, sys.argv[2])

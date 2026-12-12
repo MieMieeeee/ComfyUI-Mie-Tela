@@ -14,7 +14,7 @@ import tempfile
 from threading import Condition, Lock
 from time import monotonic, sleep
 
-from .latent_worker import NATIVE_REPLAY_RUNTIME
+from .latent_worker import NATIVE_REPLAY_RUNTIMES
 from .worker_job import attach_windows_job
 
 
@@ -316,7 +316,7 @@ def try_resident_task(executable, library, config, output, model_management, des
         device = model_management.get_torch_device()
         stat = executable.stat()
         identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
-        if getattr(device, "type", None) == "cuda" and identity == NATIVE_REPLAY_RUNTIME:
+        if getattr(device, "type", None) == "cuda" and identity in NATIVE_REPLAY_RUNTIMES:
             with _workers_lock:
                 resident = _workers.get(device)
                 if resident is None and residency_policy == AUTOMATIC:

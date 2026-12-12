@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 import logging
+from numbers import Integral
 import re
 
 import comfy.sd
@@ -23,7 +24,7 @@ from .residency import FOLLOW_SERVER, POLICIES
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
-    split_latents, video_geometry,
+    split_latents, temporal_noise_mask, video_geometry,
 )
 
 
@@ -76,10 +77,10 @@ def load_vae(selection, default_filename, cache=None):
 
 
 def sampler_outputs(latent, audio, video_vae, *, return_images, images=None, vae_cache=None,
-                    audio_vae=None, audio_latent=None):
+                    audio_vae=None, audio_latent=None, decode_images=True):
     if not return_images:
         return io.NodeOutput(latent, audio)
-    if images is None:
+    if images is None and decode_images:
         vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache)
         images = vae.decode(latent["samples"])
         if images.ndim == 5:
@@ -110,7 +111,7 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
 
 
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
-                      text_encoder, video_vae, audio_vae, vae_cache=None):
+                      text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=()):
     from comfy_extras.nodes_minimax_h3 import MiniMaxH3ImageToVideo, MiniMaxH3ReferenceToVideo
 
     clip = comfy.sd.load_clip(
@@ -127,13 +128,14 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
     components = guide.get_components() if guide is not None else None
     soundtrack = components.audio if components is not None and sound is None else None
     vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
-    reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sound is not None or soundtrack is not None else None
+    sounds = audio_references or ((sound,) if sound is not None else ())
+    reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtrack is not None else None
     conditions = MiniMaxH3ReferenceToVideo.execute(
         clip, prompt, width, height, frames, vae=vae, audio_vae=reference_vae,
         ref_images={f"ref_image_{i}": img for i, img in enumerate(pictures)},
         ref_videos={"ref_video_0": video_at_h3_fps(components)} if components is not None else None,
-        ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None else None,
-        ref_audios={"ref_audio_0": sound} if sound is not None else None,
+        ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None and not sounds else None,
+        ref_audios={f"ref_audio_{i}": clip_audio for i, clip_audio in enumerate(sounds)} or None,
     ).args[0]
     return conditions, clip
 
@@ -363,6 +365,26 @@ def tela_sampler_name(comfy_sampler):
     raise ValueError("Tela Sampler Override supports KSamplerSelect set to euler, lcm, or res_multistep without extra options.")
 
 
+def validate_frame_pins(frame_pins, frames, frame_locks):
+    first, last = frame_locks or (None, None)
+    occupied = {}
+    if first is not None:
+        occupied[0] = "First Frame"
+    if last is not None:
+        occupied[frames - 1] = "Last Frame"
+    for number, (index, image) in enumerate(frame_pins, 1):
+        if isinstance(index, bool) or not isinstance(index, Integral):
+            raise ValueError(f"Frame pin {number} needs an integer frame index.")
+        if not 0 <= index < frames:
+            raise ValueError(f"Frame {index} is out of range for this {frames}-frame video (0 to {frames - 1}).")
+        if index in occupied:
+            raise ValueError(f"Frame {index} is assigned by both {occupied[index]} and frame pin {number}.")
+        if (not isinstance(image, torch.Tensor) or image.ndim != 4 or image.shape[0] != 1
+                or min(image.shape[1:3]) < 1 or image.shape[3] not in (1, 3, 4)):
+            raise ValueError(f"Frame pin {number} for frame {index} needs one IMAGE.")
+        occupied[index] = f"frame pin {number}"
+
+
 def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, steps, denoise, seed,
               vram_budget="auto", lora_stack=None, reference_image=None, last_frame=None, reference_images=None,
               reference_video=None, reference_audio=None, source_audio=None, video_shift=12.0,
@@ -372,7 +394,15 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preview_interval=PREVIEW_DEFAULTS["interval"], preview_size=PREVIEW_DEFAULTS["size"],
               preview_frames=PREVIEW_DEFAULTS["frames"], preview_fps=PREVIEW_DEFAULTS["fps"],
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
-              frame_locks=None, persona_pack="", residency_policy=FOLLOW_SERVER):
+              frame_locks=None, persona_pack="", residency_policy=FOLLOW_SERVER, frame_pins=(), decode_images=True,
+              preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None):
+    if native_upscale:
+        if start_from != "empty latent" or denoise != 1.:
+            raise ValueError("Native upscale requires empty latent and denoise 1. Set refinement on Native Upscale Settings.")
+        if native_upscale["mode"] != "denoise":
+            if sampler in ("pika_6", "piflow") or scheduler != "default" or sigmas is not None or sampler_override is not None:
+                raise ValueError("2+1 and 3+1 use Tela's split schedule. Use Euler and default scheduling without overrides.")
+            steps = {"3+1": 4, "2+1": 3}[native_upscale["mode"]]
     if not allow_auto_vae:
         for label, selection, directory, placeholder in (
             ("Text Encoder", text_encoder, "text_encoders", SELECT_ENCODER),
@@ -383,12 +413,22 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                 raise ValueError(f"Select a {label} file from ComfyUI's {directory} model paths.")
 
     video, audio_latent = split_latents(samples)
+    video_mask = temporal_noise_mask(samples, video)
+    if video_mask is not None and start_from != "input latent":
+        raise ValueError("Connect the masked latent to a sampler with Start From set to input latent.")
     geometry = video_geometry(video)
     frames = geometry[2]
+    frame_pins = tuple(frame_pins or ())
+    if frame_pins:
+        if model_type != "Ref2VA" or start_from != "empty latent":
+            raise ValueError("Frame Pins require Ref2VA with Start From set to empty latent.")
+        validate_frame_pins(frame_pins, frames, frame_locks)
     return_images = not allow_auto_vae
     vae_cache = {}
     if denoise == 0 and sigmas is None:
-        if start_from == "empty latent" and source_audio is not None:
+        if preserved_audio is not None:
+            out_audio = preserved_audio
+        elif start_from == "empty latent" and source_audio is not None:
             out_audio = fit_audio_to_frames(source_audio, frames)
             audio_latent = None
         elif audio_latent is not None and audio_latent.shape[-1] and torch.count_nonzero(audio_latent):
@@ -398,7 +438,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         else:
             out_audio = silent_audio(frames)
         return sampler_outputs({"samples": video}, out_audio, video_vae, return_images=return_images,
-                               vae_cache=vae_cache, audio_vae=audio_vae, audio_latent=audio_latent)
+                               vae_cache=vae_cache, audio_vae=audio_vae, audio_latent=audio_latent,
+                               decode_images=decode_images)
 
     if checkpoint == MISSING_CHECKPOINT:
         raise ValueError("Select a checkpoint for the Tela H3 sampler.")
@@ -407,9 +448,9 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
-        if start_from != "empty latent":
+        if start_from != "empty latent" and video_mask is None:
             raise ValueError("Multiple standalone reference audios are available when starting from an empty latent.")
-        if source_audio is not None:
+        if source_audio is not None and start_from == "empty latent":
             raise ValueError("Keep Audio uses one fixed soundtrack. Disconnect it to generate audio from multiple reference clips.")
     reference_audio = audio_references[0] if len(audio_references) == 1 else None
     extra = ordered_reference_pictures(reference_images)
@@ -417,7 +458,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     locked = model_type == "Ref2VA" and (lock_first is not None or lock_last is not None)
     validate_reference_inputs(model_type, primary_picture=reference_image is not None,
                               extra_picture_count=len(extra), guide=reference_video is not None,
-                              audio=bool(audio_references), has_frame_lock=locked)
+                              audio=bool(audio_references), has_frame_lock=locked or bool(frame_pins))
     if last_frame is not None and model_type != "FL2VA":
         raise ValueError("The last frame socket is for FL2VA. Use Reference Pictures in Ref2VA.")
     if isinstance(reference_video, torch.Tensor):
@@ -439,9 +480,18 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         precision = ".9g" if explicit_schedule else ".8g"
         knots = ",".join(format(sigma, precision) for sigma in schedule.tolist())
         audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio)
+        if audio_prefix is not None:
+            if source_audio is not None or audio_references:
+                raise ValueError("Windowed audio history needs its single forced audio track for the previous segment. "
+                                 "Disconnect Keep Audio and separate voice clips or select video_only.")
+            # Round the end up. Tela copies at most the supplied PCM sample count.
+            rate = audio_prefix["sample_rate"]
+            end_ms = (audio_prefix["waveform"].shape[-1] * 1000 + rate - 1) // rate
+            audio_mode, audio_input = f"forced:0ms-{end_ms}ms", audio_prefix
         pins, refmods = (), ()
-        if locked:
+        if locked or frame_pins:
             locks = [(image, index) for image, index in ((lock_first, 0), (lock_last, frames - 1)) if image is not None]
+            locks.extend((image, int(index)) for index, image in frame_pins)
             # Append the anchors after ordinary pictures to preserve their prompt numbering.
             pins = [None] * len(pictures) + [index for _, index in locks]
             pictures.extend(image for image, _ in locks)
@@ -450,27 +500,33 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         latent, audio, images = generate_latent(
             checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
             pictures, reference_video, audio_input, first, last_frame, video_shift=video_shift, audio_mode=audio_mode,
-            text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae, preview=return_images,
+            text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae, preview=return_images and decode_images,
             vae_tileshare=vae_tileshare, force_single_pass=force_single_pass, spark=spark,
             explicit_schedule=explicit_schedule, audio_shift=audio_shift, live_preview=live_preview,
             preview_settings={"interval": preview_interval, "size": preview_size, "frames": preview_frames,
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
             audio_refs=audio_references if len(audio_references) > 1 else (),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
-            pins=pins, refmods=refmods, residency_policy=residency_policy,
+            pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
         )
         return sampler_outputs(latent, audio, video_vae, return_images=return_images, images=images,
-                               audio_vae=audio_vae, vae_cache=vae_cache)
+                               audio_vae=audio_vae, vae_cache=vae_cache, decode_images=decode_images)
 
     positive, clip = encode_conditions(model_type, geometry, prompt, first, last_frame, pictures,
                                        reference_video, reference_audio,
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
-                                       vae_cache=vae_cache)
+                                       vae_cache=vae_cache, audio_references=audio_references)
     if persona_pack and persona_pack.strip():
         logger.info("Persona Pack applies to empty latent generation with locked frames. Input latent refinement ignores it.")
     if locked:
         positive = add_frame_guides(positive, geometry, lock_first, lock_last, video_vae=video_vae, vae_cache=vae_cache)
-    if audio_latent is not None and audio_latent.shape[-1]:
+    if audio_history_steps:
+        # The input contains just the audio prefix. Decode after the joint replay.
+        out_audio = None
+    elif preserved_audio is not None:
+        # The segment API carries the original PCM alongside the AV conditioning.
+        out_audio = preserved_audio
+    elif audio_latent is not None and audio_latent.shape[-1]:
         from comfy_extras.nodes_audio import vae_decode_audio
 
         audio_latent = align_audio_latent(audio_latent, frames)
@@ -479,8 +535,17 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         out_audio = silent_audio(frames)
     # ComfyUI tracks patchers by weak reference. Keep them alive through the VRAM handoff.
     refined = refine_latent(video, audio_latent, positive, checkpoint, loras, sampler, schedule, seed, vram_budget,
-                            video_shift, spark=spark, audio_shift=audio_shift, residency_policy=residency_policy)
+                            video_shift, spark=spark, audio_shift=audio_shift, residency_policy=residency_policy,
+                            video_mask=video_mask, audio_history_steps=audio_history_steps, drift_steps=drift_steps)
     del clip
     vae_cache.clear()
+    if audio_history_steps:
+        audio_latent = refined.pop("generated_audio")
+        # ComfyUI's generic audio helper normalizes each clip independently.
+        # Keep the H3 decoder's gain so the next segment matches Tela's PCM.
+        decoder = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache)
+        wave = decoder.decode(audio_latent).movedim(-1, 1)
+        rate = getattr(decoder, "audio_sample_rate_output", getattr(decoder, "audio_sample_rate", 32000))
+        out_audio = {"waveform": wave.contiguous(), "sample_rate": rate}
     return sampler_outputs(refined, out_audio, video_vae, return_images=return_images, vae_cache=vae_cache,
-                           audio_vae=audio_vae, audio_latent=audio_latent)
+                           audio_vae=audio_vae, audio_latent=audio_latent, decode_images=decode_images)

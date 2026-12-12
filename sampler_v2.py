@@ -1,10 +1,13 @@
 """Socket-based Tela samplers and composable settings for H3 workflows."""
 
+import folder_paths
+import torch
+import torch.nn.functional as F
 from comfy_api.latest import io
 
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
 from .nodes import TelaLoRAStack, TelaRuntimeNode, ref2va_inputs
-from .refine_request import AUDIO_SHIFT
+from .refine_request import AUDIO_SHIFT, H3_FPS, h3_audio_steps, split_latents, video_geometry
 from .sampler_node import (
     ATTENTION_MODES, BASE_VRAM_BUDGETS, additional_reference_audio_input,
     model_weight_inputs, persona_pack_input, ref2va_frame_inputs, residency_input, sample_h3, sampler_output_ports,
@@ -14,6 +17,7 @@ TelaModel = io.Custom("MIE_TELA_MODEL")
 TelaOptions = io.Custom("MIE_TELA_OPTIONS")
 FL2VAReferences = io.Custom("MIE_TELA_FL2VA_REFERENCES")
 Ref2VAReferences = io.Custom("MIE_TELA_REF2VA_REFERENCES")
+Ref2VAFramePins = io.Custom("MIE_TELA_REF2VA_FRAME_PINS")
 
 CATEGORY = "Mie/Tela"
 SETTINGS = f"{CATEGORY}/Settings"
@@ -63,6 +67,39 @@ class TelaRuntimeSettings(io.ComfyNode):
     @classmethod
     def execute(cls, options=None, **settings):
         return io.NodeOutput({**(options or {}), **settings})
+
+
+NATIVE_UPSCALE_MODES = ["3+1", "2+1", "denoise", "off"]
+NO_UPSCALER = "Add an H3 3D-Conv model to models/latent_upscale_models"
+
+
+class TelaNativeUpscaleSettings(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return settings_schema("MieTelaNativeUpscaleSettings", "Tela Native Upscale Settings", [
+            io.Combo.Input("upscale_model", options=folder_paths.get_filename_list("latent_upscale_models") or [NO_UPSCALER]),
+            io.Combo.Input("mode", options=NATIVE_UPSCALE_MODES, default="3+1",
+                           tooltip="Tela v0.5.20, V2 empty latent only. 3+1 and 2+1 set the total steps. "
+                                   "Denoise completes the sampler's full schedule first. Both stages share one model and LoRAs."),
+            io.Float.Input("scale", default=2., min=1., max=4., step=.05,
+                           tooltip="Tela rounds the scaled width and height to multiples of 32."),
+            io.Float.Input("refine_denoise", default=.2, min=.01, max=1., step=.01,
+                           tooltip="Only used in denoise mode. Leave the main sampler at denoise 1."),
+        ])
+
+    @classmethod
+    def execute(cls, upscale_model, mode, scale, refine_denoise, options=None):
+        settings = dict(options or {})
+        if mode == "off":
+            settings.pop("native_upscale", None)
+        else:
+            if mode not in NATIVE_UPSCALE_MODES or not 1 <= scale <= 4 or not 0 < refine_denoise <= 1:
+                raise ValueError("Invalid native upscale mode, scale or denoise.")
+            if not upscale_model or upscale_model == NO_UPSCALER:
+                raise ValueError(NO_UPSCALER)
+            path = folder_paths.get_full_path_or_raise("latent_upscale_models", upscale_model)
+            settings["native_upscale"] = dict(path=str(path), mode=mode, scale=scale, denoise=refine_denoise)
+        return io.NodeOutput(settings)
 
 
 class TelaWindowSettings(io.ComfyNode):
@@ -142,6 +179,143 @@ class TelaFL2VAReferences(io.ComfyNode):
         return io.NodeOutput(dict(reference_image=first_frame, last_frame=last_frame, source_audio=source_audio))
 
 
+class TelaPrepareContinuation(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MieTelaPrepareContinuation", display_name="Tela Prepare Continuation 🐑", category=CATEGORY,
+            description="Lock the previous shot's video latent tail for input latent sampling. For refinement, use the previous refined shot and keep the upscaled target video.",
+            inputs=[
+                io.Latent.Input("previous", tooltip="The immediately preceding shot's sampled Video or AV Latent."),
+                io.Int.Input("history_frames", default=22, min=5, max=4096, step=17,
+                             tooltip="History in pixel frames on the H3 grid: 5, 22, 39, ..."),
+                io.Int.Input("new_frames", default=119, min=17, max=4096, step=17,
+                             tooltip="New pixel frames after the history, in multiples of 17."),
+                io.Latent.Input("target_av", optional=True, tooltip="Optional AV latent of the complete target shot "
+                                "(history + new frames). Its audio is preserved by replay. Omit for a silent continuation."),
+                io.Boolean.Input("keep_target_video", default=False, optional=True,
+                                 tooltip="For refinement: keep the target shot's video after the locked history. Requires Target AV."),
+            ],
+            outputs=[io.Latent.Output("samples"), io.Int.Output("overlap_frames")],
+        )
+
+    @classmethod
+    def execute(cls, previous, history_frames, new_frames, target_av=None, keep_target_video=False):
+        video, _ = split_latents(previous)
+        _, _, available = video_geometry(video)
+        if history_frames < 5 or (history_frames - 5) % 17 or history_frames > available:
+            raise ValueError("History must fit the previous shot and use the H3 grid (5, 22, 39, ... frames).")
+        if new_frames <= 0 or new_frames % 17:
+            raise ValueError("New frames must be a positive multiple of 17.")
+        history_steps = 2 + 5 * ((history_frames - 5) // 17)
+        steps = history_steps + 5 * (new_frames // 17)
+        target = video.new_zeros((1, 24, steps, *video.shape[-2:]))
+        target[:, :, :history_steps] = video[:, :, -history_steps:]
+        mask = torch.ones((1, 1, steps, 1, 1), device=video.device, dtype=torch.float32)
+        mask[:, :, :history_steps] = 0
+        if keep_target_video and target_av is None:
+            raise ValueError("Connect the upscaled Target AV latent to keep its video for refinement.")
+        if target_av is not None:
+            from comfy.nested_tensor import NestedTensor
+
+            target_video, audio = split_latents(target_av)
+            if (target_video.shape != target.shape or audio is None
+                    or audio.shape[-1] != h3_audio_steps(history_frames + new_frames)):
+                raise ValueError("Target AV must match this shot's canvas and total frame count, and contain its audio latent.")
+            if keep_target_video:
+                target[:, :, history_steps:] = target_video[:, :, history_steps:]
+            target = NestedTensor((target, audio))
+        return io.NodeOutput({"samples": target, "noise_mask": mask}, history_frames)
+
+
+class TelaRef2VAFramePins(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MieTelaRef2VAFramePins", display_name="Tela Ref2VA Frame Pins 🐑", category=CATEGORY,
+            inputs=[
+                io.Image.Input("images", display_name="Images"),
+                io.String.Input("frame_indices", display_name="Frame Indices", default="0",
+                                tooltip="Comma-separated output frame indices starting at 0, in image batch order."),
+                Ref2VAFramePins.Input("frame_pins", optional=True, display_name="Frame Pins",
+                                      tooltip="Append these images to the pins from another Frame Pins node."),
+            ],
+            outputs=[Ref2VAFramePins.Output("frame_pins", display_name="Frame Pins")],
+        )
+
+    @classmethod
+    def execute(cls, images, frame_indices, frame_pins=None):
+        indices = [value.strip() for value in frame_indices.split(",")]
+        if not all(value.isascii() and value.isdecimal() for value in indices):
+            raise ValueError("Frame Indices must be comma-separated non-negative integers.")
+        if len(indices) != len(images):
+            raise ValueError(f"Enter one frame index per image ({len(indices)} indices for {len(images)} images).")
+        pins = tuple((int(value), images[i:i + 1]) for i, value in enumerate(indices))
+        return io.NodeOutput((*tuple(frame_pins or ()), *pins))
+
+
+class TelaRef2VATailPins(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MieTelaRef2VATailPins", display_name="Tela Ref2VA Tail Pins 🐑", category=CATEGORY,
+            description="Pin the last N frames of one H3 segment to frames 0 through N-1 of the next.",
+            inputs=[io.Image.Input("images"), io.Int.Input("overlap_frames", default=3, min=0, max=2147483647,
+                    tooltip="Number of frames shared by the two segments. Use 0 for a plain cut.")],
+            outputs=[Ref2VAFramePins.Output("frame_pins", display_name="Frame Pins"),
+                     io.Int.Output("overlap_frames", display_name="Overlap Frames")],
+        )
+
+    @classmethod
+    def execute(cls, images, overlap_frames):
+        if not 0 <= overlap_frames <= len(images):
+            raise ValueError(f"Overlap Frames must be between 0 and the first segment length ({len(images)}).")
+        # A cached pin list should only retain its selected frames, even for long source clips.
+        tail = images[len(images) - overlap_frames:].clone()
+        return io.NodeOutput(tuple((i, tail[i:i + 1]) for i in range(overlap_frames)), overlap_frames)
+
+
+class TelaJoinH3Segments(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MieTelaJoinH3Segments", display_name="Tela Join H3 Segments 🐑", category=CATEGORY,
+            description="Keep segment A and append segment B after its overlap, including matching 24 fps audio.",
+            inputs=[io.Image.Input("images_a"), io.Audio.Input("audio_a"), io.Image.Input("images_b"),
+                    io.Audio.Input("audio_b"), io.Int.Input("overlap_frames", force_input=True)],
+            outputs=[io.Image.Output("images"), io.Audio.Output("audio")],
+        )
+
+    @classmethod
+    def execute(cls, images_a, audio_a, images_b, audio_b, overlap_frames):
+        if not (0 <= overlap_frames <= len(images_a) and overlap_frames < len(images_b)):
+            raise ValueError("Overlap Frames must fit segment A and leave at least one frame of segment B.")
+        if images_a.shape[1:] != images_b.shape[1:]:
+            raise ValueError("Both H3 segments must have the same frame dimensions.")
+        rate, rate_b = audio_a["sample_rate"], audio_b["sample_rate"]
+        a, b = audio_a["waveform"], audio_b["waveform"]
+        if min(rate, rate_b) <= 0 or a.shape[0] != b.shape[0]:
+            raise ValueError("Both H3 audio segments need positive sample rates and matching batches.")
+        if rate != rate_b:
+            from comfy_extras.nodes_audio import match_audio_sample_rates
+
+            a, b, rate = match_audio_sample_rates(a, rate, b, rate_b)
+        if a.shape[1] != b.shape[1]:
+            if min(a.shape[1], b.shape[1]) != 1:
+                raise ValueError("To combine different H3 channel layouts, one segment must be mono.")
+            channels = max(a.shape[1], b.shape[1])
+            a, b = a.expand(-1, channels, -1), b.expand(-1, channels, -1)
+        frames = torch.cat((images_a, images_b[overlap_frames:]))
+        # Set audio boundaries from the 24 fps video clock, including when H3's 40 Hz grid ends early.
+        split = round(len(images_a) * rate / H3_FPS)
+        skip = round(overlap_frames * rate / H3_FPS)
+        remaining = round(len(frames) * rate / H3_FPS) - split
+        a, b = a[..., :split], b[..., skip:skip + remaining]
+        waveform = torch.cat((F.pad(a, (0, split - a.shape[-1])),
+                              F.pad(b, (0, remaining - b.shape[-1]))), dim=-1)
+        return io.NodeOutput(frames, {"waveform": waveform, "sample_rate": rate})
+
+
 class TelaRef2VAReferences(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -149,7 +323,9 @@ class TelaRef2VAReferences(io.ComfyNode):
             node_id="MieTelaRef2VAReferences", display_name="Tela Ref2VA References 🐑", category=CATEGORY,
             inputs=[*ref2va_inputs(accept_image_batches=True), additional_reference_audio_input(),
                     io.Audio.Input("source_audio", optional=True, display_name="Keep Audio"),
-                    *ref2va_frame_inputs(suffix=""), persona_pack_input()],
+                    *ref2va_frame_inputs(suffix=""), persona_pack_input(),
+                    Ref2VAFramePins.Input("frame_pins", optional=True, display_name="Frame Pins",
+                                          tooltip="Extra frame conditions for Ref2VA generation from empty latent.")],
             outputs=[Ref2VAReferences.Output("references")],
         )
 

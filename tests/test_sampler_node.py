@@ -23,6 +23,63 @@ refine_node = load_plugin_module("refine_node")
 
 
 class SamplerNodeTest(unittest.TestCase):
+    def test_native_upscale_settings_chain_and_compatibility(self):
+        setup = load_plugin_module("sampler_v2").TelaNativeUpscaleSettings.execute
+        previous = dict(vram_budget="auto")
+        active = setup("up.safetensors", "3+1", 2., .2, previous).args[0]
+        self.assertEqual(active["native_upscale"]["mode"], "3+1")
+        self.assertEqual(setup("up.safetensors", "off", 2., .2, active).args[0], previous)
+        self.assertNotIn("native_upscale", previous)
+        args = dict(samples={"samples": torch.zeros((1, 24, 12, 2, 4))}, start_from="empty latent",
+                    model_type="FL2VA", checkpoint="base", prompt="hello", sampler="euler", steps=8,
+                    denoise=1., seed=3, text_encoder="enc", video_vae="video", audio_vae="audio", **active)
+        with (patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as run,
+              patch.object(sampler_node, "sampler_outputs")):
+            sampler_node.sample_h3(**args)
+            self.assertEqual(len(run.call_args.args[6].split(",")), 5)
+            for invalid in (dict(sampler="pika_6"), dict(start_from="input latent"), dict(denoise=.2)):
+                with self.assertRaises(ValueError):
+                    sampler_node.sample_h3(**(args | invalid))
+            run.assert_called_once()
+
+    def test_continuation_copies_only_the_previous_tail_and_protects_it(self):
+        prepare = load_plugin_module("sampler_v2").TelaPrepareContinuation.execute
+        previous = torch.randn(1, 24, 57, 4, 4)
+        packed, overlap = prepare({"samples": previous}, 22, 221).args
+        self.assertEqual(overlap, 22)
+        self.assertEqual(tuple(packed["samples"].shape), (1, 24, 72, 4, 4))
+        self.assertTrue(torch.equal(packed["samples"][:, :, :7], previous[:, :, -7:]))
+        self.assertEqual(packed["samples"][:, :, 7:].count_nonzero().item(), 0)
+        self.assertEqual(packed["noise_mask"].flatten().tolist(), [0.] * 7 + [1.] * 65)
+        for history, new in ((3, 221), (209, 221), (22, 1)):
+            with self.subTest(history=history, new=new), self.assertRaises(ValueError):
+                prepare({"samples": previous}, history, new)
+
+    def test_continuation_preserves_only_target_audio(self):
+        from types import SimpleNamespace
+        prepare = load_plugin_module("sampler_v2").TelaPrepareContinuation.execute
+        nested = lambda tensors: SimpleNamespace(is_nested=True, tensors=tensors)
+        previous = {"samples": torch.ones(1, 24, 7, 2, 2)}
+        target = torch.full((1, 24, 12, 2, 2), 5.)
+        audio = torch.randn(1, 32, 2, 65)
+        with patch.dict(sys.modules, {"comfy.nested_tensor": SimpleNamespace(NestedTensor=nested)}):
+            result = prepare(previous, 22, 17, {"samples": nested((target, audio))}).args[0]
+            video, kept_audio = result["samples"].tensors
+            self.assertIs(kept_audio, audio)
+            self.assertTrue(torch.equal(video[:, :, :7], previous["samples"]))
+            self.assertFalse(torch.count_nonzero(video[:, :, 7:]).item())
+            refined = prepare(previous, 22, 17, {"samples": nested((target, audio))}, keep_target_video=True).args[0]
+            refined_video, refined_audio = refined["samples"].tensors
+            self.assertTrue(torch.equal(refined_video[:, :, :7], previous["samples"]))
+            self.assertTrue(torch.equal(refined_video[:, :, 7:], target[:, :, 7:]))
+            self.assertIs(refined_audio, audio)
+            self.assertEqual(refined["noise_mask"].flatten().tolist(), [0.] * 7 + [1.] * 5)
+            self.assertTrue(torch.all(target == 5))
+            with self.assertRaisesRegex(ValueError, "Target AV"):
+                prepare(previous, 22, 17, keep_target_video=True)
+            with self.assertRaisesRegex(ValueError, "Target AV"):
+                prepare(previous, 22, 17, {"samples": nested((target, audio[..., :-1]))})
+
     def test_v2_sampler_owns_sampling_controls_and_forwards_chained_settings(self):
         v2 = load_plugin_module("sampler_v2")
         schema = v2.TelaFL2VASamplerV2.define_schema()
@@ -289,16 +346,98 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertIsNone(guides.call_args.args[3])
         self.assertEqual(refine.call_args.args[2], [("guided", {})])
 
+    def test_segment_overlap_uses_actual_lengths_for_pins_video_and_audio(self):
+        v2 = load_plugin_module("sampler_v2")
+        rate = 32000
+        a = torch.arange(56).reshape(-1, 1, 1, 1)
+        b = (100 + torch.arange(39)).reshape(-1, 1, 1, 1)
+        audio_a = {"sample_rate": rate, "waveform": torch.ones(1, 2, 74400)}
+        audio_b = {"sample_rate": rate, "waveform": torch.arange(52000).expand(1, 2, -1).float()}
+        for n in (0, 1, 3, 5):
+            with self.subTest(n=n):
+                pins, overlap = v2.TelaRef2VATailPins.execute(a, n).args
+                self.assertEqual([(i, frame.item()) for i, frame in pins],
+                                 list(enumerate(range(len(a) - n, len(a)))))
+                images, audio = v2.TelaJoinH3Segments.execute(a, audio_a, b, audio_b, overlap).args
+                self.assertTrue(torch.equal(images, torch.cat((a, b[n:]))))
+                wave = audio["waveform"]
+                self.assertEqual(wave.shape[-1], round(len(images) * rate / 24))
+                self.assertEqual(wave[0, 0, 74399].item(), 1)
+                split = round(56 * rate / 24)
+                self.assertEqual(wave[0, 0, split - 1].item(), 0)
+                self.assertEqual(wave[0, 0, split].item(), round(n * rate / 24))
+        with self.assertRaisesRegex(ValueError, "first segment length"):
+            v2.TelaRef2VATailPins.execute(a, 57)
+        with self.assertRaisesRegex(ValueError, "leave at least one frame"):
+            v2.TelaJoinH3Segments.execute(a, audio_a, b, audio_b, 39)
+
     def test_v2_ref2va_references_forward_frame_locks(self):
         v2 = load_plugin_module("sampler_v2")
         ports = v2.TelaRef2VAReferences.define_schema().inputs
-        self.assertEqual([port["id"] for port in ports[-3:]], ["lock_first_frame", "lock_last_frame", "persona_pack"])
-        self.assertEqual([port["display_name"] for port in ports[-3:-1]], ["First Frame", "Last Frame"])
+        self.assertEqual([port["id"] for port in ports[-4:]],
+                         ["lock_first_frame", "lock_last_frame", "persona_pack", "frame_pins"])
+        self.assertEqual([port["display_name"] for port in ports[-4:-2]], ["First Frame", "Last Frame"])
         v1 = {port["id"]: port for port in sampler_node.TelaRef2VASampler.define_schema().inputs}
         self.assertEqual(v1["lock_first_frame"]["display_name"], "First Frame (Ref2VA)")
         references = v2.TelaRef2VAReferences.execute(lock_last_frame="last", persona_pack="hero").args[0]
         self.assertEqual(references, {"frame_locks": (None, "last"), "persona_pack": "hero"})
         self.assertNotIn("frame_locks", v2.TelaRef2VAReferences.execute().args[0])
+
+    def test_v2_frame_pins_can_chain_images_of_different_sizes(self):
+        v2 = load_plugin_module("sampler_v2")
+        first = torch.rand((2, 8, 12, 3))
+        second = torch.rand((1, 16, 8, 3))
+        pins = v2.TelaRef2VAFramePins.execute(first, "4, 2").args[0]
+        combined = v2.TelaRef2VAFramePins.execute(second, "9", pins).args[0]
+        self.assertEqual([index for index, _ in combined], [4, 2, 9])
+        self.assertEqual([index for index, _ in pins], [4, 2])
+        for (_, frame), expected in zip(combined, (first[:1], first[1:], second)):
+            self.assertTrue(torch.equal(frame, expected))
+        references = v2.TelaRef2VAReferences.execute(frame_pins=combined).args[0]
+        self.assertIs(references["frame_pins"], combined)
+        with self.assertRaisesRegex(ValueError, "one.*index.*per image"):
+            v2.TelaRef2VAFramePins.execute(first, "0")
+        for bad in ("2,", "2,2.5", "1,-2"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "non-negative integers"):
+                v2.TelaRef2VAFramePins.execute(first, bad)
+
+    def test_ref2va_frame_pins_keep_sheet_order_and_accept_middle_only(self):
+        v2 = load_plugin_module("sampler_v2")
+        ordinary, first, last, middle, another = [torch.rand((1, 8, 8, 3)) for _ in range(5)]
+        model = dict(checkpoint="h3", text_encoder="text", video_vae="video", audio_vae="audio")
+        latent = {"samples": torch.zeros((1, 24, 7, 12, 20))}
+        options = {"residency_policy": "Automatic"}
+        with (patch.object(sampler_node, "sampler_outputs"),
+              patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as generate):
+            references = v2.TelaRef2VAReferences.execute(
+                lock_first_frame=first, lock_last_frame=last,
+                reference_images={"ref_image_0": ordinary}, frame_pins=((3, middle), (2, another)),
+            ).args[0]
+            v2.TelaRef2VASamplerV2.execute(model, "test", latent, references, options)
+            self.assertEqual(generate.call_args.kwargs["pins"], [None, 0, 21, 3, 2])
+            self.assertEqual(generate.call_args.kwargs["residency_policy"], "Automatic")
+            for actual, expected in zip(generate.call_args.args[8], [ordinary, first, last, middle, another], strict=True):
+                self.assertIs(actual, expected)
+            v2.TelaRef2VASamplerV2.execute(model, "test", latent, {"frame_pins": ((3, middle),)})
+            self.assertEqual(generate.call_args.kwargs["pins"], [3])
+
+    def test_frame_pin_errors_identify_bad_mode_index_or_image(self):
+        image = torch.rand((1, 8, 8, 3))
+        valid = dict(model_type="Ref2VA", start_from="empty latent", checkpoint="h3", prompt="test",
+                     sampler="euler", steps=3, denoise=0.0, seed=1,
+                     text_encoder="text", video_vae="video", audio_vae="audio",
+                     samples={"samples": torch.zeros((1, 24, 7, 12, 20))})
+        for changes, error in (
+            ({"start_from": "input latent", "frame_pins": ((2, image),)}, "Ref2VA.*empty latent"),
+            ({"model_type": "FL2VA", "frame_pins": ((2, image),)}, "Ref2VA.*empty latent"),
+            ({"frame_pins": ((22, image),)}, "22.*out of range"),
+            ({"frame_pins": ((True, image),)}, "integer"),
+            ({"frame_pins": ((2, image.expand(2, -1, -1, -1)),)}, "one IMAGE"),
+            ({"frame_pins": ((2, image), (2, image))}, "Frame 2.*pin 1.*pin 2"),
+            ({"frame_locks": (None, image), "frame_pins": ((21, image),)}, "Frame 21.*Last Frame.*pin 1"),
+        ):
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                sampler_node.sample_h3(**(valid | changes))
 
     def test_connected_sigmas_take_precedence_over_zero_denoise_widget(self):
         with (patch.object(sampler_node, "sampler_outputs"),
@@ -403,6 +542,29 @@ class SamplerNodeTest(unittest.TestCase):
                         refine_mock.assert_not_called()
         fake_audio_nodes.VAEEncodeAudio.execute.assert_not_called()
 
+    def test_masked_ref2va_replay_forwards_mask_and_both_voice_references(self):
+        latent = {"samples": torch.zeros(1, 24, 7, 4, 4), "noise_mask": torch.tensor([0., 0., 1., 1., 1., 1., 1.])}
+        voice_a, voice_b = object(), object()
+        inputs = dict(samples=latent, start_from="input latent", model_type="Ref2VA",
+                      checkpoint="ckpt", prompt="next shot", sampler="euler", steps=8, denoise=1,
+                      seed=55, vram_budget="auto", text_encoder="enc", video_vae="vae", audio_vae="audio",
+                      reference_image=torch.zeros(1, 32, 32, 3), reference_audio=voice_a,
+                      additional_reference_audio={"audio_0": voice_b})
+        with (patch.object(sampler_node, "encode_conditions", return_value=([], None)) as encode,
+              patch.object(sampler_node, "refine_latent", return_value=latent) as replay,
+              patch.object(sampler_node, "sampler_outputs")):
+            sampler_node.sample_h3(**inputs)
+            self.assertEqual(tuple(encode.call_args.kwargs["audio_references"]), (voice_a, voice_b))
+            self.assertTrue(torch.equal(replay.call_args.kwargs["video_mask"].flatten(), latent["noise_mask"]))
+            with self.assertRaisesRegex(ValueError, "input latent"):
+                sampler_node.sample_h3(**(inputs | {"start_from": "empty latent"}))
+            with self.assertRaisesRegex(ValueError, "require Ref2VA"):
+                sampler_node.sample_h3(**(inputs | {"model_type": "FL2VA"}))
+            sampler_node.sample_h3(**(inputs | {"model_type": "FL2VA", "reference_image": None,
+                                                "reference_audio": None, "additional_reference_audio": None,
+                                                "steps": 3, "denoise": 0.2}))
+            self.assertTrue(torch.equal(replay.call_args.kwargs["video_mask"].flatten(), latent["noise_mask"]))
+
     def test_refinement_keeps_encoder_alive_for_subprocess_vram_cleanup(self):
         latent = {"samples": torch.ones((1, 24, 17, 20, 32))}
         encoder_refs = []
@@ -496,6 +658,36 @@ class SamplerNodeTest(unittest.TestCase):
             st_files = list(temp_dir.rglob("*.safetensors"))
             self.assertEqual(len(refine_logs), 1)
             self.assertEqual(st_files, [])
+
+    def test_native_replay_enables_audio_only_for_joint_generation(self):
+        video = torch.zeros((1, 24, 12, 2, 2))
+        audio = torch.ones((1, 32, 2, 65))
+        for history in (0, 36):
+            with tempfile.TemporaryDirectory() as directory, self.subTest(history=history):
+                root = pathlib.Path(directory)
+                exe = root / "tela.exe"
+                exe.touch()
+
+                def resident(_exe, _lib, config, *_args, **_kwargs):
+                    job = json.loads(config.read_text(encoding="utf-8"))
+                    self.assertEqual(job["return_audio_steps"], 65 if history else 0)
+                    self.assertIn("audio=generate" if history else "audio=none", job["options"])
+                    self.assertEqual("decode=off" in job["options"], bool(history))
+                    return True
+
+                with (patch.object(refine_node, "find_executable", return_value=exe),
+                      patch.object(refine_node, "find_h3_library", return_value=root / "tela.dll"),
+                      patch.object(refine_node, "manual_runtime_identity", return_value=("0.5.20", 5)),
+                      patch.object(refine_node, "audio_continuation_path", return_value="replay"),
+                      patch.object(refine_node.folder_paths, "get_full_path_or_raise", return_value=str(exe)),
+                      patch.object(refine_node, "allocate_comfy_task_directory", return_value=root),
+                      patch.object(refine_node, "try_resident_task", side_effect=resident) as run,
+                      patch.object(refine_node, "save_file"),
+                      patch.object(refine_node, "load_file", return_value={"video": video[0], "audio": audio[0]})):
+                    result = refine_node._replay_request({}, video, audio, "base", (), "euler", "auto",
+                                                         None, refine_node.FOLLOW_SERVER, history)
+                run.assert_called_once()
+                self.assertEqual("generated_audio" in result, bool(history))
 
     def test_refinement_cleanup_does_not_hide_results_or_render_errors(self):
         video = torch.zeros((1, 24, 2, 4, 4))

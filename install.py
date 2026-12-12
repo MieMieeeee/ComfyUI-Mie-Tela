@@ -177,9 +177,20 @@ def is_complete(directory, required=REQUIRED_WINDOWS_FILES):
     return all((directory / name).is_file() for name in required)
 
 
+def runtime_library_path(release):
+    linux = release["name"].endswith(".tar.gz")
+    if version_key(release.get("version", "")) >= (0, 5, 20):
+        return "lib/libtela.so" if linux else "bin/tela.dll"
+    return "lib/libh3.so" if linux else "bin/h3.dll"
+
+
 def required_runtime_files(release):
     linux = release["name"].endswith(".tar.gz")
     files = REQUIRED_LINUX_FILES if linux else REQUIRED_WINDOWS_FILES
+    library = runtime_library_path(release)
+    if library not in ("bin/h3.dll", "lib/libh3.so"):
+        files = (files[0], library, *REQUIRED_COMMON_FILES) if linux else tuple(
+            name for name in files if name != "bin/h3.dll")
     if not linux and runtime_build(release) == "cu134":
         files = tuple(name.replace("64_12.dll", "64_13.dll") for name in files)
     if release.get("abi", 0) >= 4:
@@ -405,7 +416,7 @@ def record_verified_runtime(directory, release, verify):
 def verify_runtime(staged, release):
     windows = sys.platform == "win32"
     exe = staged / "bin" / ("tela.exe" if windows else "tela")
-    library = staged / ("bin/h3.dll" if windows else "lib/libh3.so")
+    library = staged / runtime_library_path(release)
     env = os.environ.copy()
     if not windows:
         previous = env.get("LD_LIBRARY_PATH")

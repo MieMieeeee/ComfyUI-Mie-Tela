@@ -3,7 +3,7 @@
 Renders a single still with the external Sfumato Tela runtime and returns it as a
 native ComfyUI IMAGE tensor, so the result can feed any downstream image node.
 
-The video samplers call `latent_worker.py` (a ctypes shim around h3.dll) and get a
+The video samplers call `latent_worker.py` (a ctypes binding to Tela) and get a
 .npz latent back. Stills are different: Tela's CLI writes a PNG directly when it is
 given `--image-vae` and a `.png` output path, so this module drives `tela render`
 through the same subprocess helpers the deprecated `TelaRender` node uses.

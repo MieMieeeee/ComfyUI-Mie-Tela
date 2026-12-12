@@ -105,6 +105,20 @@ class TelaSummaryTest(unittest.TestCase):
 
 
 class RuntimeProbeTest(unittest.TestCase):
+    def test_runtime_library_lookup_prefers_legacy_engine_when_both_exist(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "lib").mkdir()
+            (root / "bin").mkdir()
+            for platform, old, new in (("win32", "bin/h3.dll", "bin/tela.dll"),
+                                       ("linux", "lib/libh3.so", "lib/libtela.so")):
+                with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                    exe = root / "bin" / "tela"
+                    (root / new).touch()
+                    self.assertEqual(backend.find_h3_library(exe), root / new)
+                    (root / old).touch()
+                    self.assertEqual(backend.find_h3_library(exe), root / old)
+
     def test_manual_runtime_rejects_an_unapproved_version_with_the_same_abi(self):
         bundled = {"version": "v0.5.1", "abi": 4}
         with tempfile.TemporaryDirectory() as folder:
