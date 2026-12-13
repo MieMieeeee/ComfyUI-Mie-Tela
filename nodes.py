@@ -32,7 +32,8 @@ TELA_MODEL_FIELDS = {
     "MieTelaRefineLatent": {"checkpoint": "diffusion_models", "lora": "loras"},
     "MieTelaRender": {**SAMPLER_MODEL_FIELDS, "lora": "loras"},
     "MieTelaAddLoRA": {"lora": "loras"},
-    "MieTelaImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders", "image_vae": "vae"},
+    "MieTelaImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders",
+                     "image_vae": "vae", "video_vae": "vae"},
 }
 
 

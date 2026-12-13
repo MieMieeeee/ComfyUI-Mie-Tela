@@ -87,6 +87,7 @@ function showResult(node, result) {
         panel.folder.textContent = directory;
     }
     if (node.telaRollbackButton) {
+        node.telaUpdateButton.disabled = node.telaRollbackButton.disabled = Boolean(result.external);
         const previous = [result.previous_version, result.previous_build].filter(Boolean).join(" ");
         node.telaRollbackButton.name = previous ? `Restore Tela ${previous}` : "Restore Previous Version";
     }
@@ -162,6 +163,8 @@ async function chooseRuntimeBuild(node) {
         node.setDirtyCanvas(true, true);
     }
     if (result.busy) return checkRuntime(node, "status");
+    if (result.external) return checkRuntime(node, "check");
+    if (!result.choices.length) return setState(node, "error", "No managed builds", result.reason);
     if (result.choices.length < 2) return checkRuntime(node, "update");
 
     const panel = setState(node, "choice", "Update Tela");
@@ -234,6 +237,7 @@ app.registerExtension({
             button.serialize = false;
             const update = this.addWidget("button", "Update Tela", null, () => chooseRuntimeBuild(this), {serialize: false});
             update.serialize = false;
+            this.telaUpdateButton = update;
             this.telaRollbackButton = this.addWidget("button", "Restore Previous Version", null,
                 () => checkRuntime(this, "rollback"), {serialize: false});
             this.telaRollbackButton.serialize = false;

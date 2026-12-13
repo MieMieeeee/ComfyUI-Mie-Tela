@@ -1,2 +1,7 @@
 /.github/
 /tests/
+/.runtime/
+/mie-tela-latent-*/
+/mie-tela-refine-*/
+/tela-windows-x86_64*.zip
+/tela-linux-x86_64*.tar.gz

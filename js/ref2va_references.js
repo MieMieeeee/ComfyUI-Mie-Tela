@@ -1,6 +1,6 @@
 import { app } from "../../scripts/app.js";
 
-const REFERENCE_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences"]);
+const REFERENCE_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaImage"]);
 const PICTURE_SOCKET = /^reference_images[.]ref_image_(\d+)$/;
 const AUDIO_SOCKET = /^additional_reference_audio[.]audio_(\d+)$/;
 

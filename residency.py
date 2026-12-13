@@ -14,7 +14,7 @@ import tempfile
 from threading import Condition, Lock
 from time import monotonic, sleep
 
-from .latent_worker import NATIVE_REPLAY_RUNTIMES
+from .install import runtime_features
 from .worker_job import attach_windows_job
 
 
@@ -181,8 +181,10 @@ class ResidentWorker:
             check_interrupted()
             if self.process is not None and (self.key != key or self.process.poll() is not None):
                 self._close()
+            # The previous call may have handed the GPU back to a ComfyUI encoder.
+            # Hold the busy claim so our own pressure hook cannot evict this worker.
+            prepare()
             if self.process is None:
-                prepare()
                 self._start(command, env, key)
 
             with log_path.open("wb") as log:
@@ -310,13 +312,13 @@ def try_resident_task(executable, library, config, output, model_management, des
         residency_policy = AUTOMATIC if os.environ.get("MIE_TELA_RESIDENCY", "automatic").lower() == "automatic" else RELEASE_AFTER_RUN
 
     def prepare():
-        prepare_vram_for_subprocess(model_management)
+        prepare_vram_for_subprocess(model_management, device=device)
 
     if _memory_hook_active and sys.platform in ("win32", "linux"):
         device = model_management.get_torch_device()
         stat = executable.stat()
         identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
-        if getattr(device, "type", None) == "cuda" and identity in NATIVE_REPLAY_RUNTIMES:
+        if getattr(device, "type", None) == "cuda" and "resident" in runtime_features(*identity):
             with _workers_lock:
                 resident = _workers.get(device)
                 if resident is None and residency_policy == AUTOMATIC:

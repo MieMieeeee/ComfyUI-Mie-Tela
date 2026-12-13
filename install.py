@@ -1,6 +1,7 @@
 """Install or update an official Tela runtime for ComfyUI."""
 
 import argparse
+from contextlib import contextmanager
 import ctypes
 import hashlib
 import json
@@ -40,6 +41,23 @@ CHUNK_SIZE = 4 * 1024 * 1024
 PROGRESS_INTERVAL = 64 * 1024 * 1024
 INSTALLED_RELEASE = "mie-tela-release.json"
 ACTIVE_RELEASE = "mie-tela-active.json"
+ABANDONED_STAGE = ".mie-tela-cleanup"
+
+# Feature approval is separate from ABI compatibility. Audit new releases once
+# here for both CUDA builds. Unlisted identities get no optional native features.
+RUNTIME_FEATURES = {
+    ("0.4.8", 2): frozenset(),
+    ("0.5.1", 4): frozenset(),
+    ("0.5.8", 5): frozenset(),
+    ("0.5.16", 5): frozenset(),
+    ("0.5.18", 5): frozenset(),
+    ("0.5.19", 5): frozenset({"resident", "native_replay", "window_audio"}),
+    ("0.5.20", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library"}),
+}
+
+
+def runtime_features(version, abi):
+    return RUNTIME_FEATURES.get((version.removeprefix("v"), abi), frozenset())
 
 
 def load_runtime_release(root):
@@ -90,6 +108,9 @@ def format_cuda_driver_version(version):
 
 
 def cuda_build_error(build, driver_version):
+    if build == "cu128" and driver_version is not None and driver_version < 12000:
+        return ("cu128 requires an NVIDIA driver supporting CUDA 12. "
+                f"The driver reports CUDA {format_cuda_driver_version(driver_version)}.")
     if build == "cu134" and (driver_version is None or driver_version < 13000):
         detected = (f"The driver reports CUDA {format_cuda_driver_version(driver_version)}."
                     if driver_version is not None else "The NVIDIA driver version could not be detected.")
@@ -179,7 +200,7 @@ def is_complete(directory, required=REQUIRED_WINDOWS_FILES):
 
 def runtime_library_path(release):
     linux = release["name"].endswith(".tar.gz")
-    if version_key(release.get("version", "")) >= (0, 5, 20):
+    if "unified_library" in runtime_features(release.get("version", ""), release.get("abi")):
         return "lib/libtela.so" if linux else "bin/tela.dll"
     return "lib/libh3.so" if linux else "bin/h3.dll"
 
@@ -320,6 +341,81 @@ def discard_cached_archive(cached, releases):
         print(f"[Mie-Tela] Could not verify the archive for cleanup at {cached}: {error}", file=sys.stderr, flush=True)
 
 
+@contextmanager
+def staging_directory(runtime_root):
+    temp = TemporaryDirectory(prefix="install-", dir=runtime_root, ignore_cleanup_errors=True)
+    try:
+        with temp as scratch:
+            yield Path(scratch)
+    finally:
+        # Only a finished install can mark its own leftovers. Never guess from a
+        # name or age whether another process is still extracting a large file.
+        directory = Path(temp.name)
+        if directory.is_dir() and directory.resolve() == runtime_root.resolve() / directory.name:
+            try:
+                (directory / ABANDONED_STAGE).touch(exist_ok=False)
+            except OSError:
+                pass
+
+
+def cleanup_candidates(root, catalog):
+    runtime = root.resolve() / ".runtime"
+    if not runtime.is_dir() or runtime.resolve() != runtime or (runtime / "active.json").exists():
+        return []
+    installed = installed_runtimes(runtime, catalog)
+    selection = runtime_selection(runtime)
+    if (runtime / ACTIVE_RELEASE).exists() and (
+        not isinstance(selection.get("active"), str) or selection["active"] not in installed
+    ):
+        print("[Mie-Tela] Skipping cleanup: cannot verify the active installation.", file=sys.stderr)
+        return []
+    keep = {item[0] for item in (selected_runtime(installed, selection), previous_runtime(installed, selection))
+            if item}
+    # Preserve a usable copy of every CUDA variant, even after switching builds.
+    builds = set()
+    for directory, item in installed.values():
+        if runtime_build(item) not in builds:
+            builds.add(runtime_build(item))
+            keep.add(directory)
+    overrides = [Path(os.environ[k]).expanduser().resolve() for k in ("TELA_EXECUTABLE", "TELA_HOME")
+                 if os.environ.get(k)]
+    candidates = []
+    for directory in runtime.iterdir():
+        if (directory in keep or not directory.is_dir() or directory.resolve() != directory
+                or any(path == directory or directory in path.parents or path in directory.parents
+                       for path in overrides)):
+            continue
+        if directory.name.startswith("install-") and (directory / ABANDONED_STAGE).is_file():
+            candidates.append(directory)
+            continue
+        if not directory.name.startswith("tela-v") or not any(directory == d for d, _ in installed.values()):
+            continue
+        try:
+            recorded = json.loads((directory / INSTALLED_RELEASE).read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        if any(directory == runtime_directory(runtime, item) and isinstance(recorded, dict)
+               and all(recorded.get(k) == item.get(k) for k in ("version", "abi", "name", "cuda", "sha256"))
+               for item in approved_runtime_releases(catalog)):
+            candidates.append(directory)
+    return candidates
+
+
+def cleanup_runtime(root, *, apply=False):
+    catalog = load_runtime_release(root)
+    if not catalog:
+        return 0
+    targets = cleanup_candidates(root, catalog)
+    for directory in targets:
+        print(f"[Mie-Tela] {'Removing' if apply else 'Would remove'} {directory}")
+        if apply:
+            if directory not in cleanup_candidates(root, catalog):
+                raise RuntimeError(f"Runtime selection changed. Keeping {directory}.")
+            shutil.rmtree(directory)
+    print(f"[Mie-Tela] {len(targets)} cleanup candidate(s).")
+    return len(targets)
+
+
 def install_runtime(runtime_root, release, *, offline_archive=None, offline_only=False, verify=None, on_progress=None):
     runtime_root.mkdir(parents=True, exist_ok=True)
     known = [item for item in approved_runtime_releases(release) if runtime_build(item) == runtime_build(release)]
@@ -331,8 +427,7 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
         print(f"[Mie-Tela] Runtime already prepared: {destination}", flush=True)
         return destination
 
-    with TemporaryDirectory(prefix="install-", dir=runtime_root, ignore_cleanup_errors=True) as scratch:
-        work = Path(scratch)
+    with staging_directory(runtime_root) as work:
         archive = None
         if offline_archive is not None and offline_archive.is_file():
             checksum = archive_sha256(offline_archive)
@@ -461,7 +556,7 @@ def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery
     releases = [item for item in approved_runtime_releases(catalog) if runtime_build(item) == build]
     if not releases:
         raise RuntimeError(f"CUDA build {build} is not approved on this platform.")
-    if build == "cu134" and (reason := cuda_build_error(build, detect_cuda_driver_version())):
+    if reason := cuda_build_error(build, detect_cuda_driver_version()):
         raise RuntimeError(reason)
     latest = releases[0]
     best = installed_versions.get(runtime_key(latest))
@@ -501,8 +596,11 @@ def main(*, offline_only=False, update=False):
     runtime_root = root / ".runtime"
     if offline_only and not (offline_archive.is_file() or (runtime_root / release["name"]).is_file()):
         return 0
+    if update or os.environ.get("TELA_EXECUTABLE") or os.environ.get("TELA_HOME"):
+        print("[Mie-Tela] This installer manages only the plugin's .runtime folder. "
+              "TELA_EXECUTABLE and shared installations take precedence in ComfyUI.", flush=True)
     if not update and (current := managed_runtime(runtime_root, release)) is not None:
-        if not offline_only:
+        if not offline_only or offline_archive.is_file():
             print(f"[Mie-Tela] Keeping installed Tela {current[1]['version']}. Use Update Tela or install.py --update to update it.", flush=True)
         return 0
     try:
@@ -524,5 +622,14 @@ def main(*, offline_only=False, update=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--update", action="store_true", help="Install and activate the latest approved Tela release.")
-    sys.exit(main(update=parser.parse_args().update))
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--update", action="store_true", help="Install and activate the latest approved Tela release.")
+    action.add_argument("--cleanup", action="store_true", help="List retired managed runtimes and abandoned staging folders.")
+    parser.add_argument("--apply", action="store_true", help="Remove cleanup candidates. Stop ComfyUI first.")
+    args = parser.parse_args()
+    if args.cleanup:
+        cleanup_runtime(Path(__file__).resolve().parent, apply=args.apply)
+    elif args.apply:
+        parser.error("--apply requires --cleanup")
+    else:
+        sys.exit(main(update=args.update))

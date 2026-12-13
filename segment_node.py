@@ -1,6 +1,7 @@
 """Single-segment ABI. No storyboard, project storage or asset-library dependency."""
 
 import logging
+import subprocess
 
 import torch
 from comfy_api.latest import io
@@ -9,7 +10,7 @@ from comfy_execution.graph_utils import ExecutionBlocker
 from .backend import H3_FPS
 from .nodes import AUDIO_VAE, TelaRuntimeNode
 from .refine_node import audio_continuation_path
-from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, h3_audio_steps, split_latents, video_geometry
+from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, h3_audio_steps, silent_audio, split_latents, video_geometry
 from .sampler_node import load_vae, ordered_reference_audio, sample_h3
 from .sampler_v2 import (
     CATEGORY, FL2VAReferences, Ref2VAReferences, TelaModel, TelaOptions, TelaPrepareContinuation,
@@ -99,6 +100,26 @@ def history_pcm(previous, sound, history_frames, audio_vae):
     return {"sample_rate": rate, "waveform": wave[..., -count:].contiguous()}
 
 
+def _video_replay_available():
+    # Probe only before sampling. Never retry a failed render through the legacy path.
+    try:
+        return audio_continuation_path() == "replay"
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        logger.info("Tela video_only: using fixed-track replay (audio probe: %s)", error)
+        return False
+
+
+def silent_history(history_frames, audio_vae, cache=None):
+    """Reserve the discarded overlap without inheriting sound. A zero latent is audible."""
+    from comfy_extras.nodes_audio import VAEEncodeAudio
+
+    vae = load_vae(audio_vae, AUDIO_VAE, cache=cache)
+    encoded = VAEEncodeAudio.execute(vae, silent_audio(history_frames)).args[0]["samples"]
+    if encoded.shape != (1, 32, 2, h3_audio_steps(history_frames)):
+        raise ValueError("The selected H3 Audio VAE produced an invalid silent history.")
+    return encoded
+
+
 def audio_history_target(previous, sound, samples, frames, history_frames, include_video):
     from comfy.nested_tensor import NestedTensor
 
@@ -142,7 +163,7 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
     if continuation_mode not in CONTINUATION_MODES:
         raise ValueError("Unknown continuation_mode.")
     if continuation_mode != "video_only" and previous is None:
-        raise ValueError("Connect previous and set history_frames for audio continuation.")
+        raise ValueError("Connect previous and set history_frames for continuation.")
     settings = {**(options or {}), **sampling}
     if settings.get("native_upscale"):
         raise ValueError("Native upscale needs a V2 FL2VA or Ref2VA sampler. For segments, upscale AV latents separately.")
@@ -169,6 +190,8 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
             if reference.shape[2] <= history or reference.shape[-2:] != split_latents(samples)[0].shape[-2:]:
                 raise ValueError("anchor_latent must use the same canvas and be longer than the history.")
     calls = 0
+    # Keep the audio encoder available for conditioning and the final PCM decode.
+    vae_cache = {}
 
     def run(weights, target, start, track=None, audio_steps=0, prefix=None):
         nonlocal calls
@@ -176,7 +199,7 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
         result = sample_h3(model_type=mode, prompt=prompt, samples=target, start_from=start,
                            sampler=sampler, steps=steps, denoise=denoise, seed=seed,
                            strict_runtime_options=True, decode_images=False, preserved_audio=track,
-                           audio_history_steps=audio_steps, audio_prefix=prefix,
+                           audio_history_steps=audio_steps, audio_prefix=prefix, vae_cache=vae_cache,
                            drift_steps=history if progressive else 0,
                            **weights, **(references or {}), **settings)
         video, audio, _, av = result.args
@@ -186,29 +209,45 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
             calls += steps if progressive else 1
         return video, audio, av
 
-    prefix = None
-    if continuation_mode != "video_only" and start_from == "empty latent":
-        if denoise == 0 and settings.get("sigmas") is None:
-            raise ValueError("Audio continuation requires active sampling.")
-        if (references or {}).get("source_audio") is not None:
-            raise ValueError("Disconnect Keep Audio to generate a continuing soundtrack.")
+    prefix = sound = None
+    continuing = previous is not None and start_from == "empty latent"
+    refs = references or {}
+    separate_model = (continuation_mode != "audio_only" and continuation_model is not None
+                      and continuation_model != model)
+    active = denoise != 0 or settings.get("sigmas") is not None
+    if continuing and continuation_mode == "video_only":
+        if (active and not dynamic and not separate_model and refs.get("source_audio") is None
+                and _video_replay_available()):
+            sound = silent_history(history_frames, model["audio_vae"], cache=vae_cache)
+    elif continuing:
+        if not active:
+            raise ValueError("Continuation requires active sampling.")
+        if refs.get("source_audio") is not None:
+            raise ValueError("Disconnect Keep Audio to generate audio, or select video_only for a fixed track.")
         sound = previous_sound(previous)
         path = audio_continuation_path()
         # Step-wise video masks need fixed PCM. An explicitly separate continuation
         # model also needs the original model to generate the soundtrack first.
-        separate_model = continuation_mode == "audio_video" and continuation_model is not None and continuation_model != model
         if path == "window" or dynamic or separate_model:
-            refs = references or {}
             if ordered_reference_audio(refs.get("reference_audio"), refs.get("additional_reference_audio")):
-                raise ValueError("Windowed audio history cannot be combined with separate voice clips. "
-                                 "Disconnect B's audio references or select video_only.")
+                reasons = []
+                if separate_model:
+                    diff = sorted(k for k in model.keys() | continuation_model.keys()
+                                  if model.get(k) != continuation_model.get(k))
+                    reasons.append(f"disconnect continuation_model (different fields: {', '.join(diff)})")
+                if dynamic:
+                    reasons.append("set drift_control to off or anchor")
+                if path == "window":
+                    reasons.append("update to Tela v0.5.20 with replay audio")
+                raise ValueError("Windowed audio history cannot use separate voice clips. To keep both, "
+                                 + " and ".join(reasons) + ". Otherwise remove voice references or select video_only.")
             prefix = history_pcm(previous, sound, history_frames, model["audio_vae"])
 
     if previous is None:
         video, audio, av = run(model, samples, start_from, original_audio)
-    elif continuation_mode != "video_only" and start_from == "empty latent" and prefix is None:
+    elif sound is not None and prefix is None:
         target, steps_audio = audio_history_target(
-            previous, sound, samples, frames, history_frames, continuation_mode == "audio_video"
+            previous, sound, samples, frames, history_frames, continuation_mode != "audio_only"
         )
         video, audio, av = run(model, target, "input latent", audio_steps=steps_audio)
     elif continuation_mode == "audio_only":
@@ -241,7 +280,9 @@ class TelaContinuationSettings(io.ComfyNode):
             category=f"{CATEGORY}/Settings",
             inputs=[
                 io.Latent.Input("samples", display_name="Segment Canvas"),
-                io.Combo.Input("continuation_mode", options=CONTINUATION_MODES, default="audio_video"),
+                io.Combo.Input("continuation_mode", options=CONTINUATION_MODES, default="audio_video",
+                               tooltip="video_only continues motion with fresh audio. Compatible runtimes render "
+                                       "both together when the model is shared and drift control is off or anchor."),
                 io.Combo.Input("drift_control", options=DRIFT_MODES, default="off",
                                tooltip="Audio only uses off. Dynamic modes require Euler. Anchor needs the opening latent."),
                 io.Float.Input("anchor_strength", default=.25, min=0., max=1., step=.05),
@@ -319,9 +360,9 @@ class TelaSegmentSamplerV1(TelaRuntimeNode):
                                 tooltip="Optional model for masked replay after first-pass sound generation."),
                 *advanced_sampling_inputs(),
                 io.Combo.Input("continuation_mode", options=CONTINUATION_MODES, default="video_only", optional=True,
-                               tooltip="Connect previous AV Latent for sound history. Tela v0.5.20 can continue picture "
-                                       "and sound in one render. Dynamic masks and separate replay models need a fixed "
-                                       "track first. Refinement keeps the first-pass audio."),
+                               tooltip="video_only automatically generates fresh audio with the picture when supported. "
+                                       "Keep Audio, different models or dynamic masks use a fixed track. Connect an "
+                                       "AV latent for sound history. Refinement keeps the first-pass audio."),
                 io.Combo.Input("drift_control", options=DRIFT_MODES, default="off", optional=True, advanced=True,
                                tooltip="Experimental first-pass video continuation. Dynamic runs one native replay per "
                                        "Euler step and may change scene details. Anchor matches latent channel statistics."),

@@ -13,11 +13,11 @@ from aiohttp import web
 from comfy_api.latest import io
 from server import PromptServer
 
-from .backend import find_executable, find_h3_library, probe_tela_runtime, runtime_cache_key, runtime_root
+from .backend import external_runtime, find_h3_library, probe_tela_runtime, resolve_runtime, runtime_cache_key, runtime_root
 from .install import (
     approved_runtime_releases, cuda_build_error, detect_cuda_driver_version, format_cuda_driver_version,
     installed_runtimes, load_runtime_release, managed_runtime, previous_runtime, required_runtime_files,
-    rollback_runtime, runtime_build, runtime_selection, selected_runtime, update_runtime, verify_runtime,
+    rollback_runtime, runtime_build, runtime_selection, update_runtime, verify_runtime,
 )
 from .nodes import normalize_prompt_model_paths
 from .residency import release_all_workers
@@ -42,11 +42,27 @@ def _verify_runtime_files(executable: Path, managed_root: Path | None, release=N
     required = COMMON_RUNTIME_ASSETS
     if release is not None and managed_root is not None and runtime.resolve() == managed_root.resolve():
         required = required_runtime_files(release)
-    elif abi == 4:
+    elif abi is not None and abi >= 4:
         required = (*required, "assets/qwen3vl-act-scales.safetensors")
     missing = [name for name in required if not (runtime / name).is_file()]
     if missing:
         raise FileNotFoundError("Missing runtime files: " + ", ".join(missing))
+
+
+def external_notice(source):
+    if source == "shared":
+        return ("Shared Tela runtime. Manage updates and rollback in the shared installation "
+                "(TELA_HOME or the model library's tela-runtime folder).")
+    if source == "TELA_EXECUTABLE":
+        return "TELA_EXECUTABLE selects a manual runtime. Remove the override to use plugin-managed updates."
+    return ""
+
+
+def management_blocker(release):
+    if os.environ.get("TELA_EXECUTABLE"):
+        return external_notice("TELA_EXECUTABLE")
+    external = external_runtime(release)
+    return external_notice(external[1]) if external else ""
 
 
 def check_runtime_status(on_progress=None):
@@ -56,16 +72,21 @@ def check_runtime_status(on_progress=None):
     root = Path(__file__).resolve().parent
     release = load_runtime_release(root)
     runtime_dir = root / ".runtime"
-    installed = installed_runtimes(runtime_dir, release) if release and not os.environ.get("TELA_EXECUTABLE") else {}
-    selection = runtime_selection(runtime_dir)
-    current = selected_runtime(installed, selection)
-    managed_root, active_release = current or (None, None)
+    source = "TELA_EXECUTABLE" if os.environ.get("TELA_EXECUTABLE") else None
+    installed = {}
+    managed_root = active_release = None
     try:
-        executable = find_executable()
+        executable, source = resolve_runtime(root)
+        if source == "managed":
+            installed = installed_runtimes(runtime_dir, release)
+            managed_root = runtime_root(executable)
+            active_release = next((item for path, item in installed.values() if path == managed_root), None)
         _verify_runtime_files(executable, managed_root, active_release)
-    except (FileNotFoundError, RuntimeError) as error:
+    except (OSError, RuntimeError) as error:
         result = {"runtime_ready": False, "status": str(error)}
-        if release is not None:
+        if notice := external_notice(source):
+            result.update(source=source, external=True, status=f"{notice}\n{error}")
+        elif release is not None:
             result["download"] = {"official": release["url"],
                                   "archive": release["name"], "directory": str(root)}
         return result
@@ -75,8 +96,10 @@ def check_runtime_status(on_progress=None):
     try:
         gpu = probe_tela_runtime(executable)
         _verify_runtime_files(executable, managed_root, active_release, abi=gpu["abi_version"])
-    except (RuntimeError, FileNotFoundError) as error:
-        return {"runtime_ready": False, "status": str(error)}
+    except (RuntimeError, OSError) as error:
+        notice = external_notice(source)
+        return {"runtime_ready": False, "source": source, "external": bool(notice),
+                "status": f"{notice}\n{error}" if notice else str(error)}
 
     summary = gpu.get("name") or "NVIDIA CUDA device"
     free = gpu.get("vram_free_mb")
@@ -84,17 +107,26 @@ def check_runtime_status(on_progress=None):
     if isinstance(free, int) and isinstance(total, int) and total:
         summary += f" · {free / 1024:.1f} / {total / 1024:.1f} GiB VRAM free"
     version = gpu.get("version") or "unknown version"
-    if active_release:
-        version += f" ({runtime_build(active_release)})"
+    build = runtime_build(active_release) if active_release else None
+    if not build and release:
+        builds = {runtime_build(item) for item in approved_runtime_releases(release)
+                  if item["version"].lstrip("v") == version.lstrip("v")}
+        if len(builds) == 1:
+            build = builds.pop()
+    if build:
+        version += f" ({build})"
     lines = [f"Runtime ready: {executable}", summary,
              f"Tela {version} · H3 ABI {gpu['abi_version']} · CUDA initialized.",
              f"H3 library: {gpu['library']}"]
     if gpu.get("support") == "untested":
         lines.append("Tela reports this GPU architecture as untested.")
-    result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines)}
-    if active_release:
-        result["active_build"] = runtime_build(active_release)
-    if previous := previous_runtime(installed, selection):
+    notice = external_notice(source)
+    lines.append(notice or f"Runtime source: {source}")
+    result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines),
+              "source": source, "external": bool(notice)}
+    if build:
+        result["active_build"] = build
+    if previous := previous_runtime(installed, runtime_selection(runtime_dir)):
         result["previous_version"] = previous[1]["version"]
         result["previous_build"] = runtime_build(previous[1])
     return result
@@ -102,12 +134,14 @@ def check_runtime_status(on_progress=None):
 
 def runtime_build_choices(root):
     release = load_runtime_release(root)
-    if release is None or os.environ.get("TELA_EXECUTABLE"):
-        return {"choices": []}
+    if release is None:
+        return {"choices": [], "reason": "No managed runtime is available for this platform."}
+    if reason := management_blocker(release):
+        return {"choices": [], "external": True, "reason": reason}
     releases = {}
     for candidate in approved_runtime_releases(release):
         releases.setdefault(runtime_build(candidate), candidate)
-    driver = detect_cuda_driver_version() if "cu134" in releases else None
+    driver = detect_cuda_driver_version()
     current = managed_runtime(root / ".runtime", release)
     choices = []
     for build, target in releases.items():
@@ -126,11 +160,11 @@ def verify_managed_runtime(directory, release, on_progress):
 
 
 def update_runtime_status(on_progress, *, build=None):
-    if os.environ.get("TELA_EXECUTABLE"):
-        raise RuntimeError("TELA_EXECUTABLE selects a manually managed runtime. Point it to an approved Tela version or remove the override to use managed updates.")
     if not _runtime_update_lock.acquire(blocking=False):
         raise RuntimeError("A Tela update is already running on this ComfyUI server.")
     try:
+        if reason := management_blocker(load_runtime_release(Path(__file__).resolve().parent)):
+            raise RuntimeError(reason)
         previous = runtime_cache_key()
         update_runtime(Path(__file__).resolve().parent, build=build, on_progress=on_progress,
                        verify=lambda directory, release: verify_managed_runtime(directory, release, on_progress))
@@ -142,11 +176,11 @@ def update_runtime_status(on_progress, *, build=None):
 
 
 def rollback_runtime_status(on_progress):
-    if os.environ.get("TELA_EXECUTABLE"):
-        raise RuntimeError("TELA_EXECUTABLE selects a manually managed runtime. Remove the override to switch managed runtimes.")
     if not _runtime_update_lock.acquire(blocking=False):
         raise RuntimeError("A Tela update is already running on this ComfyUI server.")
     try:
+        if reason := management_blocker(load_runtime_release(Path(__file__).resolve().parent)):
+            raise RuntimeError(reason)
         previous = runtime_cache_key()
         rollback_runtime(Path(__file__).resolve().parent,
                          verify=lambda directory, release: verify_managed_runtime(directory, release, on_progress))

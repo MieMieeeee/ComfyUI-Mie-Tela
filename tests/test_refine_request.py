@@ -1,6 +1,7 @@
 import pathlib
 import sys
 import unittest
+from unittest.mock import patch
 
 import torch
 
@@ -13,6 +14,11 @@ from refine_request import (
 )
 
 class TelaRefineRequestTest(unittest.TestCase):
+    def test_missing_h3_internals_give_actionable_error(self):
+        with patch.dict(sys.modules, {"comfy.ldm.minimax.model": None}):
+            with self.assertRaisesRegex(RuntimeError, "Update ComfyUI"):
+                build_request(None, None, [], [], 1)
+
     def test_only_temporal_video_masks_are_supported_for_replay(self):
         video = torch.zeros(1, 24, 2, 4, 4)
         weights = torch.tensor([0., 0.75])

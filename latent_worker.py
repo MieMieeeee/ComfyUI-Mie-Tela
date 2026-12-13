@@ -21,7 +21,7 @@ RGB = c.POINTER(c.c_uint8)
 PCM = c.POINTER(c.c_float)
 PIKA_KNOTS = "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0"
 SUPPORTED_H3_ABIS = (2, 4, 5)
-NATIVE_REPLAY_RUNTIMES = {("0.5.19", 5), ("0.5.20", 5)}
+SUPPORTED_ABI_TEXT = ", ".join(map(str, SUPPORTED_H3_ABIS))
 PREVIEW_DEFAULTS = {"interval": 1.0, "size": 256, "frames": 1, "fps": 12, "decoder": "Latent2RGB"}
 TAEH3_NAME = "taeh3.safetensors"
 UPGRADE_TELA_HINT = "Open Tela Check Runtime and click Update Tela to install an approved runtime."
@@ -153,7 +153,7 @@ def copy_preview_latent(event, cuda=None, indices=None):
         planes = np.empty((len(indices), 24, h, w), dtype=np.float32)
         plane_bytes = h * w * planes.itemsize
         source = c.cast(event.denoised, c.c_void_p).value
-        for frame, index in zip(planes, indices):
+        for frame, index in zip(planes, indices, strict=True):
             error = cuda.cudaMemcpy2DAsync(frame.ctypes.data, plane_bytes, source + index * plane_bytes,
                                            t * plane_bytes, plane_bytes, 24, 2, event.cuda_stream)
             if error:
@@ -211,7 +211,7 @@ class LivePreview:
                 indices.extend(range(min(7, event.video_t)) if self.tiny_vae else
                                np.linspace(0, event.video_t - 1, count).round().astype(int).tolist())
             unique_indices = list(dict.fromkeys(indices))
-            planes = dict(zip(unique_indices, copy_preview_latent(event, self.cuda, unique_indices)))
+            planes = dict(zip(unique_indices, copy_preview_latent(event, self.cuda, unique_indices), strict=True))
         except (OSError, ValueError, RuntimeError) as error:
             self.gpu_failed = bool(event.is_device)
             self.warn(error)
@@ -444,7 +444,7 @@ def library_abi(library):
 def bind(library):
     abi = library_abi(library)
     if abi not in SUPPORTED_H3_ABIS:
-        raise RuntimeError(f"Unsupported Tela H3 ABI {abi}. Supported H3 ABIs: 2, 4 and 5.")
+        raise RuntimeError(f"Unsupported Tela H3 ABI {abi}. Supported H3 ABIs: {SUPPORTED_ABI_TEXT}.")
     input_type = {2: Inputs, 4: InputsV4, 5: InputsV5}[abi]
     structures = [("h3_picture_bytes", PictureV5 if abi == 5 else Picture),
                   ("h3_inputs_bytes", input_type), ("h3_outputs_bytes", Outputs)]
@@ -524,7 +524,9 @@ def render_replay(library, engine, abi, inputs, job, output):
         if library.h3_get_output_spec(engine, c.byref(spec)):
             raise RuntimeError(native_error(library.h3_error(engine)))
         reported = (spec.latent_c, spec.latent_t, spec.latent_h, spec.latent_w)
-        if any(value > 0 and value != expected for value, expected in zip(reported, shape)):
+        if len(reported) != len(shape) or any(
+            value > 0 and value != expected for value, expected in zip(reported, shape, strict=True)
+        ):
             raise RuntimeError(f"Tela reported a refined latent of shape {reported}; expected {shape}.")
     if not result.latent or result.latent_floats != math.prod(shape):
         raise RuntimeError(f"Tela returned {result.latent_floats} latent values; expected {math.prod(shape)}.")

@@ -24,7 +24,7 @@ from .backend import (
     run_output_process, tela_subprocess_env, temporary_inputs,
 )
 from .nodes import TelaLoRAStack, TelaRuntimeNode, ordered_reference_pictures, save_reference
-from .sampler_node import SELECT_VAE
+from .sampler_node import SELECT_ENCODER, SELECT_VAE
 
 
 MISSING_IMAGE_CHECKPOINT = "(add a MiniMax H3 Image checkpoint)"
@@ -46,7 +46,7 @@ def image_checkpoint_names() -> list[str]:
 
 def image_command(*, executable, checkpoint, text_encoder, image_vae, prompt_file, output,
                   width, height, steps, seed, sampler, vram_budget, extra_loras=(),
-                  reference_images=()) -> list[str]:
+                  reference_images=(), video_vae=None) -> list[str]:
     if width <= 0 or height <= 0 or width % 32 or height % 32:
         raise ValueError("Width and height must be positive multiples of 32.")
     command = [
@@ -65,6 +65,8 @@ def image_command(*, executable, checkpoint, text_encoder, image_vae, prompt_fil
         command.extend(["--steps", str(steps)])
     for lora in extra_loras:
         command.extend(["--lora", lora.argument()])
+    if reference_images and video_vae is not None:
+        command.extend(["--video-vae", str(video_vae)])
     for picture in reference_images:
         command.extend(["--ref", str(picture)])
     return command
@@ -86,18 +88,26 @@ class TelaImage(TelaRuntimeNode):
             display_name="Tela Image 🐑",
             category="Mie/Tela",
             description=(
-                "Generate a MiniMax-H3-Image still with the external Sfumato Tela runtime. "
+                "Generate an image or edit a reference with MiniMax-H3-Image. "
+                "Connect the source as Picture 1 and describe what to change and keep. "
                 "Needs an H3-Image checkpoint and the 2D Image VAE; returns a ComfyUI IMAGE."
             ),
             not_idempotent=True,
             inputs=[
                 io.Combo.Input("checkpoint", options=image_checkpoint_names(),
                                tooltip="MiniMax-H3-Image diffusion model."),
-                io.Combo.Input("text_encoder", options=folder_paths.get_filename_list("text_encoders"),
+                io.Combo.Input("text_encoder", options=[SELECT_ENCODER, *folder_paths.get_filename_list("text_encoders")],
+                               default=SELECT_ENCODER,
                                tooltip="Qwen3-VL 32B text encoder."),
                 io.Combo.Input("image_vae", options=[SELECT_VAE, *folder_paths.get_filename_list("vae")],
                                default=SELECT_VAE, display_name="Image VAE (H3)",
                                tooltip="Select a MiniMax H3 2D Image VAE from vae."),
+                io.Combo.Input("video_vae", optional=True, display_name="Video VAE",
+                               options=["auto", *folder_paths.get_filename_list("vae")], default="auto",
+                               tooltip="Editing only. Choose a full H3 Video VAE (INT8 ConvRot or FP16) to encode "
+                                       "the references. Auto uses Tela's search paths. Image VAE decodes the result. "
+                                       "仅编辑图片时使用。选择完整的 H3 视频 VAE 编码参考图。auto 由 Tela 查找，"
+                                       "文生图可留在 auto。图片 VAE 负责解码结果。"),
                 io.String.Input("prompt", multiline=True),
                 io.Int.Input("width", default=1024, min=32, max=8192, step=32, tooltip="Multiples of 32. 16 MP is 3552x4736."),
                 io.Int.Input("height", default=1024, min=32, max=8192, step=32, tooltip="Multiples of 32. 16 MP is 3552x4736."),
@@ -115,7 +125,8 @@ class TelaImage(TelaRuntimeNode):
                                       input=io.Image.Input("reference_picture"),
                                       prefix="ref_image_", min=0, max=MAX_REFERENCE_IMAGES,
                                   ),
-                                  tooltip="Pictures are numbered in socket order, up to nine. H3-Image uses them as <Picture N>."),
+                                  tooltip="Connect the original image first. Refer to it as <Picture 1> in the edit prompt. "
+                                          "Up to nine pictures in connected socket order. No pixel mask is applied."),
                 TelaLoRAStack.Input("lora_stack", optional=True),
             ],
             outputs=[io.Image.Output("image")],
@@ -124,9 +135,11 @@ class TelaImage(TelaRuntimeNode):
     @classmethod
     def execute(cls, checkpoint, text_encoder, image_vae, prompt, width, height,
                 steps, seed, sampler, vram_budget, lora_stack=None,
-                reference_images=None) -> io.NodeOutput:
+                reference_images=None, video_vae="auto") -> io.NodeOutput:
         if checkpoint == MISSING_IMAGE_CHECKPOINT:
             raise ValueError(MISSING_IMAGE_CHECKPOINT)
+        if text_encoder in (SELECT_ENCODER, "auto", ""):
+            raise ValueError("Select the H3 text encoder.")
         if image_vae in (SELECT_VAE, "auto"):
             raise ValueError("Select a MiniMax H3 2D Image VAE.")
         if not prompt.strip():
@@ -135,6 +148,10 @@ class TelaImage(TelaRuntimeNode):
         checkpoint_path = Path(folder_paths.get_full_path_or_raise("diffusion_models", checkpoint)).resolve()
         encoder_path = Path(folder_paths.get_full_path_or_raise("text_encoders", text_encoder)).resolve()
         vae_path = Path(folder_paths.get_full_path_or_raise("vae", image_vae)).resolve()
+        references = ordered_reference_pictures(reference_images)
+        video_path = None
+        if references and video_vae not in (None, "", "auto"):
+            video_path = Path(folder_paths.get_full_path_or_raise("vae", video_vae)).resolve()
 
         task = allocate_comfy_task_directory("mie-tela-image-")
         output = task / "tela.png"
@@ -142,12 +159,13 @@ class TelaImage(TelaRuntimeNode):
             prompt_file = work / "prompt.txt"
             prompt_file.write_text(prompt, encoding="utf-8")
             pictures = [save_reference(image, work / (f"ref-{index}.png"))
-                        for index, image in enumerate(ordered_reference_pictures(reference_images), start=1)]
+                        for index, image in enumerate(references, start=1)]
             command = image_command(
                 executable=executable,
                 checkpoint=checkpoint_path,
                 text_encoder=encoder_path,
                 image_vae=vae_path,
+                video_vae=video_path,
                 prompt_file=prompt_file.relative_to(task),
                 output=Path(output.name),
                 width=width, height=height, steps=steps, seed=seed,
@@ -163,8 +181,14 @@ class TelaImage(TelaRuntimeNode):
                     "a rendered still",
                     env=tela_subprocess_env(executable), cwd=task,
                 )
-            except BaseException:
+            except BaseException as error:
                 output.unlink(missing_ok=True)
+                if references and "video vae encoder not found" in str(error).lower():
+                    raise RuntimeError(
+                        "Select a full H3 Video VAE (INT8 ConvRot or FP16) to encode reference images. "
+                        "Keep the 2D Image VAE for decoding. 编辑图片需要选择完整的视频 VAE 来编码参考图。"
+                        f"\n{error}"
+                    ) from error
                 raise
             image = load_still(output)
         output.unlink(missing_ok=True)

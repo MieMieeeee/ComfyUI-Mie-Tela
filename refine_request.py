@@ -1,4 +1,6 @@
 """Pack ComfyUI's H3 conditioning and latents for Tela's DiT replay input."""
+from importlib import import_module
+
 import torch
 import torch.nn.functional as F
 
@@ -9,6 +11,18 @@ H3_FPS = 24
 H3_AUDIO_LATENT_HZ = 40
 DEFAULT_AUDIO_RATE = 32000
 SEGMENT_KINDS = ("text", "cond", "cond_audio", "ref_img", "ref_audio", "audio", "video")
+
+
+def require_h3(module, *names):
+    """Check only the ComfyUI internals needed by this path, before loading weights."""
+    try:
+        source = import_module(module)
+        return tuple(getattr(source, name) for name in names)
+    except (ImportError, AttributeError) as error:
+        raise RuntimeError(
+            f"ComfyUI H3 support is missing or incompatible in {module}. "
+            f"Update ComfyUI and check its H3 dependencies. {error}"
+        ) from error
 
 
 def h3_audio_steps(frames: int) -> int:
@@ -174,9 +188,9 @@ def condition_rows(latents, pack, width, strength, seed):
 
 def build_request(video, audio, positive, sigmas, seed, sampler="euler", video_shift=VIDEO_SHIFT, *, audio_shift=AUDIO_SHIFT,
                   video_mask=None, audio_history_steps=0):
-    from comfy.ldm.minimax.model import (
-        AUDIO_COND_TIMESTEP, VISUAL_COND_TIMESTEP, PackedLayout, pack_audio, patchify_video,
-    )
+    (AUDIO_COND_TIMESTEP, VISUAL_COND_TIMESTEP, PackedLayout, pack_audio, patchify_video) = require_h3(
+        "comfy.ldm.minimax.model", "AUDIO_COND_TIMESTEP", "VISUAL_COND_TIMESTEP",
+        "PackedLayout", "pack_audio", "patchify_video")
 
     if len(positive) != 1:
         raise ValueError("Tela refine needs one MiniMax H3 positive conditioning entry.")
@@ -190,6 +204,14 @@ def build_request(video, audio, positive, sigmas, seed, sampler="euler", video_s
                    if audio is not None else torch.empty((32, 2, 0)))
     t, h, w = clean.shape[1:]
     refs = metadata.get("minimax_refs") or []
+    for index, ref in enumerate(refs):
+        required = ("kind",)
+        if ref.get("kind") in ("image", "video", "video_audio"):
+            required += ("latent", "latent_h", "latent_w")
+        for field in required:
+            if ref.get(field) is None:
+                raise ValueError(f"Incompatible ComfyUI H3 conditioning: minimax_refs[{index}] is missing "
+                                 f"'{field}'. Check the reference inputs and ComfyUI version.")
     keyframes = metadata.get("minimax_keyframes") or []
     text_rows = text.shape[1]
     layout = PackedLayout(text_rows, t, h, w, audio_clean.shape[-1], keyframes=keyframes, refs=refs)

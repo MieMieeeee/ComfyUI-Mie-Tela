@@ -23,7 +23,8 @@
 | 文生视频 | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler%20%F0%9F%90%91.json) | 留空首尾帧，直接输入提示词。 |
 | 图生视频、首尾帧生视频 | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) | 沿用文生视频工作流。将加载的图片接到 **Tela FL2VA References** 的 **First Frame**，需要指定结尾时再接 **Last Frame**。 |
 | 全能参考生视频 | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler%20%F0%9F%90%91.json) | 示例接了两张图、一个引导视频和一条 **Keep Audio** 音轨。换成自己的素材，断开不用的输入，并同步修改提示词中的参考编号。 |
-| 文生图、参考图生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 选择 H3 Image 主模型和 2D 图像 VAE。可选接参考图，`Steps = 0` 使用模型内置调度。 |
+| 文生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 生成蓝色茶壶。选择 H3 Image 主模型和 2D 图像 VAE，`Steps = 0` 使用模型内置调度。 |
+| 按指令编辑图片 | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | 加载原图，用 `<Picture 1>` 指代它。示例把蓝色茶壶改成亮红色。 |
 
 **放大与多段续接**
 
@@ -43,7 +44,7 @@
 
 | 插件功能 | 适用流程 | Tela 运行时要求 |
 | --- | --- | --- |
-| **MiniMax H3 Image 图片生成** | 支持文生图和参考图输入。`Steps = 0` 时使用模型内置的采样调度。 | 已用 v0.5.19 在 Windows 实测 |
+| **MiniMax H3 Image 图片生成与编辑** | 支持文生图和参考图指令编辑。`Steps = 0` 使用模型内置调度。 | Windows 实测文生图 v0.5.19、编辑 v0.5.20 |
 | **FL2VA 文生视频和首尾帧生视频，Ref2VA 全能参考** | 一采。Ref2VA 可接参考图、一路参考视频或图片序列，以及一路独立参考音频。 | 所有已验收版本 |
 | **Ref2VA 首尾帧锁定** | 一采和二采均可锁定任一端，并保留最多 9 张普通参考图。 | 一采单独锁帧需要 v0.5.1 或更新版本。与普通参考图混用需要 v0.5.8 或更新版本。 |
 | **[Ref2VA 多帧钉帧](#ref2va-多帧钉帧)** | V2 一采。指定参考图约束哪些成片帧，可同时接普通参考图和参考视频。 | 已用 v0.5.19 在 Windows 实测 |
@@ -115,11 +116,13 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 [打开两段续接示例「屋顶追蝶」](example_workflows/Tela%20Segment%20Sampler%20%F0%9F%90%91.json)。无需外部素材。选好本机模型和 8 步 LoRA，使用 FP16 视频 VAE 解码。两个 FL2VA 采样器各生成 124 帧，A 的 `av_latent` 接到 B 的 `previous`。左侧的整数同时控制 B 继承的帧数和 **Tela Join H3 Segments** 裁掉的帧数。默认 22 帧，输出 226 帧、24 fps 的 MP4，约 9.42 秒。可改为 5、39 等有效值。
 
-**B 段的 `continuation_mode` 默认选 `video_only`。** 旧工作流保持这个行为。A、B 分别生成声音，拼接时按画面时间裁掉 B 开头对应的音频。同一句对白请放在一段内。B 先生成本段音轨，再带画面遮罩采样。未命中缓存时，两段共调用 3 次原生渲染。
+**只续画面。** B 段默认使用 `video_only`。把 A 的视频或 AV latent 接到 B 的 `previous`。使用 Tela v0.5.20、共用模型、漂移控制为 `off` 或 `anchor` 且不接 Keep Audio 时，B 自动用一次渲染续画面并生成新声音。重叠区使用 Audio VAE 编码的静音，拼接时仍需裁掉。对白按新增帧数安排。
+
+旧工作流无需改线。旧运行时、不同的续接模型或 Keep Audio 仍会先准备固定音轨再续画面，动态遮罩仍逐步回放。普通续接的生成方式已改变，即使种子相同，重新生成的音画也可能与旧版不同。
 
 **音画续接**。把 A 的 `av_latent` 接到 B 的 `previous`，选择 `audio_video`，建议先试 39 帧（1.625 秒）。Tela v0.5.20 在一次渲染中保留重叠区的音视频 latent，并一起生成后续音画。`audio_only` 仅继承声音。两者都需要 A 的 AV，不接 Keep Audio。重叠区 latent 一致仍可能听到接缝，建议回听对白和音乐。二采沿用本段一采音轨。
 
-使用 v0.5.19 或给音画续接单独指定不同的 `continuation_model` 时，先生成音轨再回放画面。动态遮罩也先生成音轨。这些固定音轨路径不能同时接独立音色参考。
+**Ref2VA 角色音色。** 有参考图片或视频时，单次续接最多可接 3 段声样，`audio_only` 也支持。音画续接建议共用一套模型配置。即使 `continuation_model` 只更换视频 VAE，也会触发分开采样。成片解码仍可单独选 VAE。v0.5.19、独立续接模型或动态遮罩使用固定音轨继承声音，这时不能再接独立声样。
 
 如果要先审一采、稍后再放大，使用 H3 Engine 或自己的保存节点存下未裁切的 AV Latent 和原始音轨。二采时将放大后的 AV Latent 接到 `samples`，将原始音轨接到 `original_audio`，选择 `input latent`。详见[单段接口与输出顺序](SEGMENT_API.md)。
 
@@ -171,6 +174,8 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 
 ### 模型驻留
 
+每次渲染前，插件会检查 ComfyUI 已加载的模型，仅在常驻进程所在的 GPU 上腾出显存。采样器在同一段内复用 VAE，结束后释放本段持有的引用。插件不额外全局缓存文本编码器。
+
 使用 Tela v0.5.19 或 v0.5.20，且启用兼容的 ComfyUI 显存管理时，**Automatic（自动）** 会在显存允许时保留视频采样进程和模型。**Release After Run（运行后释放）** 在采样结束时关闭进程。**Follow Server Default（跟随服务器默认）** 默认使用自动策略，服务器设置 `MIE_TELA_RESIDENCY=release` 后默认运行完释放。
 
 ComfyUI 加载文本编码器、放大模型或 VAE 时可能需要回收显存。如果 Tela 在 15 秒内没有确认释放，插件会记录 `Could not park Tela; closing worker` 并关闭该进程。下次采样会重新加载模型。看到这条警告时，先看任务最终是否成功。若每段都在等回收，可试用 **Release After Run**。
@@ -195,7 +200,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.20 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 2. 保持 ZIP 原样，放到**插件根目录**，和 `install.py` 同级。之前的下载半成品无需手动清理。
-3. 重启 ComfyUI。插件启动钩子会校验并解压根目录里的 ZIP。安装完成后，用 **Tela Check Runtime 🐑** 确认 Tela 可以启动。
+3. 重启 ComfyUI。首次离线安装推荐用 **v0.5.20 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
 
 ## Linux 安装
 
@@ -216,6 +221,16 @@ Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿
 如果新版跑某个工作流有问题，点 **Restore Previous Version** 恢复已安装的上一版本。这个选择会在重启后保留，下一次点 **Update Tela** 可以重新启用最新版。更新过程中即使关掉浏览器，ComfyUI 服务器仍会继续处理。重新打开页面后点 **Check Runtime** 可查看进度或当前启用的版本。
 
 如果已经下载了清单内的最新归档，可以放到插件根目录并点 **Update Tela**。文件的 SHA-256 和清单匹配后即可安装。清单外的归档原样保留。手动管理也可以解压清单内的官方包，并在启动 ComfyUI 前把 `TELA_EXECUTABLE` 指向其中的可执行文件。
+
+### 确认采样实际使用的运行时
+
+**Check Runtime** 显示采样使用的可执行文件路径。显式指定的 `TELA_EXECUTABLE` 优先，其次是共享运行时、插件托管的 `.runtime/`、旧版本地目录和系统 `PATH`。共享目录可通过 `TELA_HOME` 指定，也可放在模型库旁的 `tela-runtime/`。例如，根目录的 `active.json` 写入 `{"active":"v0.5.20"}` 时，对应子目录为 `tela-v0.5.20/bin/`。
+
+使用外部指定或共享运行时时，节点会禁用更新和回滚。请在对应目录管理版本。命令行安装器只管理插件自己的副本。按名称查找 Persona Pack 时，插件读取 `TELA_MODELS/refmods/`，未设置该环境变量时读取 `~/.tela/models/refmods/`。
+
+需要释放磁盘空间时，先关闭使用本插件的 ComfyUI 实例，在插件目录运行 `python install.py --cleanup` 查看候选目录。确认后运行 `python install.py --cleanup --apply`。清理会保留当前版本、回滚版本和每种 CUDA 构建已安装的最新版。仅清理有安装记录的旧版和安装器明确标记的解压残留，无法确认来源的目录会保留。
+
+### Windows 验证
 
 Tela v0.5.20 已在 Windows V9 上验证普通音画续接与动态遮罩。141 帧画布继承 39 帧时，普通音画续接只调用一次渲染，保留区内的视频和音频 latent 与前一段末尾逐值相同。
 
@@ -292,6 +307,28 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 | `loras` | Pika 要与 FL2VA 或 Ref2VA 匹配。三段示例用 Pika FL2VA，独立二采另用 TaoMate。原生放大示例用 FL2VA Turbo 8。 |
 | `latent_upscale_models` | 两阶段工作流使用 `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors`。 |
 
+### 量化格式怎么选
+
+以下按 **Tela v0.5.20** 区分可下载的权重和运行时精度。最小版按文件大小选择，推荐版采用本插件测试过的组合。体积按单个模型估算，单位为十进制 GB。
+
+| 模型 | 最小版 | 推荐版 | 其他格式及限制 |
+| --- | --- | --- | --- |
+| FL2VA / Ref2VA 主模型 | Sfumato INT4，约 11.8 | Pruned INT8 ConvRot，20.97 | 支持匹配的 H3 BF16 和 Blackwell 专用 NVFP4（约 12.83）。 |
+| H3 Image 主模型 | Sfumato INT4，约 11.79 | Pruned INT8 ConvRot，20.98 | 使用图片专用权重。另有 BF16 和 Blackwell NVFP4（约 12.84）。 |
+| H3 专用 Qwen3-VL 32B 文本编码器 | INT4/W4A8，14.73 | INT8 ConvRot，27.14 | 支持匹配的 BF16 和 NVFP4/AWQ（15.69）。NVFP4 优先用于 Blackwell。 |
+| 视频 VAE | 完整 INT8 ConvRot，2.81 / 3.17 | 同左 | 另有 FP16（5.21）。参考图需要编码器，纯解码权重不适用。 |
+| 音频 VAE | 官方 FP32，0.61 | 同左 | 未确认可直接替换的 8 位或 4 位音频 VAE。 |
+| 2D 图片 VAE | FP16，约 1.17 | MiniMax H3 Image FP16 | 上游还支持 [Ostris FP16](https://huggingface.co/ostris/ostris_h3_image_vae)。 |
+
+**单个视频主模型 + 文本编码器 + 视频和音频 VAE** 约需 30.3 GB（双 INT4）、32.3 GB（双 NVFP4，Blackwell）、42.7 GB（INT4 主模型搭配 INT8 文本编码器）或 51.9 GB（双 INT8）。这些数字只算权重文件，不含 LoRA，也不能用来推算显存下限。
+
+- 4 位权重请选择 Tela 兼容的完整 [Sfumato INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) 或 [NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4) 文件。主模型自动识别，INT4 默认走 W4A8，NVFP4 主模型限 sm_120 / sm_121。预量化主模型的 LoRA 用 `branch`，不能用 `fold` 或 pi-H3 DWD 叠加。不能仅凭量化名称判断其他来源的文件兼容。
+- **独立二采或分段续接**建议保留 INT8 ConvRot 文本编码器。Windows V9、RTX 5080 上，Sfumato INT4 主模型搭配 INT8 编码器通过了 FL2VA 和 Ref2VA 的 Pika 6 一采、39 帧音画续接和 TaoMate 二采。
+- **双 INT4** 可用于上述两种一采、FL2VA 原生 3+1 放大、H3 图片编辑。独立二采和回放续接要由 ComfyUI 加载文本编码器。本次 V9 把 Sfumato INT4 编码器识别成了 Mistral，遇到分词器报错 `json.loads(None)` 可换回 INT8 编码器，主模型可继续用 INT4。
+- **四位模型不可随意混用。** Tela 拒绝了实测的 ComfyUI Pruned NVFP4 和 W4A8 Mixed 视频主模型。在 RTX 5080 上，Comfy-Org 的 [NVFP4 AWQ 文本编码器](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) 搭配 Sfumato INT4 主模型通过了两种视频一采、音画续接、独立二采和图片编辑。
+- RTX 5080 上，[Sfumato FL2VA NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4) 配 NVFP4 AWQ 编码器也通过了 Pika 6 一采、音画续接和独立二采。Ref2VA 和 Image 的 NVFP4 主模型未在本轮实测。
+- 完整 INT8 视频 VAE 有同名的 2.81 GB 和 3.17 GB 两版，任选一份。上方容量按 3.17 GB 计算。两版均通过图片编辑、原生放大、Ref2VA 续接和独立二采。视频 VAE 的 `int4` 是上游解码计算选项，本插件不提供该开关，也无需下载 INT4 视频 VAE。详见 [Tela 模型说明](https://github.com/sfumato-ai/tela/blob/v0.5.20/README.md)和 [CLI 参数](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md)。
+
 ## 示例工作流
 
 ### Tela v0.5.20 · 面包店快递员
@@ -311,6 +348,16 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 **原生放大的步数由谁决定？** `2+1` 和 `3+1` 使用 Tela 的分段调度。建议保留示例的 Euler 和默认调度器，断开自定义 `SIGMAS` 和 `Sampler Override`。这两种模式不支持 `pika_6` 或 `piflow`。若要完整跑完 Pika 6 步再细化，请用对应的 Pika LoRA 和 `denoise` 模式。
 
 **图片生成。** 在 **Tela Image 🐑** 中选择 H3 Image 主模型、Qwen3-VL 文本编码器和 H3 2D 图像 VAE。示例使用 `minimax_h3_image_pruned_int8_convrot.safetensors`、`qwen3vl_32b_minimax_h3_int8_convrot.safetensors` 和 `minimax_h3_image_vae_fp16.safetensors`，输出 2048 × 2048，显存预算为 `8gb`，步数为 Auto。 [Tela H3 Image 工作流](example_workflows/Tela%20H3%20Image.json)
+
+**[图像编辑工作流](example_workflows/Tela%20H3%20Image%20Edit.json)** 在文生图的三份模型之外，还需要完整的 H3 视频 VAE 编码参考图。请在 **Tela Image** 的 **Image VAE** 下方，用 **Video VAE** 选择 INT8 ConvRot 或 FP16 文件，保留 **Image VAE** 的 2D 图片模型用于解码。纯文生图忽略 Video VAE。旧工作流缺少此选项时沿用 `auto`，由 Tela 在自己的模型目录查找。外置目录、子目录或改过文件名时建议手动选择。
+
+在左侧 **加载图像** 中上传上个示例保存的蓝茶壶，或换成自己的图片。按原图比例设置宽高，两个数都取 32 的倍数。示例使用 2048 × 2048，固定种子 314159。
+
+> In `<Picture 1>`, change the teapot from blue to bright red. Keep everything else unchanged.
+
+换图时，写清要改哪个对象、改成什么，以及需要保留什么。参考图按已连接的端口顺序编号，最多 9 张。节点会参考原图重新生成整张图片，没有使用遮罩，未指定的细节也可能变化。
+
+[![ComfyUI 实测，左侧蓝茶壶原图、中间编辑指令、右侧红茶壶结果](assets/tela-h3-image-edit.png)](assets/tela-h3-image-edit.png)
 
 | 示例用途 | V1 | V2 |
 | --- | --- | --- |
@@ -333,3 +380,4 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 ## 开发验证
 
 在插件目录运行 `python -m unittest discover -s tests -v`。
+运行 `node tests/test_workflows.mjs` 可检查示例连线、V1 控件顺序迁移和图片节点的模型路径。

@@ -23,7 +23,8 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 | Generate video from text | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler%20%F0%9F%90%91.json) | Leave both frame inputs disconnected and enter a prompt. |
 | Animate a still or set the first and last frames | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) | Use the same text-to-video workflow. Connect an image to **First Frame** on **Tela FL2VA References**. Connect a second image to **Last Frame** to specify the ending. |
 | Generate video with multiple references | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler%20%F0%9F%90%91.json) | The example connects two images, a guide video and a soundtrack through **Keep Audio**. Replace the media, disconnect unused inputs and update the reference numbers in the prompt. |
-| Generate an image from text or a reference | [H3 Image](example_workflows/Tela%20H3%20Image.json) | Select an H3 Image checkpoint and a 2D image VAE. Optionally connect a reference image. Set `Steps = 0` to use the model’s built-in schedule. |
+| Generate an image from text | [H3 Image](example_workflows/Tela%20H3%20Image.json) | Create a blue teapot with an H3 Image checkpoint and a 2D image VAE. Set `Steps = 0` for the native schedule. |
+| Edit an image with instructions | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | Load the original as `<Picture 1>`. The example turns a blue teapot bright red. |
 
 **Upscaling and continuation**
 
@@ -43,7 +44,7 @@ Native upscale and both three-segment examples need no external media. **Windowi
 
 | Plugin capability | Where it applies | Tela runtime requirement |
 | --- | --- | --- |
-| **MiniMax H3 Image** | Generate still images from text or add reference images. `Steps = 0` uses the checkpoint's native schedule. | Tested on Windows with v0.5.19 |
+| **MiniMax H3 Image** | Generate images from text or edit a reference by prompt. `Steps = 0` uses the checkpoint's native schedule. | Windows tests covered generation on v0.5.19 and editing on v0.5.20 |
 | **FL2VA text-to-video and first/last-frame animation, Ref2VA multimodal references** | First pass. Ref2VA accepts reference images, one reference video or image sequence, and one standalone audio track with all approved runtimes. | All approved runtimes |
 | **Ref2VA first- and last-frame locks** | First pass and refinement. Lock either end while keeping up to nine ordinary reference pictures. | First-pass locks require v0.5.1 or newer. Combining locks with ordinary references in the first pass requires v0.5.8 or newer. |
 | **[Ref2VA frame pins](#ref2va-frame-pins)** | V2 first pass. Guide specific output frames alongside ordinary images and a reference video. | Tested on Windows with v0.5.19 |
@@ -115,11 +116,13 @@ For direct video output, choose **Tela FL2VA Sampler** or **Tela Ref2VA Sampler*
 
 [Open the two-segment Rooftop Chase example](example_workflows/Tela%20Segment%20Sampler%20%F0%9F%90%91.json). Select your local FL2VA weights, 8-step LoRA and FP16 video VAE for decoding. No source footage is needed. Both segments run for 124 frames. A’s `av_latent` feeds B’s `previous`. One integer controls both the history in B and the trim in **Tela Join H3 Segments**. The default 22-frame overlap gives a 226-frame MP4 at 24 fps (9.42 seconds). Try 5 or 39 frames to compare.
 
-**B defaults to `continuation_mode = video_only`.** Existing workflows keep this behavior. Each segment generates its own sound. The join trims B’s audio to match the video cut. Keep each spoken line within one segment. B generates its soundtrack first and then runs a masked video pass. An uncached run of both segments uses three native renders.
+**Continue motion with fresh audio.** B defaults to `video_only`. Connect A’s video or AV latent to B’s `previous`. With Tela v0.5.20, shared model settings, drift control set to `off` or `anchor`, and Keep Audio disconnected, B automatically generates picture and sound in one render. The Audio VAE encodes silence for the overlap. Trim the overlap when joining and plan dialogue for the remaining frames.
+
+Existing workflows need no rewiring. Older runtimes, different continuation models and Keep Audio still use a fixed soundtrack before the masked picture pass. Dynamic masks still run step by step. The new sampling path can produce different results with the same seed.
 
 **Continue picture and sound.** Connect A’s `av_latent` to B’s `previous`, select `audio_video` and try 39 frames (1.625 s). Tela v0.5.20 locks the overlapping video and audio latents and generates the rest in one render. Use `audio_only` for a new picture with continuing sound. Both require the previous AV latent. Leave Keep Audio disconnected. Listen for changes in dialogue and music even when the latent overlap is exact. Refinement keeps this segment’s first-pass audio.
 
-On v0.5.19 or with a different `continuation_model`, picture-and-sound continuation generates a soundtrack before the masked picture pass. Dynamic masks also require a fixed soundtrack. Disconnect separate voice references on these paths.
+**Ref2VA voice references.** With a picture or guide video, single-render continuation accepts up to three voice clips, including in `audio_only`. Keep the same model settings for `audio_video`. Changing just the video VAE in `continuation_model` switches to a separate pass. You can still choose a different VAE for final decoding. On v0.5.19, with a separate continuation model, or with dynamic masks, audio history uses a fixed track and cannot share that input with voice references.
 
 To review a first pass and upscale later, use H3 Engine or a separate storage node to save the untrimmed AV latent and original audio. For refinement, connect the upscaled AV latent to `samples` and the original audio to `original_audio`, then select `input latent`. See the [segment interface and output order](SEGMENT_API.md).
 
@@ -171,6 +174,8 @@ FL2VA and Ref2VA let you choose the sampler and scheduler independently for gene
 
 ### Model residency
 
+Before each render the plugin checks for loaded ComfyUI models and frees memory on the resident worker’s GPU. The sampler reuses VAEs within a segment, then releases its local references. The plugin does not keep a global copy of the text encoder.
+
 For Tela v0.5.19 or v0.5.20 with a compatible ComfyUI memory manager, **Automatic** keeps the video sampler’s worker and model between jobs when VRAM permits. **Release After Run** frees the worker at the end of the sample. **Follow Server Default** uses Automatic unless the server sets `MIE_TELA_RESIDENCY=release`.
 
 ComfyUI may reclaim VRAM to load the text encoder, upscaler or VAE. If Tela does not confirm release within 15 seconds, the plugin logs `Could not park Tela; closing worker` and shuts down the worker. The next sample reloads the model. Check the final job status if you see this warning. If each segment waits for memory reclamation, try **Release After Run**.
@@ -195,7 +200,7 @@ For a manual Git installation, clone the plugin into `ComfyUI/custom_nodes` and 
 
 1. If Python reports a TLS error or the download stalls, end the current attempt and download `tela-windows-x86_64.zip` for a version supported by your installed plugin. The unsuffixed archive is the cu128 build. The Quark Drive mirror is updated with new Windows and Linux packages. [Tela v0.5.20 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [Quark Drive offline packages](https://pan.quark.cn/s/bdd6b7526ce2)
 2. Place the intact ZIP in the **plugin root**, next to `install.py`. Leave files from the failed attempt alone.
-3. Restart ComfyUI. The plugin checks the SHA-256 of the ZIP in the plugin root and extracts it on startup. Use **Tela Check Runtime 🐑** after installation to verify that Tela starts.
+3. Restart ComfyUI. For a first offline installation, use **v0.5.20 cu128** with the exact filename above. Startup checks the archive against approved SHA-256 hashes and keeps an existing working managed installation. To upgrade or switch to cu134, use **Tela Check Runtime 🐑 → Update Tela**.
 
 ## Install on Linux
 
@@ -216,6 +221,16 @@ Click **Update Tela** in **Tela Check Runtime 🐑**, or run `python install.py 
 Click **Restore Previous Version** if a workflow stops working after an update. The selection persists after restart, and **Update Tela** can activate the newest compatible version again. ComfyUI continues an update if you close the browser. Reopen the page and click **Check Runtime** to see the progress or active version.
 
 If you already have the newest approved archive, place it next to `install.py` and click **Update Tela**. The installer reuses the file when its SHA-256 matches the manifest. Archives outside the manifest stay in place. To manage Tela manually, extract an approved official package and set `TELA_EXECUTABLE` to its executable before starting ComfyUI.
+
+### Which runtime does the sampler use?
+
+**Check Runtime** shows the executable used for sampling. The plugin checks `TELA_EXECUTABLE` first, followed by a shared installation, the managed `.runtime/` directory, the legacy local installation and finally `PATH`. Set `TELA_HOME` to a shared root or place `tela-runtime/` beside the model library. For example, an `active.json` containing `{"active":"v0.5.20"}` selects the `tela-v0.5.20/bin/` subdirectory.
+
+The node disables update and rollback for explicit and shared installations. Manage those versions at their source. The command-line installer only manages the plugin's own copy. Named Persona Packs are read from `TELA_MODELS/refmods/`, defaulting to `~/.tela/models/refmods/` when the variable is unset.
+
+To reclaim disk space, close all ComfyUI instances using this plugin. In the plugin directory, run `python install.py --cleanup` to preview candidates. Review the list before running `python install.py --cleanup --apply`. Cleanup keeps the active and rollback versions and the newest installed version of each CUDA build. It removes only retired installations with matching records and extraction leftovers marked by the installer. Unrecognized folders stay in place.
+
+### Windows validation
 
 Windows V9 GPU tests on Tela v0.5.20 covered joint continuation and dynamic masks. With 39 history frames in a 141-frame canvas, joint continuation used one render and both latent prefixes matched the previous segment’s tails exactly.
 
@@ -292,6 +307,28 @@ Both samplers let you select registered weights under **Text Encoder**, **Video 
 | `loras` | Match Pika to FL2VA or Ref2VA. The three-segment examples use Pika FL2VA, with TaoMate for separate refinement. The native upscale example uses FL2VA Turbo 8. |
 | `latent_upscale_models` | `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors` for the two-stage workflow. |
 
+### Choosing weight formats
+
+These choices apply to **Tela v0.5.20**. The smallest option minimizes download size. The recommended option uses weights tested with this plugin. Sizes are approximate decimal GB per file.
+
+| Component | Smallest option | Recommended | Other formats and limits |
+| --- | --- | --- | --- |
+| FL2VA / Ref2VA checkpoint | Sfumato INT4, ~11.8 | Pruned INT8 ConvRot, 20.97 | Compatible H3 BF16 and Blackwell NVFP4 (~12.83) are also supported. |
+| H3 Image checkpoint | Sfumato INT4, ~11.79 | Pruned INT8 ConvRot, 20.98 | Use image-specific weights. BF16 and Blackwell NVFP4 (~12.84) are also available. |
+| H3 Qwen3-VL 32B text encoder | INT4/W4A8, 14.73 | INT8 ConvRot, 27.14 | Compatible BF16 and NVFP4/AWQ (15.69) are supported. Prefer Blackwell for NVFP4. |
+| Video VAE | Full INT8 ConvRot, 2.81 / 3.17 | Same | FP16 (5.21) is an alternative. Decoder-only files cannot encode references. |
+| Audio VAE | Official FP32, 0.61 | Same | No verified 8-bit or 4-bit replacement. |
+| 2D image VAE | FP16, ~1.17 | MiniMax H3 Image FP16 | Tela also supports [Ostris FP16](https://huggingface.co/ostris/ostris_h3_image_vae). |
+
+**One video checkpoint, text encoder and both VAEs** take about 30.3 GB with both large models in INT4, 32.3 GB with both in NVFP4 on Blackwell, 42.7 GB with an INT4 checkpoint and INT8 text encoder, or 51.9 GB with both in INT8. These are disk estimates excluding LoRAs. VRAM requirements vary by workflow.
+
+- For 4-bit models, choose complete Tela-compatible [Sfumato INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) or [NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4) checkpoints. Tela detects the format automatically. INT4 defaults to W4A8. NVFP4 checkpoints require sm_120 / sm_121. Use `branch` LoRAs on prequantized checkpoints. Neither `fold` nor pi-H3 DWD overlays work on them. A matching bit depth alone does not establish compatibility.
+- **For independent refinement or segment continuation**, keep the INT8 ConvRot text encoder. On Windows V9 with an RTX 5080, Sfumato INT4 checkpoints with this encoder passed Pika 6 generation, 39-frame audio/video continuation and TaoMate refinement for both FL2VA and Ref2VA.
+- **An INT4 checkpoint and INT4 encoder** worked together for both first passes, FL2VA native 3+1 upscale and H3 image editing. ComfyUI loads the encoder for independent refinement and replay-based continuation. Our V9 build misidentified the Sfumato INT4 encoder as Mistral. If you see `json.loads(None)`, switch the encoder to INT8 and keep the INT4 checkpoint.
+- **Check the 4-bit layout.** Tela rejected the ComfyUI Pruned NVFP4 and W4A8 Mixed video checkpoints we tested. On the RTX 5080, the [Comfy-Org NVFP4 AWQ text encoder](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) with Sfumato INT4 checkpoints passed both video first passes, audio/video continuation, independent refinement and image editing.
+- On the RTX 5080, the [Sfumato FL2VA NVFP4 checkpoint](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4) and NVFP4 AWQ encoder also passed Pika 6 generation, audio/video continuation and independent refinement. We did not test NVFP4 Ref2VA or Image checkpoints.
+- The 2.81 GB and 3.17 GB full INT8 video VAEs share a filename. Choose one. Both passed image editing, native upscale, Ref2VA continuation and independent refinement. Size estimates above use the 3.17 GB file. The upstream video VAE `int4` setting controls decoder computation. This plugin does not expose it and requires no separate INT4 VAE. See the [Tela weight guide](https://github.com/sfumato-ai/tela/blob/v0.5.20/README.md) and [CLI options](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md).
+
 ## Example workflows
 
 ### Tela v0.5.20 · Bakery courier
@@ -311,6 +348,16 @@ Both upscale examples need H3 3D-Conv weights under `models/latent_upscale_model
 **What controls the native step count?** `2+1` and `3+1` use Tela’s split schedule. Keep Euler and the default scheduler as shown in the example. Disconnect custom `SIGMAS` and `Sampler Override`. Neither split mode accepts `pika_6` or `piflow`. To complete all six Pika steps before refinement, use the matching Pika LoRA and `denoise` mode.
 
 **Images.** Choose the H3 Image diffusion model, the Qwen3-VL text encoder and the H3 2D Image VAE. The example uses `minimax_h3_image_pruned_int8_convrot.safetensors`, `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` and `minimax_h3_image_vae_fp16.safetensors`. It renders at 2048 × 2048 with an `8gb` VRAM budget and Auto steps. [Tela H3 Image workflow](example_workflows/Tela%20H3%20Image.json)
+
+**[Image editing workflow](example_workflows/Tela%20H3%20Image%20Edit.json)** also needs a full H3 video VAE to encode references. In **Tela Image**, set **Video VAE** directly below **Image VAE** to INT8 ConvRot or FP16. Keep the 2D **Image VAE** for decoding. Text-only generation ignores Video VAE. Older workflows default to `auto`, which uses Tela's own model lookup. Select the file explicitly for custom folders or renamed files.
+
+In **Load Image** on the left, upload the blue teapot saved by the previous example or choose your own photo. Match its aspect ratio using multiples of 32 for both dimensions. The example uses 2048 × 2048 and a fixed seed of 314159.
+
+> In `<Picture 1>`, change the teapot from blue to bright red. Keep everything else unchanged.
+
+For your own image, describe the object, the change and what to preserve. The node numbers up to nine pictures in connected socket order. It regenerates the entire image using the reference, so details outside the requested edit can also change.
+
+[![The loaded blue teapot, Tela Image edit prompt and red teapot result in ComfyUI](assets/tela-h3-image-edit.png)](assets/tela-h3-image-edit.png)
 
 | Workflow | V1 | V2 |
 | --- | --- | --- |
@@ -333,3 +380,4 @@ The first-and-last-frame example uses **Ref2VA** for both passes. Replace the tw
 ## Development checks
 
 Run `python -m unittest discover -s tests -v` from the plugin root.
+Run `node tests/test_workflows.mjs` to check example links, V1 widget migration and image model paths.

@@ -24,7 +24,7 @@ from .residency import FOLLOW_SERVER, POLICIES
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
-    split_latents, temporal_noise_mask, video_geometry,
+    require_h3, split_latents, temporal_noise_mask, video_geometry,
 )
 
 
@@ -112,7 +112,10 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
 
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
                       text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=()):
-    from comfy_extras.nodes_minimax_h3 import MiniMaxH3ImageToVideo, MiniMaxH3ReferenceToVideo
+    (conditioner,) = require_h3("comfy_extras.nodes_minimax_h3",
+                                "MiniMaxH3ImageToVideo" if mode == "FL2VA" else "MiniMaxH3ReferenceToVideo")
+    if not hasattr(comfy.sd.CLIPType, "MINIMAX"):
+        raise RuntimeError("Update ComfyUI to a version with MiniMax H3 text encoder support.")
 
     clip = comfy.sd.load_clip(
         ckpt_paths=[str(resolve_weight("text_encoders", text_encoder, ENCODER))],
@@ -122,7 +125,7 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
     width, height, frames = geometry
     if mode == "FL2VA":
         vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if first is not None or last is not None else None
-        conditions = MiniMaxH3ImageToVideo.execute(clip, vae, prompt, width, height, frames, first, last).args[0]
+        conditions = conditioner.execute(clip, vae, prompt, width, height, frames, first, last).args[0]
         return conditions, clip
 
     components = guide.get_components() if guide is not None else None
@@ -130,7 +133,7 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
     vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
     sounds = audio_references or ((sound,) if sound is not None else ())
     reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtrack is not None else None
-    conditions = MiniMaxH3ReferenceToVideo.execute(
+    conditions = conditioner.execute(
         clip, prompt, width, height, frames, vae=vae, audio_vae=reference_vae,
         ref_images={f"ref_image_{i}": img for i, img in enumerate(pictures)},
         ref_videos={"ref_video_0": video_at_h3_fps(components)} if components is not None else None,
@@ -195,7 +198,8 @@ def persona_pack_input():
 
 def add_frame_guides(conditions, geometry, first, last, *, video_vae, vae_cache=None):
     """Anchor the first and last frames on H3 conditioning, as MiniMaxH3AddGuide does."""
-    from comfy_extras.nodes_minimax_h3 import MiniMaxH3AddGuide, _empty_av_latent
+    MiniMaxH3AddGuide, _empty_av_latent = require_h3(
+        "comfy_extras.nodes_minimax_h3", "MiniMaxH3AddGuide", "_empty_av_latent")
 
     width, height, frames = geometry
     latent = _empty_av_latent(width, height, frames)[0]
@@ -395,7 +399,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preview_frames=PREVIEW_DEFAULTS["frames"], preview_fps=PREVIEW_DEFAULTS["fps"],
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
               frame_locks=None, persona_pack="", residency_policy=FOLLOW_SERVER, frame_pins=(), decode_images=True,
-              preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None):
+              preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
+              vae_cache=None):
     if native_upscale:
         if start_from != "empty latent" or denoise != 1.:
             raise ValueError("Native upscale requires empty latent and denoise 1. Set refinement on Native Upscale Settings.")
@@ -424,7 +429,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             raise ValueError("Frame Pins require Ref2VA with Start From set to empty latent.")
         validate_frame_pins(frame_pins, frames, frame_locks)
     return_images = not allow_auto_vae
-    vae_cache = {}
+    if vae_cache is None:
+        vae_cache = {}
     if denoise == 0 and sigmas is None:
         if preserved_audio is not None:
             out_audio = preserved_audio
@@ -448,8 +454,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
-        if start_from != "empty latent" and video_mask is None:
-            raise ValueError("Multiple standalone reference audios are available when starting from an empty latent.")
+        if start_from != "empty latent" and video_mask is None and not audio_history_steps:
+            raise ValueError("Multiple standalone reference audios require generation or masked continuation.")
         if source_audio is not None and start_from == "empty latent":
             raise ValueError("Keep Audio uses one fixed soundtrack. Disconnect it to generate audio from multiple reference clips.")
     reference_audio = audio_references[0] if len(audio_references) == 1 else None
@@ -538,7 +544,6 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                             video_shift, spark=spark, audio_shift=audio_shift, residency_policy=residency_policy,
                             video_mask=video_mask, audio_history_steps=audio_history_steps, drift_steps=drift_steps)
     del clip
-    vae_cache.clear()
     if audio_history_steps:
         audio_latent = refined.pop("generated_audio")
         # ComfyUI's generic audio helper normalizes each clip independently.

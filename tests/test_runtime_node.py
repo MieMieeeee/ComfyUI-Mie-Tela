@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import ntpath
 import os
 import pathlib
@@ -118,6 +119,67 @@ class RuntimeNodeTest(unittest.TestCase):
         post.assert_called_once_with("/mie/tela/check-runtime")
         fake_server.add_on_prompt_handler.assert_called_once_with(runtime_node.normalize_prompt_model_paths)
 
+    def test_shared_runtime_is_authoritative_and_read_only(self):
+        runtime = load_plugin_module("runtime_node")
+        backend = load_plugin_module("backend")
+        install = load_plugin_module("install")
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            shared = root / "tela-runtime"
+            catalog = json.loads((ROOT / "runtime_release.json").read_text("utf8"))
+            (root / "runtime_release.json").write_text(json.dumps(catalog), "utf8")
+            external = next(r for r in catalog["win32"] if r["version"] == "v0.5.8")
+            managed = next(r for r in catalog["win32"] if r.get("cuda") == "cu134")
+            for parent, item in ((shared, external), (root / ".runtime", managed)):
+                for rel in install.required_runtime_files(item):
+                    path = install.runtime_directory(parent, item) / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+            marker = shared / "active.json"
+            marker.write_text(json.dumps({"active": external["version"]}), "utf8")
+            exe = install.runtime_directory(shared, external) / "bin/tela.exe"
+            info = dict(library=str(exe.with_name("h3.dll")), version="0.5.8", abi_version=5)
+            with (patch.object(sys, "platform", "win32"), patch("platform.machine", return_value="AMD64"),
+                  patch.object(runtime, "__file__", str(root / "runtime_node.py")),
+                  patch.object(backend, "__file__", str(root / "backend.py")),
+                  patch.dict(os.environ, {"TELA_EXECUTABLE": "", "TELA_HOME": str(shared)}),
+                  patch.object(sys.modules["folder_paths"], "models_dir", str(root / "models"), create=True),
+                  patch.object(backend, "manual_runtime_identity", return_value=("0.5.8", 5)) as identity,
+                  patch.object(runtime, "probe_tela_runtime", return_value=info),
+                  patch.object(runtime, "update_runtime") as update,
+                  patch.object(runtime, "rollback_runtime") as rollback):
+                for home in (str(shared), ""):
+                    os.environ["TELA_HOME"] = home
+                    self.assertEqual(backend.find_executable(), exe)
+                    result = runtime.check_runtime_status()
+                    self.assertTrue(result["runtime_ready"])
+                    self.assertEqual(result["source"], "shared")
+                    self.assertEqual(result["active_build"], "cu128")
+                    self.assertNotIn("previous_version", result)
+                    self.assertEqual(runtime.runtime_build_choices(root)["choices"], [])
+                    for operation in (runtime.update_runtime_status, runtime.rollback_runtime_status):
+                        with self.assertRaisesRegex(RuntimeError, "Shared"):
+                            operation(lambda _: None)
+                update.assert_not_called()
+                rollback.assert_not_called()
+                marker.write_text("[]", "utf8")
+                identity.return_value = (managed["version"][1:], managed["abi"])
+                self.assertEqual(backend.resolve_runtime(root)[1], "managed")
+
+    def test_manual_abi5_requires_qwen_scales(self):
+        runtime = load_plugin_module("runtime_node")
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for name in (*runtime.COMMON_RUNTIME_ASSETS, "bin/tela.exe", "bin/tela.dll"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            with patch.object(sys, "platform", "win32"):
+                with self.assertRaisesRegex(FileNotFoundError, "qwen3vl"):
+                    runtime._verify_runtime_files(root / "bin/tela.exe", None, abi=5)
+                (root / "assets/qwen3vl-act-scales.safetensors").touch()
+                runtime._verify_runtime_files(root / "bin/tela.exe", None, abi=5)
+
     def test_linux_runtime_check_requires_bundled_tokenizer(self):
         runtime_node = load_plugin_module("runtime_node")
         with tempfile.TemporaryDirectory() as folder:
@@ -128,7 +190,7 @@ class RuntimeNodeTest(unittest.TestCase):
             lib_dir = bin_dir.parent / "lib"
             lib_dir.mkdir()
             (lib_dir / "libh3.so").write_bytes(b"so")
-            with patch.object(runtime_node, "find_executable", return_value=exe), \
+            with patch.object(runtime_node, "resolve_runtime", return_value=(exe, "PATH")), \
                  patch.object(sys, "platform", "linux"):
                 result = runtime_node.check_runtime_status()
                 self.assertFalse(result["runtime_ready"])
@@ -151,7 +213,7 @@ class RuntimeNodeTest(unittest.TestCase):
                 target.write_bytes(b"ok")
             exe = root / "bin" / "tela.exe"
             with patch.dict(os.environ, {"TELA_EXECUTABLE": str(exe)}), \
-                 patch.object(runtime_node, "find_executable", return_value=exe), \
+                 patch.object(runtime_node, "resolve_runtime", return_value=(exe, "TELA_EXECUTABLE")), \
                  patch.object(sys, "platform", "win32"), \
                  patch.object(runtime_node, "probe_tela_runtime", return_value={
                      "name": "RTX 5080", "abi_version": 2, "version": "0.4.8", "library": str(exe.with_name("h3.dll")),

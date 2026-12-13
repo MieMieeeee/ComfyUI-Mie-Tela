@@ -21,7 +21,7 @@ from time import sleep
 from uuid import uuid4
 
 from .install import approved_runtime_releases, load_runtime_release, managed_runtime
-from .latent_worker import SUPPORTED_H3_ABIS, encode_preview
+from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
 
 
 logger = logging.getLogger(__name__)
@@ -91,10 +91,20 @@ def temporary_inputs(prefix: str, *, parent: Path | None = None):
                 sleep(delay)
 
 
-def prepare_vram_for_subprocess(model_management) -> None:
+def prepare_vram_for_subprocess(model_management, *, device=None) -> None:
     model_management.throw_exception_if_processing_interrupted()
+    if device is not None:
+        loaded = getattr(model_management, "loaded_models", None)
+        if callable(loaded) and not loaded():
+            # Consecutive native steps have no ComfyUI models to unload.
+            model_management.soft_empty_cache()
+            return
     gc.collect()
-    model_management.unload_all_models()
+    if device is None:
+        model_management.unload_all_models()
+    else:
+        # As in ComfyUI's unload_all_models(), but leave other GPUs alone.
+        model_management.free_memory(1e30, device)
     gc.collect()
     model_management.soft_empty_cache()
 
@@ -276,10 +286,10 @@ def _shared_executable(root: Path, name: str, approved) -> Path | None:
     """Resolve the active runtime inside a shared root, if it is usable."""
     try:
         payload = json.loads((root / "active.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
-    version = payload.get("active")
-    if not version:
+    version = payload.get("active") if isinstance(payload, dict) else None
+    if not isinstance(version, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", version):
         return None
     executable = root / f"tela-{version}" / "bin" / name
     if not executable.is_file():
@@ -290,16 +300,15 @@ def _shared_executable(root: Path, name: str, approved) -> Path | None:
         return None
 
 
-def find_executable() -> Path:
-    root = Path(__file__).resolve().parent
-    release = load_runtime_release(root)
-    approved = approved_runtime_releases(release) if release is not None else ()
+def external_runtime(release):
+    """Only these sources take precedence over a plugin-managed installation."""
+    approved = approved_runtime_releases(release) if release else ()
     configured = os.environ.get("TELA_EXECUTABLE")
     if configured:
         executable = Path(configured).expanduser().resolve()
         if not executable.is_file():
             raise FileNotFoundError(f"TELA_EXECUTABLE points to a missing file: {executable}")
-        return require_approved_executable(executable, approved)
+        return require_approved_executable(executable, approved), "TELA_EXECUTABLE"
 
     name = "tela.exe" if sys.platform == "win32" else "tela"
 
@@ -308,30 +317,44 @@ def find_executable() -> Path:
     if shared is not None:
         shared_exe = _shared_executable(shared, name, approved)
         if shared_exe is not None:
-            return shared_exe
+            return shared_exe, "shared"
+    return None
+
+
+def resolve_runtime(root: Path):
+    release = load_runtime_release(root)
+    external = external_runtime(release)
+    if external:
+        return external
+    name = "tela.exe" if sys.platform == "win32" else "tela"
+    approved = approved_runtime_releases(release) if release else ()
     if release is not None:
         managed = managed_runtime(root / ".runtime", release)
         if managed is not None:
             directory, selected = managed
-            return require_approved_executable(directory / "bin" / name, (selected,))
+            return require_approved_executable(directory / "bin" / name, (selected,)), "managed"
 
     local = root / ".runtime" / "tela" / "bin" / name
     rejected = None
     if local.is_file():
         try:
-            return require_approved_executable(local, approved)
+            return require_approved_executable(local, approved), "local"
         except RuntimeError as error:
             rejected = error
 
     on_path = shutil.which(name)
     if on_path:
-        return require_approved_executable(Path(on_path).resolve(), approved)
+        return require_approved_executable(Path(on_path).resolve(), approved), "PATH"
     if rejected is not None:
         raise rejected
     raise FileNotFoundError(
         "Tela was not found. Put the official Tela archive for your platform next to install.py "
         "and restart ComfyUI, or set TELA_EXECUTABLE to an approved runtime."
     )
+
+
+def find_executable() -> Path:
+    return resolve_runtime(Path(__file__).resolve().parent)[0]
 
 
 def require_approved_executable(executable, releases):
@@ -431,7 +454,7 @@ def probe_tela_runtime(executable: Path):
         report = read_doctor_text(doctor, diagnostic_env, flags)
     abi = report.get("abi_version") if isinstance(report, dict) else None
     if type(abi) is not int or abi not in SUPPORTED_H3_ABIS:
-        raise RuntimeError(f"Tela CLI reported H3 ABI {abi}. Supported H3 ABIs: 2, 4 and 5.")
+        raise RuntimeError(f"Tela CLI reported H3 ABI {abi}. Supported H3 ABIs: {SUPPORTED_ABI_TEXT}.")
     # The CLI's top-level status also requires its own model folder and FFmpeg.
     # ComfyUI locates weights and handles sampler input/output separately.
     gpu = report.get("gpu") or {}

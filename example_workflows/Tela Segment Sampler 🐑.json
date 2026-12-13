@@ -1321,7 +1321,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "video_only  只续画面。audio_video  音画一起续接。audio_only  只续声音。\n建议重叠 39 帧。B 接 A 的 AV，不接 Keep Audio。v0.5.20 普通音画续接只渲染一次。动态遮罩或不同的续接模型仍先生成音轨。\n\nFor picture and sound, use audio_video with a 39-frame overlap. Connect A’s AV and disconnect Keep Audio. Standard joint continuation takes one render on v0.5.20. Dynamic masks and separate replay models need a soundtrack first."
+        "video_only  只续画面，自动选择渲染方式。audio_video  音画续接。audio_only  只续声音。\n建议重叠 39 帧。B 接 A 的 AV，不接 Keep Audio。v0.5.20 普通音画续接只渲染一次。动态遮罩或不同的续接模型仍先生成音轨。\n\nvideo_only generates fresh audio in one render when supported. For picture and sound, use audio_video with a 39-frame overlap. Connect A’s AV and disconnect Keep Audio. Standard joint continuation takes one render on v0.5.20. Dynamic masks and separate replay models need a soundtrack first."
       ],
       "color": "#34445a",
       "bgcolor": "#202d3c"

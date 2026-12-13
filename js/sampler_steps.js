@@ -5,9 +5,9 @@ const SAMPLERS = new Set(["MieTelaFL2VASampler", "MieTelaRef2VASampler"]);
 const V2_SAMPLERS = new Set(["MieTelaFL2VASamplerV2", "MieTelaRef2VASamplerV2", "MieTelaSegmentSamplerV1"]);
 const TELA_WEIGHT_NODES = new Set([
     ...SAMPLERS, "MieTelaH3Sampler", "MieTelaPikaLatent", "MieTelaRefineLatent",
-    "MieTelaRender", "MieTelaAddLoRA", "MieTelaH3Models",
+    "MieTelaRender", "MieTelaAddLoRA", "MieTelaH3Models", "MieTelaImage",
 ]);
-const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "video_vae", "audio_vae", "lora"]);
+const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "video_vae", "audio_vae", "image_vae", "lora"]);
 const PREVIEW_CONTROLS = ["preview_interval", "preview_size", "preview_frames", "preview_fps", "preview_decoder"];
 const previewPanels = new WeakMap();
 const canonicalPath = (value) => value.replaceAll(String.fromCharCode(92), "/");
@@ -87,6 +87,15 @@ app.registerExtension({
     },
     beforeConfigureGraph(graphData) {
         for (const node of graphData.nodes ?? []) {
+            if (node.type === "MieTelaImage") {
+                const values = node.widgets_values;
+                // Older graphs stored width at index 4 and either omitted Video VAE or put it last.
+                if (Array.isArray(values) && typeof values[4] === "number") {
+                    const [video] = values.splice(11, 1);
+                    values.splice(3, 0, video ?? "auto");
+                }
+                continue;
+            }
             if (!SAMPLERS.has(node.type) || !Array.isArray(node.widgets_values)) continue;
             const budgetSlot = CONTROLS.indexOf("vram_budget");
             if (typeof node.widgets_values[budgetSlot] === "number") {
@@ -112,6 +121,21 @@ app.registerExtension({
         }
     },
     beforeRegisterNodeDef(nodeType, nodeData) {
+        if (nodeData.name === "MieTelaImage") {
+            const created = nodeType.prototype.onNodeCreated;
+            nodeType.prototype.onNodeCreated = function (...args) {
+                const result = created?.apply(this, args);
+                // ComfyUI can move optional widgets behind all required widgets.
+                const video = this.widgets?.findIndex(w => w.name === "video_vae");
+                const image = this.widgets?.findIndex(w => w.name === "image_vae");
+                if (image >= 0 && video > image + 1) {
+                    const [widget] = this.widgets.splice(video, 1);
+                    this.widgets.splice(image + 1, 0, widget);
+                }
+                return result;
+            };
+            return;
+        }
         if (!SAMPLERS.has(nodeData.name) && !V2_SAMPLERS.has(nodeData.name) &&
             nodeData.name !== "MieTelaPreviewSettings") return;
 

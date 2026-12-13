@@ -17,7 +17,8 @@ from .backend import (
     LoRA, allocate_comfy_task_directory, find_executable, find_h3_library, manual_runtime_identity, prepare_vram_for_subprocess, run_output_process,
     tela_subprocess_env,
 )
-from .latent_worker import NATIVE_REPLAY_RUNTIMES, UPGRADE_TELA_HINT
+from .install import runtime_features
+from .latent_worker import UPGRADE_TELA_HINT
 from .nodes import MISSING_CHECKPOINT, TelaRuntimeNode, checkpoint_names, lora_names
 from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, build_request, simple_refine_sigmas, split_latents, temporal_noise_mask
 from .residency import FOLLOW_SERVER, try_resident_task
@@ -83,8 +84,11 @@ def audio_continuation_path():
     executable = find_executable()
     info = executable.stat()
     # v0.5.19 can lock PCM in a normal render, but a captured request returns video only.
-    if manual_runtime_identity(executable, info.st_mtime_ns, info.st_size) == ("0.5.19", 5):
+    features = runtime_features(*manual_runtime_identity(executable, info.st_mtime_ns, info.st_size))
+    if "window_audio" in features:
         return "window"
+    if "replay_audio" not in features:
+        raise ValueError("This Tela runtime does not support audio history. Select video_only or update Tela.")
     library = find_h3_library(executable)
     stat = library.stat()
     if _has_audio_replay(executable, library, stat.st_mtime_ns, stat.st_size):
@@ -147,7 +151,7 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
         version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
         if sampler == "res_multistep" and abi < 5:
             raise ValueError(f"res_multistep requires Tela v0.5.8 (H3 ABI 5). {UPGRADE_TELA_HINT}")
-        native_replay = library is not None and (version, abi) in NATIVE_REPLAY_RUNTIMES
+        native_replay = library is not None and "native_replay" in runtime_features(version, abi)
     if audio_history_steps:
         if audio_continuation_path() != "replay":
             raise ValueError("This Tela runtime cannot return a replay audio latent.")
@@ -171,7 +175,7 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
         save_file(request, request_path)
         if native_replay:
             cli_options = command[6:]
-            options = [f"{key[2:]}={value}" for key, value in zip(cli_options[::2], cli_options[1::2])]
+            options = [f"{key[2:]}={value}" for key, value in zip(cli_options[::2], cli_options[1::2], strict=True)]
             if audio_history_steps:
                 # The getter needs audio enabled. Decode the returned latent in ComfyUI.
                 options.append("decode=off")

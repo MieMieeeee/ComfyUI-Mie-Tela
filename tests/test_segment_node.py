@@ -182,17 +182,19 @@ class SegmentTest(unittest.TestCase):
         self.assertTrue(torch.all(sound == 3))
         self.assertTrue(torch.all(segment.split_latents(prior)[0] == 7))
 
-    def test_anchor_is_two_calls_and_never_edits_the_original_samples(self):
+    def test_anchor_auto_replay_never_edits_the_original_samples(self):
         reference = latent(1)
         records = []
         def sample(**kwargs):
             records.append(self.fake(**kwargs))
             return records[-1]
-        with patch.object(segment, "sample_h3", side_effect=sample):
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 36)),
+              patch.object(segment, "sample_h3", side_effect=sample)):
             v, _, _, count = self.run_node(previous=latent(2), history_frames=22, drift_control="anchor",
                                           anchor_latent=reference, anchor_strength=.25)
-        self.assertEqual(count, 2)
-        self.assertEqual(len(records), 2)
+        self.assertEqual(count, 1)
+        self.assertEqual(len(records), 1)
         self.assertTrue(torch.all(records[-1].args[0]["samples"] == 3))
         self.assertTrue(torch.all(segment.split_latents(reference)[0] == 1))
         self.assertAlmostEqual(float(v["samples"][0, 0, 7, 0, 0]), 2.95, places=5)
@@ -339,16 +341,117 @@ class SegmentTest(unittest.TestCase):
             self.assertEqual(calls, 1)
             self.assertEqual(replay.call_args.kwargs["audio_history_steps"], 36)
 
+    def test_replay_voice_references_with_and_without_video_history(self):
+        decoder = SimpleNamespace(decode=lambda z: torch.ones(1, 32000, 2))
+
+        def replay(*args, **kwargs):
+            return {"samples": torch.zeros(1, 24, 12, 2, 4), "generated_audio": torch.ones(1, 32, 2, 65)}
+
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "silent_history", return_value=torch.full((1, 32, 2, 36), .125)),
+              patch.object(sampler, "encode_conditions", return_value=([], None)) as conditions,
+              patch.object(sampler, "load_vae", return_value=decoder),
+              patch.object(sampler, "refine_latent", side_effect=replay) as refine):
+            for mode in ("audio_only", "audio_video", "video_only"):
+                for count in (1, 2, 3):
+                    with self.subTest(mode=mode, count=count):
+                        clips = [audio() for _ in range(count)]
+                        refs = dict(reference_image=torch.ones(1, 32, 64, 3), reference_audio=clips[0],
+                                    additional_reference_audio={f"audio_{i}": x for i, x in enumerate(clips[1:])})
+                        refine.reset_mock()
+                        result = self.run_node(previous=latent(7), history_frames=22, continuation_mode=mode,
+                                               references=refs)
+                        self.assertEqual(result[3], 1)
+                        refine.assert_called_once()
+                        self.assertEqual(conditions.call_args.kwargs["audio_references"], tuple(clips))
+                        self.assertEqual(refine.call_args.kwargs["video_mask"] is None, mode == "audio_only")
+                        self.assertEqual(refine.call_args.kwargs["audio_history_steps"], 36)
+                        prefix = .125 if mode == "video_only" else 7
+                        self.assertTrue(torch.all(refine.call_args.args[1][..., :36] == prefix))
+
+    def test_silent_history_uses_vae_and_the_h3_time_grid(self):
+        def encode(vae, track):
+            wave = track["waveform"]
+            self.assertFalse(wave.any())
+            self.assertEqual(track["sample_rate"], 32000)
+            return segment.io.NodeOutput({"samples": torch.full((1, 32, 2, wave.shape[-1] // 800), .125)})
+
+        audio_nodes = SimpleNamespace(VAEEncodeAudio=SimpleNamespace(execute=encode))
+        with (patch.dict(sys.modules, {"comfy_extras.nodes_audio": audio_nodes}),
+              patch.object(segment, "load_vae", return_value=object())):
+            for frames, steps in ((5, 8), (22, 36), (39, 65)):
+                self.assertEqual(segment.silent_history(frames, "vae").shape[-1], steps)
+
+    def test_default_video_needs_no_previous_audio_and_auto_selects_replay(self):
+        previous = {"samples": segment.split_latents(latent(7))[0]}
+        opts = dict(previous=previous, history_frames=22)
+        with (patch.object(segment, "audio_continuation_path", return_value="replay") as path,
+              patch.object(segment, "silent_history", return_value=torch.full((1, 32, 2, 36), .125)) as silence,
+              patch.object(segment, "sample_h3", side_effect=self.fake) as sample):
+            self.assertEqual(self.run_node(**opts)[3], 1)
+            target = sample.call_args.kwargs["samples"]
+            video, sound = segment.split_latents(target)
+            self.assertTrue(torch.all(sound[..., :36] == .125))
+            self.assertFalse(sound[..., 36:].any())
+            self.assertTrue(torch.all(video[:, :, :7] == 7))
+            self.assertFalse(video[:, :, 7:].any())
+            first_cache = sample.call_args.kwargs["vae_cache"]
+            sample.reset_mock()
+            for extra, count in ((dict(continuation_model=dict(self.args["model"], video_vae="other")), 2),
+                                 (dict(drift_control="dynamic"), 7),
+                                 (dict(references={"source_audio": self.track}), 2)):
+                self.assertEqual(self.run_node(**opts, **extra)[3], count)
+                initial, replay = [c.kwargs for c in sample.call_args_list]
+                self.assertIs(initial.get("source_audio"), extra.get("references", {}).get("source_audio"))
+                self.assertIs(replay["preserved_audio"], self.track)
+                sample.reset_mock()
+            path.assert_called_once()
+            path.return_value = "window"
+            self.assertEqual(self.run_node(**opts)[3], 2)
+            path.side_effect = ValueError("no replay audio")
+            self.assertEqual(self.run_node(**opts)[3], 2)
+            silence.assert_called_once_with(22, "audio", cache=first_cache)
+            self.assertIs(silence.call_args.kwargs["cache"], first_cache)
+            self.assertIsNot(first_cache, sample.call_args.kwargs["vae_cache"])
+
+    def test_video_settings_and_old_runtime_validation(self):
+        mode = "video_only"
+        self.assertEqual(segment.CONTINUATION_MODES, ["video_only", "audio_video", "audio_only"])
+        control = segment.TelaContinuationSettings.execute(latent(), mode, "anchor", .25, 22)
+        self.assertEqual(tuple(control.args[:4]), ("anchor", .25, mode, 22))
+        validate = segment.TelaSegmentSamplerV1.validate_inputs
+        with patch.object(segment, "audio_continuation_path", side_effect=AssertionError("no probe")):
+            self.assertTrue(validate(mode, "empty latent"))
+            self.assertTrue(validate(mode, "input latent"))
+
+    def test_replay_failure_never_starts_a_second_render(self):
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 36)),
+              patch.object(segment, "sample_h3", side_effect=RuntimeError("render failed")) as sample):
+            with self.assertRaisesRegex(RuntimeError, "render failed"):
+                self.run_node(previous=latent(7), history_frames=22, continuation_model=dict(self.args["model"]))
+            sample.assert_called_once()
+            self.assertEqual(sample.call_args.kwargs["start_from"], "input latent")
+
+    def test_conflicting_vae_diagnostic(self):
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "sample_h3") as sample):
+            with self.assertRaisesRegex(ValueError, "continuation_model.*video_vae"):
+                self.run_node(previous=latent(7), history_frames=22, continuation_mode="audio_video",
+                              continuation_model=dict(self.args["model"], video_vae="other"),
+                              references={"reference_audio": audio()})
+            sample.assert_not_called()
+
     def test_audio_mode_refinement_keeps_first_pass_pcm(self):
         with (patch.object(segment, "audio_continuation_path", side_effect=AssertionError("no new sound")),
               patch.object(segment, "sample_h3", side_effect=self.fake) as sample):
-            for mode in ("audio_only", "audio_video"):
+            for mode in ("audio_only", "audio_video", "video_only"):
                 target = latent(4)
                 result = self.run_node(previous=latent(7), history_frames=22, continuation_mode=mode,
                                        samples=target, start_from="input latent", original_audio=self.track)
                 self.assertIs(result[1], self.track)
                 self.assertEqual(result[3], 1)
-                self.assertEqual("noise_mask" in sample.call_args.kwargs["samples"], mode == "audio_video")
+                self.assertEqual("noise_mask" in sample.call_args.kwargs["samples"], mode != "audio_only")
 
     def test_refinement_reuses_original_pcm_and_target_after_history(self):
         target = latent(4)

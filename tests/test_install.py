@@ -17,6 +17,67 @@ import install
 
 
 class RuntimeInstallTest(unittest.TestCase):
+    def test_cleanup_requires_explicit_apply_and_ownership(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(install.os.environ, {}, clear=False):
+            root = pathlib.Path(tmp).resolve()
+            runtime = root / ".runtime"
+            shutil.copy(pathlib.Path(install.__file__).with_name("runtime_release.json"), root)
+            catalog = install.load_runtime_release(root)
+            if not catalog:
+                self.skipTest("No release on this platform")
+            folders = {}
+            for item in install.approved_runtime_releases(catalog):
+                key = install.runtime_key(item)
+                if key not in ("v0.5.20", "v0.5.19", "v0.5.18", "v0.5.16", "v0.5.8", "v0.5.19-cu134"):
+                    continue
+                path = folders[key] = install.runtime_directory(runtime, item)
+                for name in install.required_runtime_files(item):
+                    (path / name).parent.mkdir(parents=True, exist_ok=True)
+                    (path / name).touch()
+                if key != "v0.5.16":
+                    (path / install.INSTALLED_RELEASE).write_text(json.dumps(item))
+            install.activate_runtime(runtime, "v0.5.20", "v0.5.19")
+            install.os.environ.pop("TELA_HOME", None)
+            install.os.environ["TELA_EXECUTABLE"] = str(folders["v0.5.8"] / "bin" / "tela")
+            abandoned = runtime / "install-abandoned"
+            abandoned.mkdir()
+            (abandoned / install.ABANDONED_STAGE).touch()
+            (runtime / "install-busy").mkdir()
+            (runtime / "backup.zip").touch()
+            retired = folders.pop("v0.5.18")
+            self.assertCountEqual(install.cleanup_candidates(root, catalog), [abandoned, retired])
+            (runtime / "active.json").write_text("{}")
+            self.assertFalse(install.cleanup_candidates(root, catalog))
+            (runtime / "active.json").unlink()
+            (runtime / install.ACTIVE_RELEASE).write_text("broken")
+            with redirect_stderr(io.StringIO()):
+                self.assertFalse(install.cleanup_candidates(root, catalog))
+            install.activate_runtime(runtime, "v0.5.20", "v0.5.19")
+            with redirect_stdout(io.StringIO()):
+                install.cleanup_runtime(root)
+                self.assertTrue(abandoned.exists() and retired.exists())
+                install.cleanup_runtime(root, apply=True)
+            self.assertFalse(abandoned.exists() or retired.exists())
+            for path in (*folders.values(), runtime / "install-busy", runtime / "backup.zip"):
+                self.assertTrue(path.exists(), str(path))
+
+    def test_capability_review_for_every_published_runtime(self):
+        manifest = json.loads(pathlib.Path(install.__file__).with_name("runtime_release.json").read_text())
+        for releases in manifest.values():
+            for item in releases:
+                key = (item["version"][1:], item["abi"])
+                self.assertIn(key, install.RUNTIME_FEATURES)
+                features = install.runtime_features(*key)
+                if "replay_audio" in features or "resident" in features:
+                    self.assertIn("native_replay", features)
+        self.assertFalse(install.runtime_features("0.5.21", 5))
+        self.assertFalse(install.runtime_features("0.5.20", 4))
+        self.assertIn("window_audio", install.runtime_features("0.5.19", 5))
+        self.assertIn("native_upscale", install.runtime_features("0.5.20", 5))
+        self.assertIsNone(install.cuda_build_error("cu128", None))
+        self.assertIsNone(install.cuda_build_error("cu128", 12000))
+        self.assertIn("CUDA 12", install.cuda_build_error("cu128", 11080))
+
     def test_rollback_persists_until_explicit_update(self):
         older = self.bundle()
         newer = self.bundle("assets/qwen3vl-act-scales.safetensors")

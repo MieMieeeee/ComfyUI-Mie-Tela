@@ -13,6 +13,39 @@ residency = load_plugin_module("residency")
 
 
 class ResidentWorkerTest(unittest.TestCase):
+    def test_handoff_targets_only_the_worker_device_and_skips_empty_model_list(self):
+        backend = load_plugin_module("backend")
+        manager = Mock()
+        manager.loaded_models.side_effect = [[], [object()]]
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1")
+        manager.free_memory.assert_not_called()
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1")
+        manager.free_memory.assert_called_once_with(1e30, "cuda:1")
+        manager.unload_all_models.assert_not_called()
+        self.assertEqual(manager.soft_empty_cache.call_count, 2)
+
+    def test_prepare_runs_under_worker_claim_on_cold_and_warm_calls(self):
+        worker = residency.ResidentWorker(Mock(index=0))
+        worker._send = Mock()
+        worker._wait = Mock()
+        worker._copy_log = Mock()
+        def start(command, env, key):
+            worker.process = Mock()
+            worker.process.poll.return_value = None
+            worker.key = key
+        worker._start = Mock(side_effect=start)
+        prepare = Mock(side_effect=lambda: self.assertTrue(worker.busy))
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "render.npz"
+            output.write_bytes(b"ok")
+            for _ in range(2):
+                worker.run([], "config", output, lambda: None, "video", key="same", env={},
+                           prepare=prepare, release=False, progress_file=None, preview_file=None,
+                           on_progress=None, on_media=None)
+        self.assertEqual(prepare.call_count, 2)
+        self.assertEqual(worker._send.call_count, 2)
+        worker._start.assert_called_once()
+
     def test_unload_waits_for_result_while_pressure_leaves_active_worker_alone(self):
         worker = residency.ResidentWorker("cuda:0")
         worker.process = Mock()
