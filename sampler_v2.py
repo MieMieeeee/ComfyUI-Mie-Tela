@@ -8,8 +8,9 @@ from comfy_api.latest import io
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
 from .nodes import TelaLoRAStack, TelaRuntimeNode, ref2va_inputs
 from .refine_request import AUDIO_SHIFT, H3_FPS, h3_audio_steps, split_latents, video_geometry
+from .residency import normalize_residency
 from .sampler_node import (
-    ATTENTION_MODES, BASE_VRAM_BUDGETS, additional_reference_audio_input,
+    ATTENTION_MODES, BASE_VRAM_BUDGETS, ResidencyPolicyInput, additional_reference_audio_input,
     model_weight_inputs, persona_pack_input, ref2va_frame_inputs, residency_input, sample_h3, sampler_output_ports,
 )
 
@@ -50,7 +51,7 @@ def settings_schema(node_id, title, inputs, *, extra_inputs=()):
     )
 
 
-class TelaRuntimeSettings(io.ComfyNode):
+class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
     @classmethod
     def define_schema(cls):
         return settings_schema("MieTelaRuntimeSettings", "Tela Runtime Settings", [
@@ -66,7 +67,10 @@ class TelaRuntimeSettings(io.ComfyNode):
 
     @classmethod
     def execute(cls, options=None, **settings):
-        return io.NodeOutput({**(options or {}), **settings})
+        merged = {**(options or {}), **settings}
+        if "residency_policy" in merged:
+            merged["residency_policy"] = normalize_residency(merged["residency_policy"])
+        return io.NodeOutput(merged)
 
 
 NATIVE_UPSCALE_MODES = ["M+N", "denoise", "upscale_only", "off"]

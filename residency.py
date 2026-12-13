@@ -21,8 +21,16 @@ from .worker_job import attach_windows_job
 logger = logging.getLogger(__name__)
 AUTOMATIC = "Automatic"
 RELEASE_AFTER_RUN = "Release After Run"
-FOLLOW_SERVER = "Follow Server Default"
-POLICIES = [FOLLOW_SERVER, AUTOMATIC, RELEASE_AFTER_RUN]
+POLICIES = [AUTOMATIC, RELEASE_AFTER_RUN]
+
+
+def normalize_residency(policy):
+    # API prompts saved before the two-option UI can still send the former default.
+    if policy == "Follow Server Default":
+        return AUTOMATIC
+    if policy not in POLICIES:
+        raise ValueError("Model Residency must be Automatic or Release After Run.")
+    return policy
 
 
 class WorkerUnavailable(RuntimeError):
@@ -302,14 +310,13 @@ def register_lifecycle(server):
 
 
 def try_resident_task(executable, library, config, output, model_management, description, *,
-                      residency_policy=FOLLOW_SERVER, progress_file=None, preview_file=None, on_progress=None, on_media=None):
+                      residency_policy=AUTOMATIC, progress_file=None, preview_file=None, on_progress=None, on_media=None):
     from .backend import manual_runtime_identity, prepare_vram_for_subprocess, tela_subprocess_env
 
     worker_script = str(Path(__file__).with_name("latent_worker.py"))
     env = tela_subprocess_env(executable, library=library)
     check = model_management.throw_exception_if_processing_interrupted
-    if residency_policy == FOLLOW_SERVER:
-        residency_policy = AUTOMATIC if os.environ.get("MIE_TELA_RESIDENCY", "automatic").lower() == "automatic" else RELEASE_AFTER_RUN
+    residency_policy = normalize_residency(residency_policy)
 
     def prepare():
         prepare_vram_for_subprocess(model_management, device=device)

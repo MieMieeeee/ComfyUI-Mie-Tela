@@ -73,6 +73,8 @@ Set the start mode, seed, steps, sampler, scheduler and denoise on **Tela FL2VA 
 
 The example generates with **Pika Ref2VA**, upscales the **AV Latent**, and refines the picture with **TaoMate FL2VA** using `input latent`. **Create Video** combines the refined frames with the first-pass audio. Replace the example reference image with your own. [Open the V2 two-stage workflow](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)
 
+**Audio in AV Latent.** When Tela v0.5.20 generates audio, first-pass sampling and native upscaling reuse the audio latent directly. This avoids loading the Audio VAE again in ComfyUI to re-encode the track. Connecting AV Latent later can still reuse the cached result. Keep Audio, partial audio locks and runtimes without a valid audio latent use the final waveform for encoding. Keep the Audio VAE selected as usual.
+
 ### V1 and V2 at a glance
 
 | | Original samplers (V1) | V2 samplers |
@@ -187,7 +189,7 @@ FL2VA and Ref2VA let you choose the sampler and scheduler independently for gene
 
 Before each render the plugin checks for loaded ComfyUI models and frees memory on the resident worker’s GPU. The sampler reuses VAEs within a segment, then releases its local references. The plugin does not keep a global copy of the text encoder.
 
-For Tela v0.5.19 or v0.5.20 with a compatible ComfyUI memory manager, **Automatic** keeps the video sampler’s worker and model between jobs when VRAM permits. **Release After Run** frees the worker at the end of the sample. **Follow Server Default** uses Automatic unless the server sets `MIE_TELA_RESIDENCY=release`.
+For Tela v0.5.19 or v0.5.20 with a compatible ComfyUI memory manager, **Automatic** (default) keeps the video sampler’s worker and model between jobs when VRAM permits. **Release After Run** closes the worker after each sample. Older workflows using `Follow Server Default` now use Automatic. If you previously set `MIE_TELA_RESIDENCY=release`, select Release After Run in the workflow.
 
 ComfyUI may reclaim VRAM to load the text encoder, upscaler or VAE. If Tela does not confirm release within 15 seconds, the plugin logs `Could not park Tela; closing worker` and shuts down the worker. The next sample reloads the model. Check the final job status if you see this warning. If each segment waits for memory reclamation, try **Release After Run**.
 

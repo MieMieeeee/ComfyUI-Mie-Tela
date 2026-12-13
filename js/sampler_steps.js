@@ -67,6 +67,11 @@ app.registerExtension({
             node.setDirtyCanvas(true, true);
         });
     },
+    loadedGraphNode(node) {
+        if (node.type !== "MieTelaRuntimeSettings" && !SAMPLERS.has(node.type)) return;
+        const policy = node.widgets?.find(w => w.name === "residency_policy");
+        if (policy?.value === "Follow Server Default") policy.value = "Automatic";
+    },
     afterConfigureGraph() {
         const nodes = app.graph?._nodes ?? [];
         if (!nodes.some((node) => TELA_WEIGHT_NODES.has(node.type))) return;

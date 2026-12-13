@@ -22,8 +22,8 @@ from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, VIDEO_VAE, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
     find_weight, ordered_reference_pictures, ref2va_inputs, reference_audio_samples, resolve_weight, save_reference,
 )
-from .refine_request import AUDIO_SHIFT
-from .residency import FOLLOW_SERVER, try_resident_task
+from .refine_request import AUDIO_SHIFT, h3_audio_steps
+from .residency import AUTOMATIC, try_resident_task
 
 
 PIKA_REF2VA = "pika_h3_flex_ref2va_v1_bf16.safetensors"
@@ -92,7 +92,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     vae_tileshare=False, force_single_pass=False, spark=None, explicit_schedule=False,
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
-                    residency_policy=FOLLOW_SERVER, native_upscale=None):
+                    residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False):
     executable = find_executable()
     if native_upscale:
         stat = executable.stat()
@@ -184,6 +184,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             "force_single_pass": force_single_pass,
             "window_settings": window_settings,
             "native_upscale": native_upscale,
+            # Forced tracks and partial locks can splice PCM after latent decoding.
+            "return_audio_steps": h3_audio_steps(frames) if return_audio_latent and audio_mode == "generate" else 0,
             "strict_runtime_options": strict_runtime_options,
             "pins": list(pins),
             "refmods": [str(path) for path in refmods],
@@ -210,6 +212,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                 )
             with np.load(output, allow_pickle=False) as data:
                 latent = {"samples": torch.from_numpy(data["latent"]).unsqueeze(0)}
+                if "audio_latent" in data:
+                    latent["generated_audio"] = torch.from_numpy(data["audio_latent"]).unsqueeze(0)
                 audio = {
                     "waveform": torch.from_numpy(data["audio"]).transpose(0, 1).unsqueeze(0).contiguous(),
                     "sample_rate": int(data["audio_rate"]),

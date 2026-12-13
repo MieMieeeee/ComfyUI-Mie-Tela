@@ -13,6 +13,28 @@ residency = load_plugin_module("residency")
 
 
 class ResidentWorkerTest(unittest.TestCase):
+    def test_residency_choices_and_saved_api_prompts(self):
+        self.assertEqual(residency.POLICIES, ["Automatic", "Release After Run"])
+        self.assertEqual(residency.normalize_residency("Follow Server Default"), "Automatic")
+        for policy in residency.POLICIES:
+            self.assertEqual(residency.normalize_residency(policy), policy)
+        with self.assertRaises(ValueError):
+            residency.normalize_residency("invalid")
+        v1 = load_plugin_module("sampler_node")
+        for cls in (v1.TelaFL2VASampler, v1.TelaRef2VASampler, load_plugin_module("sampler_v2").TelaRuntimeSettings):
+            self.assertTrue(cls.validate_inputs() is True)
+            self.assertTrue(cls.validate_inputs("Follow Server Default") is True)
+            self.assertTrue(cls.validate_inputs("Release After Run") is True)
+            self.assertIsInstance(cls.validate_inputs("invalid"), str)
+
+    def test_runtime_settings_normalize_old_api_values_and_preserve_chained_policy(self):
+        settings = load_plugin_module("sampler_v2").TelaRuntimeSettings
+        previous = {"residency_policy": "Release After Run"}
+        updated = settings.execute(options=previous, residency_policy="Follow Server Default").args[0]
+        self.assertEqual(updated["residency_policy"], "Automatic")
+        inherited = settings.execute(options=previous, vram_budget="auto").args[0]
+        self.assertEqual(inherited["residency_policy"], "Release After Run")
+
     def test_handoff_targets_only_the_worker_device_and_skips_empty_model_list(self):
         backend = load_plugin_module("backend")
         manager = Mock()

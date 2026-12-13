@@ -40,11 +40,17 @@ class TelaLatentTest(unittest.TestCase):
             getattr(lib, symbol).side_effect = read
             reader = latent_worker.audio_reader(lib)
             buf.fill(1)
-            sound = latent_worker.copy_replay_audio(reader, None, 65)
+            sound = latent_worker.copy_audio_latent(reader, None, 65)
             buf.fill(0)
             self.assertTrue(np.all(sound == 1))
             with self.assertRaisesRegex(RuntimeError, "invalid audio"):
-                latent_worker.copy_replay_audio(reader, None, 64)
+                latent_worker.copy_audio_latent(reader, None, 64)
+            self.assertIsNone(latent_worker.generated_audio_latent(lib, None, 93))
+            buf.fill(np.nan)
+            self.assertIsNone(latent_worker.generated_audio_latent(lib, None, 65))
+            buf.fill(1)
+            self.assertTrue(np.array_equal(latent_worker.generated_audio_latent(lib, None, 65), buf))
+        self.assertIsNone(latent_worker.generated_audio_latent(object(), None, 65))
 
     def test_unified_paths_are_utf8_for_open_and_reset(self):
         session = latent_worker.EngineSession()

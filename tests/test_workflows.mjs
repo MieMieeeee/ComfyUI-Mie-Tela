@@ -9,6 +9,14 @@ const app = { registerExtension(ext) { extension = ext; } };
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
 const graphs = readdirSync(new URL("../example_workflows/", import.meta.url)).filter(s => s.endsWith(".json"));
 let samplers = 0, links = 0;
+for (const type of ["MieTelaFL2VASampler", "MieTelaRef2VASampler", "MieTelaRuntimeSettings"]) {
+    for (const value of ["Follow Server Default", "Automatic", "Release After Run"]) {
+        const widgets = [{name: "prompt", value}, {name: "residency_policy", value}];
+        extension.loadedGraphNode({type, widgets});
+        assert.equal(widgets[0].value, value);
+        assert.equal(widgets[1].value, value === "Follow Server Default" ? "Automatic" : value);
+    }
+}
 class NativeUpscaleNode {
     size = [300, 200];
     computeSize() { return this.size; }

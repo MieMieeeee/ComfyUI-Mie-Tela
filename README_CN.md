@@ -73,6 +73,8 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 图中先用 **Pika Ref2VA** 一采，再放大 **AV Latent**，最后用 **TaoMate FL2VA** 从 `input latent` 开始二采。**Create Video** 将二采画面和一采音轨合成视频。导入后可替换成自己的参考图。 [打开 V2 两阶段示例](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)
 
+**AV Latent 音轨**　使用 Tela v0.5.20 自动生成音轨时，一采和原生放大会优先复用 Tela 返回的音频 latent，省去 ComfyUI 再加载 Audio VAE 编码音轨的步骤。即使稍后补接 AV Latent，也可以复用已缓存的采样结果。Keep Audio、局部音轨锁定或运行时未返回有效音频 latent 时，插件仍会编码最终音轨。请照常选择 Audio VAE。
+
 ### V1 与 V2 的区别
 
 | | 原版采样节点（V1） | V2 采样节点 |
@@ -187,7 +189,7 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 
 每次渲染前，插件会检查 ComfyUI 已加载的模型，仅在常驻进程所在的 GPU 上腾出显存。采样器在同一段内复用 VAE，结束后释放本段持有的引用。插件不额外全局缓存文本编码器。
 
-使用 Tela v0.5.19 或 v0.5.20，且启用兼容的 ComfyUI 显存管理时，**Automatic（自动）** 会在显存允许时保留视频采样进程和模型。**Release After Run（运行后释放）** 在采样结束时关闭进程。**Follow Server Default（跟随服务器默认）** 默认使用自动策略，服务器设置 `MIE_TELA_RESIDENCY=release` 后默认运行完释放。
+使用 Tela v0.5.19 或 v0.5.20，且启用兼容的 ComfyUI 显存管理时，默认选项 **Automatic（自动）** 会在显存允许时保留视频采样进程和模型。**Release After Run（运行后释放）** 在每次采样结束时关闭进程。旧工作流中的 `Follow Server Default` 现在按 Automatic 执行。以前设置了 `MIE_TELA_RESIDENCY=release` 的用户，请在工作流中选择 Release After Run。
 
 ComfyUI 加载文本编码器、放大模型或 VAE 时可能需要回收显存。如果 Tela 在 15 秒内没有确认释放，插件会记录 `Could not park Tela; closing worker` 并关闭该进程。下次采样会重新加载模型。看到这条警告时，先看任务最终是否成功。若每段都在等回收，可试用 **Release After Run**。
 

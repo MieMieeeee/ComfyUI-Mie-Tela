@@ -176,7 +176,7 @@ class SamplerNodeTest(unittest.TestCase):
                 executable.return_value = new
                 current = [node.fingerprint_inputs() for node in classes]
                 self.assertEqual(current, [node.fingerprint_inputs() for node in classes])
-            for key, updated in zip(previous, current):
+            for key, updated in zip(previous, current, strict=True):
                 self.assertNotEqual(key, updated)
 
     def test_legacy_refine_passes_absolute_weights_with_lora_from_task_directory(self):
@@ -237,6 +237,29 @@ class SamplerNodeTest(unittest.TestCase):
         legacy = sampler_node.TelaH3Sampler.define_schema()
         self.assertEqual(legacy.inputs[-1]["id"], "source_audio")
         self.assertEqual([port["id"] for port in legacy.outputs], ["video_latent", "audio"])
+
+    def test_first_pass_native_audio_skips_vae_and_keeps_video_output_clean(self):
+        video = torch.ones((1, 24, 17, 2, 2))
+        audio_z = torch.randn((1, 32, 2, 93))
+        pcm = {"waveform": torch.zeros((1, 2, 74400)), "sample_rate": 32000}
+        images = torch.ones((56, 32, 32, 3))
+        nested = types.ModuleType("comfy.nested_tensor")
+        nested.NestedTensor = lambda tensors: types.SimpleNamespace(is_nested=True, tensors=tensors)
+        with (
+            patch.dict(sys.modules, {"comfy.nested_tensor": nested}),
+            patch.object(sampler_node, "generate_latent", return_value=(
+                {"samples": video, "generated_audio": audio_z}, pcm, images)) as gen,
+            patch.object(sampler_node, "load_vae") as load,
+        ):
+            out = sampler_node.TelaFL2VASampler.execute(
+                samples={"samples": torch.zeros_like(video)}, start_from="empty latent",
+                checkpoint="model", text_encoder="encoder", video_vae="video", audio_vae="audio",
+                prompt="hello", sampler="pika_6", steps=6, denoise=1.0, seed=66, vram_budget="auto")
+        self.assertTrue(gen.call_args.kwargs["return_audio_latent"])
+        load.assert_not_called()
+        self.assertEqual(set(out.args[0]), {"samples"})
+        self.assertIs(out.args[1], pcm)
+        self.assertIs(out.args[3]["samples"].tensors[1], audio_z)
 
     def test_av_latent_is_available_by_default_and_reuses_input_audio_latent(self):
         video = torch.ones((1, 24, 17, 2, 2))
@@ -426,7 +449,7 @@ class SamplerNodeTest(unittest.TestCase):
         combined = v2.TelaRef2VAFramePins.execute(second, "9", pins).args[0]
         self.assertEqual([index for index, _ in combined], [4, 2, 9])
         self.assertEqual([index for index, _ in pins], [4, 2])
-        for (_, frame), expected in zip(combined, (first[:1], first[1:], second)):
+        for (_, frame), expected in zip(combined, (first[:1], first[1:], second), strict=True):
             self.assertTrue(torch.equal(frame, expected))
         references = v2.TelaRef2VAReferences.execute(frame_pins=combined).args[0]
         self.assertIs(references["frame_pins"], combined)
@@ -648,6 +671,8 @@ class SamplerNodeTest(unittest.TestCase):
                 self.assertIs(job["vae_tileshare"], True)
                 self.assertIs(job["force_single_pass"], True)
                 self.assertEqual(job["shift"], "12/3")
+                expected_steps = 65 if job["audio_mode"] == "generate" else 0
+                self.assertEqual(job["return_audio_steps"], expected_steps)
                 self.assertNotIn("live_preview", job)
                 output.with_suffix(".log").write_text("stages sample_ms=12.3\n", encoding="utf-8")
                 np.savez(
@@ -656,6 +681,7 @@ class SamplerNodeTest(unittest.TestCase):
                     audio=np.zeros((52000, 2), dtype=np.float32),
                     audio_rate=np.int64(32000),
                     frames=np.zeros((39, 512, 320, 3), dtype=np.uint8),
+                    **({"audio_latent": np.ones((32, 2, 65), dtype=np.float32)} if expected_steps else {}),
                 )
 
             with patch.object(latent_node, "find_executable", return_value=fake_exe), \
@@ -663,13 +689,22 @@ class SamplerNodeTest(unittest.TestCase):
                  patch.object(latent_node.folder_paths, "get_full_path_or_raise", return_value=str(fake_exe)), \
                  patch.object(latent_node, "resolve_weight", return_value=fake_exe), \
                  patch.object(latent_node, "run_output_process", side_effect=fake_latent_process):
-                latent_node.generate_latent(
+                latent, _, _ = latent_node.generate_latent(
                     "ckpt.safetensors", "prompt", (320, 512, 39), 1, "auto", "euler", "1,0", (),
-                    [], None, None, preview=True, vae_tileshare=True, force_single_pass=True,
+                    [], None, None, preview=True, vae_tileshare=True, force_single_pass=True, return_audio_latent=True,
                 )
+                self.assertEqual(tuple(latent["generated_audio"].shape), (1, 32, 2, 65))
+                track = {"waveform": torch.ones(1, 2, 52000), "sample_rate": 32000}
+                for mode in ("forced", "forced:0ms-500ms"):
+                    locked, _, _ = latent_node.generate_latent(
+                        "ckpt.safetensors", "prompt", (320, 512, 39), 1, "auto", "euler", "1,0", (),
+                        [], None, track, audio_mode=mode, vae_tileshare=True, force_single_pass=True,
+                        return_audio_latent=True,
+                    )
+                    self.assertNotIn("generated_audio", locked)
             logs = list(temp_dir.rglob("tela.log"))
             npz_files = list(temp_dir.rglob("*.npz"))
-            self.assertEqual(len(logs), 1)
+            self.assertEqual(len(logs), 3)
             self.assertEqual(npz_files, [])
 
             def fake_refine_process(_cmd, output, *_args, **_kwargs):
@@ -703,7 +738,7 @@ class SamplerNodeTest(unittest.TestCase):
                 exe = root / "tela.exe"
                 exe.touch()
 
-                def resident(_exe, _lib, config, *_args, **_kwargs):
+                def resident(_exe, _lib, config, *_args, history=history, **_kwargs):
                     job = json.loads(config.read_text(encoding="utf-8"))
                     self.assertEqual(job["return_audio_steps"], 65 if history else 0)
                     self.assertIn("audio=generate" if history else "audio=none", job["options"])
@@ -720,7 +755,7 @@ class SamplerNodeTest(unittest.TestCase):
                       patch.object(refine_node, "save_file"),
                       patch.object(refine_node, "load_file", return_value={"video": video[0], "audio": audio[0]})):
                     result = refine_node._replay_request({}, video, audio, "base", (), "euler", "auto",
-                                                         None, refine_node.FOLLOW_SERVER, history)
+                                                         None, refine_node.AUTOMATIC, history)
                 run.assert_called_once()
                 self.assertEqual("generated_audio" in result, bool(history))
 
@@ -737,7 +772,7 @@ class SamplerNodeTest(unittest.TestCase):
                 output.write_bytes(b"result")
                 requests = []
 
-                def unlink(path, *, missing_ok=False):
+                def unlink(path, *, missing_ok=False, request=request, requests=requests):
                     if path == request:
                         requests.append(path)
                         if len(requests) > 1:

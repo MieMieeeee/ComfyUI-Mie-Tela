@@ -499,18 +499,33 @@ def audio_reader(library):
     return None
 
 
-def copy_replay_audio(reader, engine, steps):
+def copy_audio_latent(reader, engine, steps):
     import numpy as np
 
     ptr, count = c.POINTER(c.c_float)(), c.c_size_t()
     shape, ndim = (c.c_int * 4)(), c.c_int()
     if reader(engine, c.byref(ptr), c.byref(count), shape, c.byref(ndim)):
-        raise RuntimeError("Tela could not return the replay audio latent.")
+        raise RuntimeError("Tela could not return the audio latent.")
     expected = (32, 2, steps)
     if not ptr or ndim.value != 3 or tuple(shape[:3]) != expected or count.value != math.prod(expected):
         raise RuntimeError(f"Tela returned missing or invalid audio latent, expected {expected}.")
     # The next render can reuse the engine's buffer. The getter already unscales it.
-    return np.ctypeslib.as_array(ptr, shape=(count.value,)).reshape(expected).copy()
+    audio = np.ctypeslib.as_array(ptr, shape=(count.value,)).reshape(expected).copy()
+    if not np.isfinite(audio).all():
+        raise RuntimeError("Tela returned non-finite audio latent values.")
+    return audio
+
+
+def generated_audio_latent(library, engine, steps):
+    # Unlike joint replay, generation also provides PCM for older runtimes.
+    reader = audio_reader(library)
+    if reader is None:
+        return None
+    try:
+        return copy_audio_latent(reader, engine, steps)
+    except RuntimeError as error:
+        print(f"audio_latent source=pcm fallback: {error}", file=sys.stderr, flush=True)
+        return None
 
 
 def render_replay(library, engine, abi, inputs, job, output):
@@ -539,7 +554,7 @@ def render_replay(library, engine, abi, inputs, job, output):
     latent = np.ctypeslib.as_array(result.latent, shape=(result.latent_floats,)).reshape(shape)
     tensors = {"video": latent.copy()}
     if steps:
-        tensors["audio"] = copy_replay_audio(reader, engine, steps)
+        tensors["audio"] = copy_audio_latent(reader, engine, steps)
     save_file(tensors, output)
 
 
@@ -756,6 +771,11 @@ def render(job, output, session=None):
                 audio = np.zeros((steps * 800, 2), dtype=np.float32)
                 audio_rate = 32000
             data = dict(latent=latent, audio=audio, audio_rate=audio_rate)
+            if job.get("return_audio_steps"):
+                audio_z = generated_audio_latent(library, engine, job["return_audio_steps"])
+                if audio_z is not None:
+                    data["audio_latent"] = audio_z
+                    print(f"audio_latent source=native steps={audio_z.shape[-1]}", file=sys.stderr, flush=True)
             if job.get("preview", True):
                 frames_shape = (result.frame_count, result.height, result.width, 3)
                 data["frames"] = np.ctypeslib.as_array(result.frames, shape=(int(np.prod(frames_shape)),)).reshape(frames_shape)

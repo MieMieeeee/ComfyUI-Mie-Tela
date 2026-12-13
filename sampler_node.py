@@ -20,7 +20,7 @@ from .nodes import (
 )
 from .persona_pack import named_pack
 from .refine_node import refine_latent
-from .residency import FOLLOW_SERVER, POLICIES
+from .residency import AUTOMATIC, POLICIES, normalize_residency
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
@@ -321,12 +321,23 @@ def sampler_schema(node_id, display_name, model_type=None):
 
 
 def residency_input():
-    return io.Combo.Input("residency_policy", display_name="Model Residency", options=POLICIES, default=FOLLOW_SERVER,
+    return io.Combo.Input("residency_policy", display_name="Model Residency", options=POLICIES, default=AUTOMATIC,
                           optional=True, socketless=True, advanced=True,
                           tooltip="Automatic keeps the Tela model loaded while VRAM permits. Release After Run frees it after sampling.")
 
 
-class TelaFL2VASampler(TelaRuntimeNode):
+class ResidencyPolicyInput:
+    @classmethod
+    def validate_inputs(cls, residency_policy=AUTOMATIC):
+        # Validate only this combo so ComfyUI still checks every other input.
+        try:
+            normalize_residency(residency_policy)
+        except ValueError as exc:
+            return str(exc)
+        return True
+
+
+class TelaFL2VASampler(ResidencyPolicyInput, TelaRuntimeNode):
     @classmethod
     def define_schema(cls):
         return sampler_schema("MieTelaFL2VASampler", "Tela FL2VA Sampler 🐑", "FL2VA")
@@ -336,7 +347,7 @@ class TelaFL2VASampler(TelaRuntimeNode):
         return sample_h3(model_type="FL2VA", reference_image=first_frame, **inputs)
 
 
-class TelaRef2VASampler(TelaRuntimeNode):
+class TelaRef2VASampler(ResidencyPolicyInput, TelaRuntimeNode):
     @classmethod
     def define_schema(cls):
         return sampler_schema("MieTelaRef2VASampler", "Tela Ref2VA Sampler 🐑", "Ref2VA")
@@ -398,7 +409,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preview_interval=PREVIEW_DEFAULTS["interval"], preview_size=PREVIEW_DEFAULTS["size"],
               preview_frames=PREVIEW_DEFAULTS["frames"], preview_fps=PREVIEW_DEFAULTS["fps"],
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
-              frame_locks=None, persona_pack="", residency_policy=FOLLOW_SERVER, frame_pins=(), decode_images=True,
+              frame_locks=None, persona_pack="", residency_policy=AUTOMATIC, frame_pins=(), decode_images=True,
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
               vae_cache=None):
     split_steps = None
@@ -523,9 +534,12 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             audio_refs=audio_references if len(audio_references) > 1 else (),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
+            return_audio_latent=return_images,
         )
+        generated_audio = latent.pop("generated_audio", None)
         return sampler_outputs(latent, audio, video_vae, return_images=return_images, images=images,
-                               audio_vae=audio_vae, vae_cache=vae_cache, decode_images=decode_images)
+                               audio_vae=audio_vae, audio_latent=generated_audio,
+                               vae_cache=vae_cache, decode_images=decode_images)
 
     positive, clip = encode_conditions(model_type, geometry, prompt, first, last_frame, pictures,
                                        reference_video, reference_audio,
