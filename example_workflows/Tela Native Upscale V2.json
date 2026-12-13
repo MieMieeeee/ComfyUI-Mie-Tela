@@ -977,7 +977,7 @@
       ],
       "size": [
         470,
-        197
+        239
       ],
       "flags": {},
       "mode": 0,
@@ -1018,6 +1018,30 @@
           "name": "options",
           "type": "MIE_TELA_OPTIONS",
           "link": 5
+        },
+        {
+          "name": "low_res_steps",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "low_res_steps"
+          }
+        },
+        {
+          "name": "high_res_steps",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "high_res_steps"
+          }
+        },
+        {
+          "name": "split_sigma",
+          "type": "FLOAT",
+          "link": null,
+          "widget": {
+            "name": "split_sigma"
+          }
         }
       ],
       "outputs": [
@@ -1035,15 +1059,21 @@
       },
       "widgets_values": [
         "minimax_h3_latent_upscaler_3d_conv_v1\\minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors",
-        "3+1",
+        "M+N",
         2,
-        0.2
+        0.2,
+        3,
+        1,
+        0
       ],
       "widgets_values_named": {
         "upscale_model": "minimax_h3_latent_upscaler_3d_conv_v1\\minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors",
-        "mode": "3+1",
+        "mode": "M+N",
         "scale": 2,
-        "refine_denoise": 0.2
+        "refine_denoise": 0.2,
+        "low_res_steps": 3,
+        "high_res_steps": 1,
+        "split_sigma": 0
       },
       "color": "#754223",
       "bgcolor": "#47301e",
@@ -1054,11 +1084,11 @@
       "type": "Note",
       "pos": [
         540,
-        365
+        398
       ],
       "size": [
         470,
-        260
+        243
       ],
       "flags": {},
       "mode": 0,
@@ -1066,7 +1096,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "3+1 / 2+1   前几步低分辨率采样，最后一步在大画布上完成。由模式决定总步数。\n\ndenoise   先完成采样器设定的 8 步，再按 refine_denoise 细化。off 仅生成原尺寸。\n\n两阶段共用模型与 LoRA。调整 scale 后分辨率会自动对齐到 32 的倍数。\n\nSplit modes set the step count. Use denoise for a full first pass. Place H3 3D-Conv weights in models/latent_upscale_models."
+        "M+N 默认先跑 3 步，放大后再跑 1 步。改为 2 和 1 即可用三步完成。两阶段共用模型和 LoRA。\n\ndenoise 跑完 8 步再放大细化。upscale_only 仅放大，off 保持原尺寸。\n\nM+N uses 3 steps before upscaling and 1 after. Set 2 and 1 for three steps total. Both stages share the model and LoRA. Use denoise for full sampling plus refinement, upscale_only to skip refinement, or off to keep the original size."
       ],
       "title": "原生放大   ·   Tela v0.5.20",
       "color": "#374351",

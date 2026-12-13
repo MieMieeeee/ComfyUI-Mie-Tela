@@ -41,11 +41,11 @@ class TelaH3Models(io.ComfyNode):
                                   video_vae=video_vae, audio_vae=audio_vae, lora_stack=lora_stack))
 
 
-def settings_schema(node_id, title, inputs):
+def settings_schema(node_id, title, inputs, *, extra_inputs=()):
     return io.Schema(
         node_id=node_id, display_name=f"{title} 🐑", category=SETTINGS,
         inputs=[*inputs, TelaOptions.Input("options", optional=True,
-                                          tooltip="Chain settings from another Tela settings node.")],
+                                          tooltip="Chain settings from another Tela settings node."), *extra_inputs],
         outputs=[TelaOptions.Output("options")],
     )
 
@@ -69,7 +69,7 @@ class TelaRuntimeSettings(io.ComfyNode):
         return io.NodeOutput({**(options or {}), **settings})
 
 
-NATIVE_UPSCALE_MODES = ["3+1", "2+1", "denoise", "off"]
+NATIVE_UPSCALE_MODES = ["M+N", "denoise", "upscale_only", "off"]
 NO_UPSCALER = "Add an H3 3D-Conv model to models/latent_upscale_models"
 
 
@@ -78,27 +78,48 @@ class TelaNativeUpscaleSettings(io.ComfyNode):
     def define_schema(cls):
         return settings_schema("MieTelaNativeUpscaleSettings", "Tela Native Upscale Settings", [
             io.Combo.Input("upscale_model", options=folder_paths.get_filename_list("latent_upscale_models") or [NO_UPSCALER]),
-            io.Combo.Input("mode", options=NATIVE_UPSCALE_MODES, default="3+1",
-                           tooltip="Tela v0.5.20, V2 empty latent only. 3+1 and 2+1 set the total steps. "
-                                   "Denoise completes the sampler's full schedule first. Both stages share one model and LoRAs."),
+            io.Combo.Input("mode", options=NATIVE_UPSCALE_MODES, default="M+N",
+                           tooltip="V2 empty latent only. M+N splits one schedule. Denoise finishes it before refinement. "
+                                   "Upscale only skips refinement. Both stages share LoRAs."),
             io.Float.Input("scale", default=2., min=1., max=4., step=.05,
                            tooltip="Tela rounds the scaled width and height to multiples of 32."),
             io.Float.Input("refine_denoise", default=.2, min=.01, max=1., step=.01,
                            tooltip="Only used in denoise mode. Leave the main sampler at denoise 1."),
+        ], extra_inputs=[
+            io.Int.Input("low_res_steps", optional=True, default=4, min=1, max=99,
+                         tooltip="M. Steps before upscaling. M+N replaces sampler steps. Pika requires M+N = 6."),
+            io.Int.Input("high_res_steps", optional=True, default=2, min=1, max=99,
+                         tooltip="N. Steps after upscaling. For SIGMAS, M+N must equal the number of intervals."),
+            io.Float.Input("split_sigma", optional=True, advanced=True, default=0., min=0., max=.999999, step=.01,
+                           tooltip="0 = follow the schedule. A manual split changes the switch point and rebuilds "
+                                   "the remaining schedule. Keep 0 to preserve Pika or custom sigmas."),
         ])
 
     @classmethod
-    def execute(cls, upscale_model, mode, scale, refine_denoise, options=None):
+    def execute(cls, upscale_model, mode, scale, refine_denoise, options=None,
+                low_res_steps=4, high_res_steps=2, split_sigma=0.):
         settings = dict(options or {})
         if mode == "off":
             settings.pop("native_upscale", None)
         else:
-            if mode not in NATIVE_UPSCALE_MODES or not 1 <= scale <= 4 or not 0 < refine_denoise <= 1:
-                raise ValueError("Invalid native upscale mode, scale or denoise.")
+            if mode not in NATIVE_UPSCALE_MODES:
+                raise ValueError("Choose M+N and enter low_res_steps and high_res_steps for split sampling.")
+            if not 1 <= scale <= 4 or (mode == "denoise" and not 0 < refine_denoise <= 1):
+                raise ValueError("Invalid native upscale scale or denoise.")
+            spec = dict(mode=mode, scale=scale, denoise=refine_denoise)
+            if mode == "M+N":
+                if (any(type(n) is not int or n < 1 for n in (low_res_steps, high_res_steps))
+                        or low_res_steps + high_res_steps > 100):
+                    raise ValueError("M+N requires positive integer step counts with a total of at most 100.")
+                spec["mode"] = f"{low_res_steps}+{high_res_steps}"
+                if not 0 <= split_sigma < 1:
+                    raise ValueError("Use split_sigma 0 for automatic or a value between 0 and 1.")
+                if split_sigma:
+                    spec["split_sigma"] = split_sigma
             if not upscale_model or upscale_model == NO_UPSCALER:
                 raise ValueError(NO_UPSCALER)
-            path = folder_paths.get_full_path_or_raise("latent_upscale_models", upscale_model)
-            settings["native_upscale"] = dict(path=str(path), mode=mode, scale=scale, denoise=refine_denoise)
+            spec["path"] = str(folder_paths.get_full_path_or_raise("latent_upscale_models", upscale_model))
+            settings["native_upscale"] = spec
         return io.NodeOutput(settings)
 
 
@@ -348,10 +369,11 @@ class TelaSamplerV2(TelaRuntimeNode):
                 io.String.Input("prompt", force_input=True),
                 io.Latent.Input("samples", display_name="H3 Latent"),
                 cls.reference_type.Input("references", optional=True),
-                TelaOptions.Input("options", optional=True, tooltip="Connect runtime, window or preview settings."),
+                TelaOptions.Input("options", optional=True, tooltip="Connect runtime, native upscale, window or preview settings."),
                 io.Combo.Input("start_from", display_name="Start From", options=["empty latent", "input latent"]),
                 io.Int.Input("seed", default=66, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True),
-                io.Int.Input("steps", default=6, min=1, max=100),
+                io.Int.Input("steps", default=6, min=1, max=100,
+                             tooltip="Native M+N uses low_res_steps + high_res_steps instead. Pika requires six in total."),
                 io.Combo.Input("sampler", options=["euler", "lcm", "pika_6", "piflow"]),
                 io.Combo.Input("scheduler", options=["default", *samplers.SCHEDULER_NAMES]),
                 io.Float.Input("denoise", default=1.0, min=0.0, max=1.0, step=0.01),

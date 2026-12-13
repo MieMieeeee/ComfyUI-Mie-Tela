@@ -31,7 +31,8 @@
 | 目标 | 工作流 | 关键设置 |
 | --- | --- | --- |
 | 用参考图生成单段视频，再换模型放大 | [单段独立二采 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | 替换一张参考图。Pika Ref2VA 一采后放大 AV Latent，再用 TaoMate FL2VA 二采，保留一采音轨。 |
-| 用一条提示词生成高分辨率视频 | [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json) | 一次采样，低分辨率起步，最后一步放大。默认 Turbo 8 步 LoRA 搭配 Euler 和 `3+1`，实际运行 4 步。 |
+| 用一条提示词生成高分辨率视频 | [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json) | 一次采样，低分辨率起步，最后一步放大。默认 Turbo 8 步 LoRA 搭配 Euler，`M+N` 设为 3 和 1，实际运行 4 步。 |
+| Pika 六步中途放大 | [Pika 原生放大](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) | 在 M+N 模式下设置 4+2 或 5+1，选择 LMS 或已有的 H3 3D-Conv 放大模型。 |
 | 换提示词，延续上一段的动作或声音 | [三段续接](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6 步。左侧橙色节点同时控制两处接缝。默认音画一起续接，重叠 39 帧。 |
 | 放大多段视频，独立选择二采模型和 LoRA | [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json) | Pika 6 步一采，TaoMate 3 步二采，保留一采原音。 |
 | 用上一段末尾的几张图约束下一段 | [Ref2VA 多帧钉帧](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | 从图片批次尾部取 N 帧，约束下一段开头的 N 帧。参考视频接口仍可另接素材。 |
@@ -87,7 +88,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | 设置节点 | 参数 |
 | --- | --- |
 | **Tela Runtime Settings** | 显存预算、自定义预算、注意力模式、INT8 TileShare 和模型驻留。 |
-| **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、模式、倍率和细化降噪。输出尺寸对齐到 32 的倍数。 |
+| **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、倍率、放大前后步数或细化降噪。输出尺寸对齐到 32 的倍数。 |
 | **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数和强制单窗。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep` 分窗时请选择 `pin`。 |
 | **Tela Preview Settings** | 默认关闭。开启一采预览后可设置间隔、尺寸、动画和解码器。 |
 
@@ -351,11 +352,16 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 
 - [三段续接](example_workflows/Tela%20Segment%20Continuation.json)默认使用 `audio_video`。在 **Tela Continuation Settings** 里改一次，B、C 两段一起切换。`video_only` 只续画面，`audio_only` 只续声音并忽略画面漂移控制。每段默认 141 帧，重叠 39 帧，成片 345 帧。改变重叠量时，视频和音频裁切跟随调整。
 - [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json)默认开启 `anchor`。二采使用 TaoMate 3 步，保留本段一采原音。修改放大尺寸时，请将三个放大节点设为相同的目标尺寸。
-- [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json)通过 **Tela Native Upscale Settings** 接到 V2 采样器的 `options`。选择 `3+1` 或 `2+1` 时，模式决定步数，最后一步在大画布完成。选择 `denoise` 时先按采样器设定完成一采，再用 `refine_denoise` 细化。`off` 按原尺寸生成。主采样器使用 `empty latent`，denoise 保持 1。两阶段共用主模型和 LoRA。
+- [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json)通过 **Tela Native Upscale Settings** 接到 V2 采样器的 `options`。选择 `M+N`，分别设置放大前后的步数。选择 `denoise` 时先按采样器设定完成一采，再用 `refine_denoise` 细化。`off` 按原尺寸生成。主采样器使用 `empty latent`，denoise 保持 1。两阶段共用主模型和 LoRA。
 
 两种放大示例都需要在 `models/latent_upscale_models` 中选择 H3 3D-Conv 放大权重。已有 AV Latent 或需要更换二采模型时，使用独立二采流程。
 
-**原生放大的步数由谁决定？** `2+1` 和 `3+1` 使用 Tela 的分段调度。建议保留示例的 Euler 和默认调度器，断开自定义 `SIGMAS` 和 `Sampler Override`。这两种模式不支持 `pika_6` 或 `piflow`。若要完整跑完 Pika 6 步再细化，请用对应的 Pika LoRA 和 `denoise` 模式。
+**如何设置原生放大的步数？** [Pika 原生放大示例](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) 默认使用 [LMS FP16](https://huggingface.co/Alissonerdx/Minimax-H3-ComfyUI/blob/main/docs/latent-upscaler.md)。把放大模型放到 `models/latent_upscale_models`，也可选择已有的 H3 3D-Conv 模型。加速 LoRA 仍需单独接入，与 FL2VA 或 Ref2VA 主模型匹配。
+
+- `M+N` 用同一条时间表。先跑 `low_res_steps` 步，放大 latent，再跑 `high_res_steps` 步。两项均为正整数，合计替代采样器的 steps，最多 100 步。旧工作流的 `2+1`、`3+1` 已移除，请改选 `M+N`，分别填入 2 和 1 或 3 和 1。
+- `pika_6` 选择默认调度器，总步数必须为 6，例如 4+2 或 5+1。用 Euler 等采样器外接 `SIGMAS` 时，需提供 M+N+1 个值，最后一个为 0。
+- 高级参数 `split_sigma` 默认为 0，沿用原时间表。手动指定切换噪声会改写分界点并重新计算后半段，建议 Pika 和自定义时间表保留 0。
+- `upscale_only` 完成原采样后只放大，不做高分辨率采样。`denoise` 完成原采样后放大并细化。`off` 关闭放大。
 
 **图片生成。** 在 **Tela Image 🐑** 中选择 H3 Image 主模型、Qwen3-VL 文本编码器和 H3 2D 图像 VAE。示例使用 `minimax_h3_image_pruned_int8_convrot.safetensors`、`qwen3vl_32b_minimax_h3_int8_convrot.safetensors` 和 `minimax_h3_image_vae_fp16.safetensors`，输出 2048 × 2048，显存预算为 `8gb`，步数为 Auto。 [Tela H3 Image 工作流](example_workflows/Tela%20H3%20Image.json)
 

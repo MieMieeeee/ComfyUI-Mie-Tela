@@ -362,12 +362,18 @@ def generation_options(job, abi=2):
     if not job.get("explicit_schedule"):
         options.append(f"steps={len(knots.split(',')) - 1}")
     upscale = job.get("native_upscale")
-    if not upscale or upscale["mode"] == "denoise":
+    if not upscale or upscale["mode"] in ("denoise", "upscale_only") or job.get("explicit_schedule"):
         options.append(f"knots={knots}")
     if upscale:
         mode = upscale["mode"]
-        suffix = f"denoise={upscale['denoise']:g}" if mode == "denoise" else mode
-        options.append(f"latent-upscaler={upscale['path']}:x{upscale['scale']:g}:{suffix}")
+        spec = f"latent-upscaler={upscale['path']}:x{upscale['scale']:g}"
+        if mode == "denoise":
+            spec += f":denoise={upscale['denoise']:g}"
+        elif mode != "upscale_only":
+            spec += f":{mode}"
+            if upscale.get("split_sigma"):
+                spec += f":split={upscale['split_sigma']:.9g}"
+        options.append(spec)
     options.extend((
         f"shift={job.get('shift', '12/3')}", f"audio={job.get('audio_mode', 'generate')}",
         "preview=off", "lora=none",

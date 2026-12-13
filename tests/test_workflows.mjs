@@ -9,6 +9,26 @@ const app = { registerExtension(ext) { extension = ext; } };
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
 const graphs = readdirSync(new URL("../example_workflows/", import.meta.url)).filter(s => s.endsWith(".json"));
 let samplers = 0, links = 0;
+class NativeUpscaleNode {
+    size = [300, 200];
+    computeSize() { return this.size; }
+    setSize(size) { this.size = size; }
+}
+extension.beforeRegisterNodeDef(NativeUpscaleNode, { name: "MieTelaNativeUpscaleSettings" });
+const up = new NativeUpscaleNode();
+const controls = ["upscale_model", "mode", "scale", "refine_denoise", "low_res_steps", "high_res_steps", "split_sigma"];
+up.widgets = controls.map(name => ({name}));
+up.onNodeCreated();
+for (const mode of ["M+N", "off", "denoise", "upscale_only", "M+N"]) {
+    up.widgets[1].value = mode;
+    up.widgets[1].callback(mode);
+    up.onConfigure();
+    assert.equal(up.widgets[3].hidden, mode !== "denoise");
+    assert.equal(up.widgets[4].hidden, mode !== "M+N");
+    assert.equal(up.widgets[5].hidden, mode !== "M+N");
+    assert.equal(up.widgets[6].hidden, mode !== "M+N");
+    assert.deepEqual(up.widgets.map(w => w.name), controls);
+}
 class ImageNode {}
 extension.beforeRegisterNodeDef(ImageNode, { name: "MieTelaImage" });
 const imageNode = new ImageNode();
@@ -33,6 +53,15 @@ for (const file of graphs) {
         links++;
     }
     extension.beforeConfigureGraph(graph);
+    if (file === "Tela Pika Native Upscale V2.json" || file === "Tela Native Upscale V2.json") {
+        const pika = file.includes("Pika");
+        const native = graph.nodes.find(n => n.type === "MieTelaNativeUpscaleSettings");
+        assert.deepEqual(native.widgets_values, Object.values(native.widgets_values_named));
+        assert.equal(native.widgets_values_named.mode, "M+N");
+        assert.equal(native.widgets_values_named.low_res_steps, pika ? 4 : 3);
+        assert.equal(native.widgets_values_named.high_res_steps, pika ? 2 : 1);
+        assert.equal(graph.nodes.find(n => n.type === "MieTelaFL2VASamplerV2").widgets_values_named.sampler, pika ? "pika_6" : "euler");
+    }
     if (file === "Tela Color Match and H3 Soft.json") {
         const source = (type, input) => {
             const target = graph.nodes.find(n => n.type === type);

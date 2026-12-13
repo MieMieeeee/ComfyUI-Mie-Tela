@@ -23,10 +23,45 @@ refine_node = load_plugin_module("refine_node")
 
 
 class SamplerNodeTest(unittest.TestCase):
-    def test_native_upscale_settings_chain_and_compatibility(self):
+    def test_native_mn_profiles_and_validation(self):
         setup = load_plugin_module("sampler_v2").TelaNativeUpscaleSettings.execute
+        def sample(low=4, high=2, split=0., sampler="pika_6", **kwargs):
+            settings = setup("up.safetensors", "M+N", 2., .2, low_res_steps=low,
+                             high_res_steps=high, split_sigma=split).args[0]
+            sampler_node.sample_h3(samples={"samples": torch.zeros((1, 24, 12, 2, 4))},
+                                   start_from="empty latent", model_type="Ref2VA", checkpoint="base",
+                                   prompt="hello", sampler=sampler, steps=8, denoise=1., seed=3,
+                                   text_encoder="enc", video_vae="video", audio_vae="audio", **settings, **kwargs)
+        with (patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as run,
+              patch.object(sampler_node, "sampler_outputs")):
+            for m in range(1, 6):
+                sample(m, 6-m)
+                self.assertEqual(run.call_args.args[5], "lcm")
+                self.assertEqual(run.call_args.kwargs["native_upscale"]["mode"], f"{m}+{6-m}")
+                self.assertTrue(run.call_args.kwargs["explicit_schedule"])
+                np.testing.assert_allclose([float(x) for x in run.call_args.args[6].split(",")],
+                                           [1., .972973, .923077, .8, .571429, .333333, 0.])
+            sample(6, 2, sampler="euler")
+            self.assertFalse(run.call_args.kwargs["explicit_schedule"])
+            self.assertEqual(len(run.call_args.args[6].split(",")), 9)
+            sample(2, 1, .72, sampler="euler", sigmas=torch.tensor([1., .8, .4, 0.]))
+            self.assertTrue(run.call_args.kwargs["explicit_schedule"])
+            self.assertEqual(run.call_args.kwargs["native_upscale"]["split_sigma"], .72)
+            for bad in (dict(low=0), dict(high=0), dict(split=1.), dict(split=.9), dict(low=3),
+                        dict(sampler="euler", sigmas=torch.tensor([1., .5, 0.]))):
+                with self.assertRaises(ValueError):
+                    sample(**bad)
+            self.assertEqual(run.call_count, 7)
+
+    def test_native_upscale_settings_chain_and_modes(self):
+        module = load_plugin_module("sampler_v2")
+        self.assertEqual(module.NATIVE_UPSCALE_MODES, ["M+N", "denoise", "upscale_only", "off"])
+        setup = module.TelaNativeUpscaleSettings.execute
         previous = dict(vram_budget="auto")
-        active = setup("up.safetensors", "3+1", 2., .2, previous).args[0]
+        for preset in ("2+1", "3+1"):
+            with self.assertRaises(ValueError):
+                setup("up.safetensors", preset, 2., .2, previous)
+        active = setup("up.safetensors", "M+N", 2., .2, previous, low_res_steps=3, high_res_steps=1).args[0]
         self.assertEqual(active["native_upscale"]["mode"], "3+1")
         self.assertEqual(setup("up.safetensors", "off", 2., .2, active).args[0], previous)
         self.assertNotIn("native_upscale", previous)

@@ -401,13 +401,13 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               frame_locks=None, persona_pack="", residency_policy=FOLLOW_SERVER, frame_pins=(), decode_images=True,
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
               vae_cache=None):
+    split_steps = None
     if native_upscale:
         if start_from != "empty latent" or denoise != 1.:
             raise ValueError("Native upscale requires empty latent and denoise 1. Set refinement on Native Upscale Settings.")
-        if native_upscale["mode"] != "denoise":
-            if sampler in ("pika_6", "piflow") or scheduler != "default" or sigmas is not None or sampler_override is not None:
-                raise ValueError("2+1 and 3+1 use Tela's split schedule. Use Euler and default scheduling without overrides.")
-            steps = {"3+1": 4, "2+1": 3}[native_upscale["mode"]]
+        if "+" in native_upscale["mode"]:
+            split_steps = tuple(map(int, native_upscale["mode"].split("+")))
+            steps = sum(split_steps)
     if not allow_auto_vae:
         for label, selection, directory, placeholder in (
             ("Text Encoder", text_encoder, "text_encoders", SELECT_ENCODER),
@@ -476,13 +476,22 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     pictures = [image for image in (reference_image, *extra) if image is not None] if model_type == "Ref2VA" else []
     if sampler_override is not None:
         sampler = tela_sampler_name(sampler_override)
+    split_pika = split_steps is not None and sampler == "pika_6"
+    if split_pika and steps != 6:
+        raise ValueError("Pika 6 requires M+N = 6. Try 4+2 or 5+1 in Native Upscale Settings.")
     sampler, schedule = sampling_profile(sampler, steps, denoise, video_shift, custom_sigmas=sigmas, scheduler=scheduler)
+    if split_steps and len(schedule) != steps + 1:
+        raise ValueError(f"Native upscale {native_upscale['mode']} needs {steps + 1} SIGMAS values "
+                         f"({steps} steps including the final transition to zero), got {len(schedule)}.")
     spark = ATTENTION_MODES[attention_mode]
     loras = lora_stack or ()
     if start_from == "empty latent":
         if torch.count_nonzero(video) or (audio_latent is not None and torch.count_nonzero(audio_latent)):
             raise ValueError("This H3 latent contains samples. Set start_from to input latent.")
-        explicit_schedule = sigmas is not None or sampler_override is not None or scheduler != "default" or sampler == "piflow"
+        explicit_schedule = (split_pika or sigmas is not None or sampler_override is not None
+                             or scheduler != "default" or sampler == "piflow")
+        if split_steps and explicit_schedule and native_upscale.get("split_sigma", 0) >= float(schedule[split_steps[0] - 1]):
+            raise ValueError("split_sigma must be below the previous sigma. Use 0 for automatic.")
         precision = ".9g" if explicit_schedule else ".8g"
         knots = ",".join(format(sigma, precision) for sigma in schedule.tolist())
         audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio)

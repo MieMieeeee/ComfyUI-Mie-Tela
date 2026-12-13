@@ -257,6 +257,17 @@ class TelaLatentTest(unittest.TestCase):
             self.assertIn(f"latent-upscaler=F:/模型/up.safetensors:x2:{suffix}", options)
             self.assertEqual(f"knots={knots}" in options, mode == "denoise")
 
+        for mode, suffix in (("4+2", ":4+2"), ("upscale_only", "")):
+            spec = dict(path="lms", mode=mode, scale=2.)
+            options = latent_worker.generation_options(dict(job, knots=latent_worker.PIKA_KNOTS,
+                                                           native_upscale=spec, explicit_schedule=True), 5)
+            self.assertIn("latent-upscaler=lms:x2" + suffix, options)
+            self.assertIn("knots=" + latent_worker.PIKA_KNOTS, options)
+            self.assertFalse(any(opt.startswith("steps=") for opt in options))
+        spec = dict(path="lms", mode="2+1", scale=2., split_sigma=.72)
+        options = latent_worker.generation_options(dict(job, knots="1,.9,.7,0", native_upscale=spec), 5)
+        self.assertIn("latent-upscaler=lms:x2:2+1:split=0.72", options)
+
     def test_generation_preserves_forced_audio_and_video_shift(self):
         job = dict(checkpoint="E:/h3.safetensors", text_encoder="E:/encoder.safetensors",
                    video_vae="F:/video.safetensors", audio_vae="F:/audio.safetensors",

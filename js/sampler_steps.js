@@ -121,6 +121,40 @@ app.registerExtension({
         }
     },
     beforeRegisterNodeDef(nodeType, nodeData) {
+        if (nodeData.name === "MieTelaNativeUpscaleSettings") {
+            const created = nodeType.prototype.onNodeCreated;
+            nodeType.prototype.onNodeCreated = function (...args) {
+                const result = created?.apply(this, args);
+                const mode = this.widgets?.find(w => w.name === "mode");
+                if (!mode) return result;
+                const sync = () => {
+                    const split = mode.value === "M+N";
+                    for (const widget of this.widgets) {
+                        // Keep widgets in serialization order, even when inactive.
+                        if (["low_res_steps", "high_res_steps", "split_sigma"].includes(widget.name)) widget.hidden = !split;
+                        if (widget.name === "refine_denoise") widget.hidden = mode.value !== "denoise";
+                        if (["scale", "upscale_model"].includes(widget.name)) widget.hidden = mode.value === "off";
+                    }
+                    this.setSize([this.size[0], Math.max(this.size[1], this.computeSize()[1])]);
+                    this.setDirtyCanvas?.(true, true);
+                };
+                const callback = mode.callback;
+                mode.callback = function (...values) {
+                    const value = callback?.apply(this, values);
+                    sync();
+                    return value;
+                };
+                const configure = this.onConfigure;
+                this.onConfigure = function (...config) {
+                    const value = configure?.apply(this, config);
+                    sync();
+                    return value;
+                };
+                sync();
+                return result;
+            };
+            return;
+        }
         if (nodeData.name === "MieTelaImage") {
             const created = nodeType.prototype.onNodeCreated;
             nodeType.prototype.onNodeCreated = function (...args) {

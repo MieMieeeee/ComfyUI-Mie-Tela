@@ -31,7 +31,8 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 | Goal | Workflow | Key settings |
 | --- | --- | --- |
 | Generate one clip from a reference and switch models for upscaling | [Separate refinement V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Replace the reference image. Run Pika Ref2VA, upscale the AV latent, then refine with TaoMate FL2VA while keeping the first-pass audio. |
-| Generate a higher-resolution clip from one prompt | [Native upscale](example_workflows/Tela%20Native%20Upscale%20V2.json) | Start at low resolution and take the final step at high resolution. The example pairs the Turbo 8-step LoRA with Euler and `3+1` for four steps in total. |
+| Generate a higher-resolution clip from one prompt | [Native upscale](example_workflows/Tela%20Native%20Upscale%20V2.json) | Start at low resolution and take the final step at high resolution. The example pairs the Turbo 8-step LoRA with Euler and `M+N` set to 3 and 1 for four steps in total. |
+| Split the six Pika steps across two resolutions | [Pika native upscale](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) | Choose 4+2 or 5+1 in M+N mode. Select LMS or your H3 3D-Conv upscaler. |
 | Change prompts while continuing motion or sound | [Three-segment continuation](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6. The orange node controls both joins. By default, each join carries 39 frames of video and the corresponding audio. |
 | Upscale several segments with a different model or LoRA | [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) | Run six Pika steps, then three TaoMate steps. Keep the first-pass audio. |
 | Guide a new segment with the last few frames of a clip | [Ref2VA frame pins](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | Pin the last N images in a batch to the first N frames of the next clip. The reference video input stays available. |
@@ -87,7 +88,7 @@ The screenshot shows **Runtime → Window → Preview → Options** on the first
 | Settings node | Controls |
 | --- | --- |
 | **Tela Runtime Settings** | VRAM budget, custom budget, attention, INT8 TileShare and model residency. |
-| **Tela Native Upscale Settings** | Connect to the V2 sampler’s `options` input to set the upscale model, mode, scale and refinement denoise. Output dimensions are rounded to multiples of 32. |
+| **Tela Native Upscale Settings** | Connect to the V2 sampler’s `options` input to set the upscale model, scale, steps before and after upscaling, or refinement denoise. Output dimensions are rounded to multiples of 32. |
 | **Tela Window Settings** | First-pass window length, overlap, blend, RoPE, warm-up, carry and Force Single Pass. Length and overlap `0` let Tela choose. `warmup` and custom carry require Tela v0.5.1 or newer. Use `pin` with `res_multistep` when generating across multiple windows. |
 | **Tela Preview Settings** | Enable the first-pass preview to reveal its refresh interval, size, animation and decoder controls. Defaults to off. |
 
@@ -351,11 +352,16 @@ Each 141-frame segment spans 42 video latent time steps. B and C each skip 12 st
 
 - [Three-segment continuation](example_workflows/Tela%20Segment%20Continuation.json) defaults to `audio_video`. Change **Tela Continuation Settings** once for both B and C. Use `video_only` to continue motion or `audio_only` to continue sound with fresh pictures and no drift controls. Three 141-frame segments with 39-frame overlaps yield 345 frames. Video and audio trims follow the overlap.
 - [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) starts with `anchor`. The three-step TaoMate pass keeps each segment’s original audio. Set all three upscale nodes to the same output dimensions.
-- [Single-segment native upscale](example_workflows/Tela%20Native%20Upscale%20V2.json) connects **Tela Native Upscale Settings** to the V2 sampler’s `options`. Modes `3+1` and `2+1` set the step count and run the final step at higher resolution. Mode `denoise` completes the sampler’s full schedule before refining at `refine_denoise`. Set `off` to render at the original size. Use `empty latent` and leave the sampler’s denoise at 1. Both stages share the model and LoRAs.
+- [Single-segment native upscale](example_workflows/Tela%20Native%20Upscale%20V2.json) connects **Tela Native Upscale Settings** to the V2 sampler’s `options`. Select `M+N` to set the step counts before and after upscaling. Mode `denoise` completes the sampler’s full schedule before refining at `refine_denoise`. Set `off` to render at the original size. Use `empty latent` and leave the sampler’s denoise at 1. Both stages share the model and LoRAs.
 
 Both upscale examples need H3 3D-Conv weights under `models/latent_upscale_models`. Use separate refinement to reuse a saved AV latent or switch models between passes.
 
-**What controls the native step count?** `2+1` and `3+1` use Tela’s split schedule. Keep Euler and the default scheduler as shown in the example. Disconnect custom `SIGMAS` and `Sampler Override`. Neither split mode accepts `pika_6` or `piflow`. To complete all six Pika steps before refinement, use the matching Pika LoRA and `denoise` mode.
+**What controls the native step count?** The [Pika native upscale workflow](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) uses [LMS FP16](https://huggingface.co/Alissonerdx/Minimax-H3-ComfyUI/blob/main/docs/latent-upscaler.md). Put the weights in `models/latent_upscale_models` or select another compatible H3 3D-Conv upscaler. Connect a separate acceleration LoRA matching the FL2VA or Ref2VA checkpoint.
+
+- `M+N` splits one schedule. Run `low_res_steps`, upscale the latent, then run `high_res_steps`. Both counts must be positive integers. Their sum replaces the sampler's steps, up to 100. For older workflows using the removed `2+1` or `3+1` presets, select `M+N` and enter 2 and 1 or 3 and 1 respectively.
+- For `pika_6`, keep the default scheduler and choose six steps in total, such as 4+2 or 5+1. For a custom `SIGMAS` input with Euler or another compatible sampler, provide M+N+1 values ending at zero.
+- The advanced `split_sigma` setting defaults to 0, preserving the schedule. A manual value changes the transition and rebuilds the remaining schedule. Leave it at 0 for Pika or custom sigmas.
+- `upscale_only` finishes sampling and upscales without further sampling. `denoise` adds refinement after the full schedule and upscale. `off` disables upscaling.
 
 **Images.** Choose the H3 Image diffusion model, the Qwen3-VL text encoder and the H3 2D Image VAE. The example uses `minimax_h3_image_pruned_int8_convrot.safetensors`, `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` and `minimax_h3_image_vae_fp16.safetensors`. It renders at 2048 × 2048 with an `8gb` VRAM budget and Auto steps. [Tela H3 Image workflow](example_workflows/Tela%20H3%20Image.json)
 
