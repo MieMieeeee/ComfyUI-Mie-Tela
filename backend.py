@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from .install import approved_runtime_releases, load_runtime_release, managed_runtime
 from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
+from .lora_modes import lora_arguments
 
 
 logger = logging.getLogger(__name__)
@@ -565,8 +566,8 @@ def render_command(
         "-o", str(output),
     ]
     loras = (LoRA(weights.lora, lora_strength), *extra_loras) if weights.lora is not None else extra_loras
-    for lora in loras:
-        command.extend(["--lora", lora.argument()])
+    for spec in lora_arguments(weights.checkpoint, loras):
+        command.extend(["--lora", spec])
     if reference_image is not None:
         flag = "--first-frame" if mode == "FL2VA" else "--ref"
         command.extend([flag, str(reference_image)])
@@ -679,11 +680,28 @@ def run_output_process(
 
 
 def _emit_tela_summary(log_path: Path) -> None:
+    mapped = evictions = None
+    branch_lora = False
+    degraded = False
+    pageable = False
     try:
         with log_path.open(encoding="utf-8", errors="replace") as log:
             for raw_line in log:
                 line = raw_line.strip()
+                if line.startswith("dit_load "):
+                    match = re.search(r"\bcheckpoint_tail_bytes=(\d{1,20})\b", line)
+                    if match:
+                        mapped = int(match[1])
+                elif line.startswith("[tela:perf]"):
+                    match = re.search(r"\btext_evictions=(\d{1,10})\b", line)
+                    if match:
+                        evictions = int(match[1])
+                    branch_lora |= "OFF(branch_lora)" in line
+                elif "preload_codecs degraded to disk" in line:
+                    degraded = True
+                    logger.warning("[Mie-Tela] %s", line)
                 if line.startswith(("[tela:perf:warn]", "tela: context windowing enabled")):
+                    pageable |= "heap_host_pageable" in line
                     logger.warning("[Mie-Tela] %s", line)
                 elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ")):
                     logger.info("[Mie-Tela] %s", line)
@@ -691,4 +709,22 @@ def _emit_tela_summary(log_path: Path) -> None:
                     logger.debug("[Mie-Tela] %s", line)
     except OSError:
         return
+    # A reused engine may omit dit_load. Never interpret an absent field as zero.
+    fields = []
+    if mapped is not None:
+        fields.append(f"file-backed weights {mapped / 2**30:.2f} GiB")
+    if evictions is not None:
+        fields.append(f"text encoder evictions {evictions}")
+    if branch_lora:
+        fields.append("fused kernels disabled by branch LoRA")
+    if fields:
+        logger.info("[Mie-Tela] Memory summary: %s", ", ".join(fields))
+    if branch_lora:
+        logger.warning("[Mie-Tela] For INT8, try Auto or Fold in Tela Add LoRA to enable fused kernels. "
+                       "Keep Branch for prequantized 4-bit models.")
+    if degraded:
+        logger.warning("[Mie-Tela] Tela could not keep codecs in system RAM. Check free memory and RAM Budget.")
+    if pageable:
+        logger.warning("[Mie-Tela] Tela used pageable host memory. GPU transfers may slow down. "
+                       "If Preload Codecs is on, try off and compare render times.")
     logger.debug("[Mie-Tela] Process log retained at %s", log_path)

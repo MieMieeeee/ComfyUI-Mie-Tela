@@ -162,7 +162,9 @@ class TelaAddLoRA(io.ComfyNode):
             inputs=[
                 io.Combo.Input("lora", options=lora_names()),
                 io.Float.Input("strength", default=1.0, min=-2.0, max=2.0, step=0.05),
-                io.Combo.Input("apply_mode", options=["branch", "fold", "ref"]),
+                io.Combo.Input("apply_mode", options=["branch", "fold", "ref", "auto"], default="auto",
+                               tooltip="Auto uses fold for recognized INT8/BF16 H3 models and branch for "
+                                       "4-bit or unknown models. Choose ref explicitly for reference-only LoRAs."),
                 TelaLoRAStack.Input("stack", optional=True),
             ],
             outputs=[TelaLoRAStack.Output("stack")],

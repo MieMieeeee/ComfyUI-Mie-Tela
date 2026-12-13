@@ -44,7 +44,8 @@ class NodesHelperTest(unittest.TestCase):
     def test_add_lora_supports_ref_mode_and_skips_zero_strength(self):
         schema = nodes.TelaAddLoRA.define_schema()
         mode_input = next(item for item in schema.inputs if item["id"] == "apply_mode")
-        self.assertIn("ref", mode_input["options"])
+        self.assertEqual(mode_input["options"], ["branch", "fold", "ref", "auto"])
+        self.assertEqual(mode_input["default"], "auto")
 
         with tempfile.TemporaryDirectory() as folder:
             lora_file = pathlib.Path(folder) / "test.safetensors"

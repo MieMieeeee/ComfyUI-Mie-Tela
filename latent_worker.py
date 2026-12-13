@@ -358,6 +358,7 @@ def generation_options(job, abi=2):
         f"audio-vae={job['audio_vae']}", f"tokenizer={job['tokenizer']}",
         f"vram-budget={job['vram_budget']}", f"sampler={job['sampler']}",
     ]
+    options.extend(f"{key}={value}" for key, value in job.get("host_options", {}).items())
     # In ABI 4, a positive steps option clears explicit knots during engine configuration.
     if not job.get("explicit_schedule"):
         options.append(f"steps={len(knots.split(',')) - 1}")

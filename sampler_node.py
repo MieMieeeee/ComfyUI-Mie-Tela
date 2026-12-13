@@ -12,7 +12,8 @@ import torch
 from comfy_api.latest import InputImpl, Types, io
 from comfy_execution.graph_utils import ExecutionBlocker
 
-from .backend import H3_FPS, sampler_generation_audio, validate_reference_inputs
+from .backend import H3_FPS, find_executable, manual_runtime_identity, sampler_generation_audio, validate_reference_inputs
+from .install import runtime_features
 from .latent_node import generate_latent, video_at_h3_fps
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
@@ -21,7 +22,7 @@ from .nodes import (
 from .persona_pack import named_pack
 from .refine_node import refine_latent
 from .residency import AUTOMATIC, POLICIES, normalize_residency
-from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
+from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
     require_h3, split_latents, temporal_noise_mask, video_geometry,
@@ -41,13 +42,37 @@ def effective_vram_budget(budget, custom):
     custom = custom.strip().lower()
     if not custom:
         return budget
+    return _memory_size(custom, "VRAM")
+
+
+def _memory_size(custom, label):
     match = re.fullmatch(r"([0-9]{1,7})(mb|mib|gb|gib)", custom)
     if match:
         amount = int(match[1])
         unit = "mb" if match[2].startswith("m") else "gb"
         if 0 < amount <= (1024 * 1024 if unit == "mb" else 1024):
             return f"{amount}{unit}"
-    raise ValueError("Enter a positive custom Tela VRAM budget such as 7230mb or 24gb, up to 1024 GiB.")
+    raise ValueError(f"Enter a positive custom Tela {label} budget such as 7230mb or 24gb, up to 1024 GiB.")
+
+
+def host_memory_options(preload_codecs, ram_budget):
+    # Omit defaults so old workflows still respect the runtime's environment.
+    if preload_codecs not in ("default", "on", "off"):
+        raise ValueError("Preload Codecs must be default, on or off.")
+    options = {}
+    if preload_codecs != "default":
+        options["preload-codecs"] = preload_codecs
+    budget = ram_budget.strip().lower()
+    if budget and budget != "auto":
+        options["ram-budget"] = _memory_size(budget, "RAM")
+        executable = find_executable()
+        stat = executable.stat()
+        version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
+        if "ram_budget" not in runtime_features(version, abi):
+            raise ValueError(f"Custom RAM Budget requires Tela v0.5.16 or newer. {UPGRADE_TELA_HINT}")
+    if options:
+        logger.info("[Mie-Tela] Host memory request: %s", " ".join(f"{k}={v}" for k, v in options.items()))
+    return options
 
 
 def ordered_reference_audio(original, additional):
@@ -411,7 +436,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
               frame_locks=None, persona_pack="", residency_policy=AUTOMATIC, frame_pins=(), decode_images=True,
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
-              vae_cache=None):
+              vae_cache=None, preload_codecs="default", ram_budget="auto"):
     split_steps = None
     if native_upscale:
         if start_from != "empty latent" or denoise != 1.:
@@ -463,6 +488,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     if not prompt.strip():
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
+    host_options = host_memory_options(preload_codecs, ram_budget)
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
         if start_from != "empty latent" and video_mask is None and not audio_history_steps:
@@ -533,6 +559,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
             audio_refs=audio_references if len(audio_references) > 1 else (),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
+            host_options=host_options,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
             return_audio_latent=return_images,
         )
@@ -565,6 +592,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     # ComfyUI tracks patchers by weak reference. Keep them alive through the VRAM handoff.
     refined = refine_latent(video, audio_latent, positive, checkpoint, loras, sampler, schedule, seed, vram_budget,
                             video_shift, spark=spark, audio_shift=audio_shift, residency_policy=residency_policy,
+                            host_options=host_options,
                             video_mask=video_mask, audio_history_steps=audio_history_steps, drift_steps=drift_steps)
     del clip
     if audio_history_steps:

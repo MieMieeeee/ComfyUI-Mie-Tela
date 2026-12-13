@@ -19,6 +19,7 @@ from .backend import (
 )
 from .install import runtime_features
 from .latent_worker import UPGRADE_TELA_HINT
+from .lora_modes import lora_arguments
 from .nodes import MISSING_CHECKPOINT, TelaRuntimeNode, checkpoint_names, lora_names
 from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, build_request, simple_refine_sigmas, split_latents, temporal_noise_mask
 from .residency import AUTOMATIC, try_resident_task
@@ -99,7 +100,7 @@ def audio_continuation_path():
 
 def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, seed, vram_budget,
                   video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT, residency_policy=AUTOMATIC,
-                  video_mask=None, audio_history_steps=0, drift_steps=0):
+                  video_mask=None, audio_history_steps=0, drift_steps=0, host_options=None):
     if drift_steps and (sampler != "euler" or video_mask is None or audio_history_steps):
         raise ValueError("Dynamic history requires masked Euler replay with fixed audio.")
     request = build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift,
@@ -107,7 +108,7 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
 
     def run(data):
         return _replay_request(data, video, audio, checkpoint, loras, sampler, vram_budget,
-                               spark, residency_policy, audio_history_steps)
+                               spark, residency_policy, audio_history_steps, host_options=host_options)
 
     return _dynamic_euler(request, drift_steps, run) if drift_steps else run(request)
 
@@ -139,7 +140,7 @@ def _dynamic_euler(request, history, run):
 
 
 def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budget,
-                    spark, residency_policy, audio_history_steps):
+                    spark, residency_policy, audio_history_steps, *, host_options=None):
     executable = find_executable()
     try:
         library = find_h3_library(executable)
@@ -166,10 +167,12 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
         "--checkpoint", str(checkpoint_path), "--audio", "generate" if audio_history_steps else "none", "--preview", "off",
         "--vram-budget", vram_budget, "--lora", "none",
     ]
+    for key, value in (host_options or {}).items():
+        command.extend((f"--{key}", value))
     if spark is not None:
         command.extend(("--spark", spark))
-    for lora in loras:
-        command.extend(("--lora", lora.argument()))
+    for spec in lora_arguments(checkpoint_path, loras):
+        command.extend(("--lora", spec))
 
     try:
         save_file(request, request_path)

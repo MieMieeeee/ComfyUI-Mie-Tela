@@ -850,12 +850,12 @@
       "widgets_values": [
         "MiniMax-H3\\minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
         1,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
         "strength": 1,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       }
     }
   ],

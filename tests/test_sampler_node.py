@@ -148,6 +148,47 @@ class SamplerNodeTest(unittest.TestCase):
                          ("empty latent", "euler", 6, 1.0, 66))
         self.assertNotIn("window_settings", calls)
 
+    def test_v2_memory_widgets_are_optional_and_legacy_defaults_are_not_forwarded(self):
+        v2 = load_plugin_module("sampler_v2")
+        inputs = v2.TelaRuntimeSettings.define_schema().inputs
+        self.assertEqual([i["id"] for i in inputs], [
+            "vram_budget", "custom_vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
+            "preload_codecs", "ram_budget", "options"])
+        for field, default in zip(inputs[5:7], ("default", "auto")):
+            self.assertEqual(field["default"], default)
+            self.assertTrue(field["optional"] and field["advanced"] and field["socketless"])
+        with patch.object(sampler_node, "find_executable") as probe:
+            self.assertEqual(sampler_node.host_memory_options("default", "auto"), {})
+            self.assertEqual(sampler_node.host_memory_options("off", " "), {"preload-codecs": "off"})
+            for preload, budget in (("yes", ""), ("on", "-1gb"), ("on", "0mb"), ("off", "5gb --device")):
+                with self.assertRaises(ValueError):
+                    sampler_node.host_memory_options(preload, budget)
+            probe.assert_not_called()
+
+    def test_v2_host_memory_uses_selected_runtime_and_reaches_both_stages(self):
+        v2 = load_plugin_module("sampler_v2")
+        options = v2.TelaRuntimeSettings.execute(preload_codecs="on", ram_budget=" 49152MiB ").args[0]
+        model = v2.TelaH3Models.execute("base", "text", "video", "audio").args[0]
+        expected = {"preload-codecs": "on", "ram-budget": "49152mb"}
+        with (patch.object(sampler_node, "find_executable", return_value=pathlib.Path(__file__)),
+              patch.object(sampler_node, "manual_runtime_identity", return_value=("0.5.8", 5)) as identity,
+              patch.object(sampler_node, "encode_conditions", return_value=([], None)) as encode,
+              patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as generate,
+              patch.object(sampler_node, "refine_latent", return_value={}) as refine,
+              patch.object(sampler_node, "sampler_outputs")):
+            latent = {"samples": torch.zeros((1, 24, 7, 12, 20))}
+            def sample(start):
+                v2.TelaFL2VASamplerV2.execute(model, "prompt", latent, options=options, start_from=start)
+            with self.assertRaisesRegex(ValueError, "Tela Check Runtime"):
+                sample("input latent")
+            encode.assert_not_called()
+            for version in ("0.5.16", "0.5.18", "0.5.19", "0.5.20"):
+                identity.return_value = (version, 5)
+                sample("empty latent")
+                self.assertEqual(generate.call_args.kwargs["host_options"], expected)
+            sample("input latent")
+            self.assertEqual(refine.call_args.kwargs["host_options"], expected)
+
     def test_v2_default_options_chain_keeps_automatic_runtime_and_preview_off(self):
         v2 = load_plugin_module("sampler_v2")
         runtime = v2.TelaRuntimeSettings.execute(vram_budget="auto", attention_mode="default", vae_tileshare=False).args[0]
@@ -672,6 +713,7 @@ class SamplerNodeTest(unittest.TestCase):
                 self.assertIs(job["force_single_pass"], True)
                 self.assertEqual(job["shift"], "12/3")
                 expected_steps = 65 if job["audio_mode"] == "generate" else 0
+                self.assertEqual(job["loras"], ["pika:1:branch"] if expected_steps else [])
                 self.assertEqual(job["return_audio_steps"], expected_steps)
                 self.assertNotIn("live_preview", job)
                 output.with_suffix(".log").write_text("stages sample_ms=12.3\n", encoding="utf-8")
@@ -690,7 +732,8 @@ class SamplerNodeTest(unittest.TestCase):
                  patch.object(latent_node, "resolve_weight", return_value=fake_exe), \
                  patch.object(latent_node, "run_output_process", side_effect=fake_latent_process):
                 latent, _, _ = latent_node.generate_latent(
-                    "ckpt.safetensors", "prompt", (320, 512, 39), 1, "auto", "euler", "1,0", (),
+                    "ckpt.safetensors", "prompt", (320, 512, 39), 1, "auto", "euler", "1,0",
+                    (backend.LoRA(pathlib.Path("pika"), 1, "auto"),),
                     [], None, None, preview=True, vae_tileshare=True, force_single_pass=True, return_audio_latent=True,
                 )
                 self.assertEqual(tuple(latent["generated_audio"].shape), (1, 32, 2, 65))
@@ -708,6 +751,8 @@ class SamplerNodeTest(unittest.TestCase):
             self.assertEqual(npz_files, [])
 
             def fake_refine_process(_cmd, output, *_args, **_kwargs):
+                self.assertEqual(_cmd[_cmd.index("--preload-codecs") + 1], "off")
+                self.assertEqual(_cmd[_cmd.index("--ram-budget") + 1], "32gb")
                 self.assertEqual(_cmd[_cmd.index("--request") + 1], "request.safetensors")
                 self.assertEqual(_kwargs["cwd"], output.parent)
                 output.with_suffix(".log").write_text("stages sample_ms=5.0\n", encoding="utf-8")
@@ -723,6 +768,7 @@ class SamplerNodeTest(unittest.TestCase):
                  patch.object(refine_node, "load_file", return_value={"video": torch.zeros((24, 12, 32, 20))}):
                 refine_node.refine_latent(
                     torch.zeros((1, 24, 12, 32, 20)), None, [], "ckpt.safetensors", (), "euler", torch.tensor([0.2, 0.0]), 1, "auto",
+                    host_options={"preload-codecs": "off", "ram-budget": "32gb"},
                 )
             refine_logs = list(temp_dir.rglob("refined.log"))
             st_files = list(temp_dir.rglob("*.safetensors"))
@@ -741,6 +787,9 @@ class SamplerNodeTest(unittest.TestCase):
                 def resident(_exe, _lib, config, *_args, history=history, **_kwargs):
                     job = json.loads(config.read_text(encoding="utf-8"))
                     self.assertEqual(job["return_audio_steps"], 65 if history else 0)
+                    self.assertIn("lora=tao:0.75:fold", job["options"])
+                    self.assertIn("preload-codecs=on", job["options"])
+                    self.assertIn("ram-budget=40gb", job["options"])
                     self.assertIn("audio=generate" if history else "audio=none", job["options"])
                     self.assertEqual("decode=off" in job["options"], bool(history))
                     return True
@@ -754,8 +803,11 @@ class SamplerNodeTest(unittest.TestCase):
                       patch.object(refine_node, "try_resident_task", side_effect=resident) as run,
                       patch.object(refine_node, "save_file"),
                       patch.object(refine_node, "load_file", return_value={"video": video[0], "audio": audio[0]})):
-                    result = refine_node._replay_request({}, video, audio, "base", (), "euler", "auto",
-                                                         None, refine_node.AUTOMATIC, history)
+                    stack = (backend.LoRA(pathlib.Path("tao"), .75, "auto"),)
+                    with patch.object(load_plugin_module("lora_modes"), "_checkpoint_format", return_value="INT8"):
+                        result = refine_node._replay_request({}, video, audio, "base", stack, "euler", "auto",
+                                                             None, refine_node.AUTOMATIC, history,
+                                                             host_options={"preload-codecs": "on", "ram-budget": "40gb"})
                 run.assert_called_once()
                 self.assertEqual("generated_audio" in result, bool(history))
 

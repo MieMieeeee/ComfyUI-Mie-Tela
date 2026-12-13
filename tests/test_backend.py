@@ -83,6 +83,28 @@ class TempDirectoryTest(unittest.TestCase):
 
 
 class TelaSummaryTest(unittest.TestCase):
+    def test_memory_summary_distinguishes_mapping_from_fusion_and_preload_warnings(self):
+        def summary(text):
+            with tempfile.TemporaryDirectory() as folder:
+                path = pathlib.Path(folder) / "tela.log"
+                path.write_text(text, encoding="utf-8")
+                with self.assertLogs(backend.logger, level="INFO") as records:
+                    backend._emit_tela_summary(path)
+            return "\n".join(records.output)
+
+        mapped = summary("dit_load checkpoint_tail_bytes=6169526272\n[tela:perf] text_evictions=2")
+        self.assertIn("file-backed weights 5.75 GiB", mapped)
+        self.assertIn("text encoder evictions 2", mapped)
+        self.assertNotIn("WARNING", mapped)
+        warm = summary("tela_worker engine=reused\n[tela:perf] quant_norm=OFF(branch_lora) text_evictions=0")
+        self.assertNotIn("file-backed weights", warm)
+        self.assertIn("try Auto or Fold", warm)
+        fallback = summary("codecs preload_codecs degraded to disk (reason=host_ram_insufficient)")
+        self.assertIn("host_ram_insufficient", fallback)
+        self.assertIn("RAM Budget", fallback)
+        pageable = summary("[tela:perf:warn] heap_host_pageable(x1: cudaHostRegister_fallback)")
+        self.assertIn("pageable host memory", pageable)
+
     def test_window_plan_prompt_and_warning_survive_long_worker_logs(self):
         with tempfile.TemporaryDirectory() as directory:
             log = pathlib.Path(directory) / "tela.log"

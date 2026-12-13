@@ -63,6 +63,14 @@ class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
             io.Boolean.Input("vae_tileshare", display_name="INT8 TileShare", default=False,
                              tooltip="Use the Tela v0.4.8 TileShare decoder during first-pass generation."),
             residency_input(),
+            io.Combo.Input("preload_codecs", display_name="Preload Codecs", options=["default", "on", "off"],
+                           default="default", optional=True, socketless=True, advanced=True,
+                           tooltip="Ask Tela to keep its text encoder and VAEs in system RAM when possible. "
+                                   "Default respects the runtime environment."),
+            io.String.Input("ram_budget", display_name="RAM Budget", default="auto",
+                            optional=True, socketless=True, advanced=True,
+                            tooltip="System memory budget for Tela, e.g. 48gb or 49152mb. "
+                                    "Auto respects runtime defaults. Custom values require Tela v0.5.16 or newer."),
         ])
 
     @classmethod

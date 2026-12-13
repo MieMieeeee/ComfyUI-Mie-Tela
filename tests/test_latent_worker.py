@@ -247,6 +247,12 @@ class TelaLatentTest(unittest.TestCase):
                    video_vae="F:/video.safetensors", audio_vae="F:/audio.safetensors",
                    tokenizer="F:/assets/tokenizer", vram_budget="12gb", sampler="euler", knots="1,0")
         self.assertEqual(latent_worker.generation_options(dict(job, loras=[]))[-1], "lora=none")
+        host = {"preload-codecs": "on", "ram-budget": "48gb"}
+        opts = latent_worker.generation_options(dict(job, loras=[], host_options=host), 5)
+        self.assertIn("preload-codecs=on", opts)
+        self.assertIn("ram-budget=48gb", opts)
+        self.assertEqual([x for x in opts if not x.startswith(("preload-codecs=", "ram-budget="))],
+                         latent_worker.generation_options(dict(job, loras=[]), 5))
         specs = ["F:/identity.safetensors:0.4:branch", "F:/style.safetensors:0.7:fold"]
         options = latent_worker.generation_options(dict(job, loras=specs))
         self.assertEqual(options[-3:], ["lora=none", *(f"lora={spec}" for spec in specs)])

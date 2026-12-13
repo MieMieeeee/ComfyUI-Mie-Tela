@@ -4,13 +4,23 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.20 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
 
-**Feature snapshot** · 2026-12-12
+**Feature snapshot** · 2026-12-13
 
 [English](README.md) | [简体中文](README_CN.md)
 
 ## What this plugin implements
 
 Generate MiniMax H3 images and video with audio in ComfyUI using the official Tela runtime. **New Windows and Linux installations default to Tela v0.5.20 (cu128), with cu134 also available.** Existing installs keep their selected version. Use **Update Tela** in **Tela Check Runtime** to upgrade. Saved workflows keep their wiring. [Runtime builds](runtime_release.json)
+
+### New in 0.18.0
+
+- **[Automatic LoRA mode](#connect-references-and-loras)** chooses `fold` or `branch` for each stage’s checkpoint. You can override each LoRA individually.
+- **[Preload Codecs](#host-memory-and-performance-tips)** lets Tela keep its text encoder and VAEs in system RAM between renders.
+- **[RAM Budget](#host-memory-and-performance-tips)** sets a system memory budget independently of **VRAM Budget**.
+- **[Performance diagnostics](#host-memory-and-performance-tips)** show file-backed weights, encoder evictions and tuning suggestions in the ComfyUI log.
+- **[Example workflows](#example-workflows)** now use `auto` on all 25 LoRA nodes. Your saved workflows keep their selected modes.
+
+[Windows results and recommendations](#windows-results-and-recommendations) · [Full capability matrix](#capability-matrix)
 
 ### Which workflow should I start with?
 
@@ -51,7 +61,8 @@ Native upscale and both three-segment examples need no external media. **Windowi
 | **Ref2VA first- and last-frame locks** | First pass and refinement. Lock either end while keeping up to nine ordinary reference pictures. | First-pass locks require v0.5.1 or newer. Combining locks with ordinary references in the first pass requires v0.5.8 or newer. |
 | **[Ref2VA frame pins](#ref2va-frame-pins)** | V2 first pass. Guide specific output frames alongside ordinary images and a reference video. | Tested on Windows with v0.5.19 |
 | **Two or three standalone audio references** | First-pass Ref2VA. Disconnect Keep Audio to generate sound from multiple reference tracks. | v0.5.8 or newer approved runtime (ABI 5) |
-| **Acceleration LoRAs and AV Latent upscaling** | Stack LoRAs with individual strengths. Generate with the six-step Pika preset, or pass the first-stage audio alongside the upscaled video latent into refinement. | All approved runtimes |
+| **Acceleration LoRAs and AV Latent upscaling** | Stack LoRAs with individual strengths. `auto` picks `fold` or `branch` per checkpoint. Use six-step Pika or refine an upscaled video latent with first-stage audio. | All approved runtimes |
+| **[Host memory and performance tips](#host-memory-and-performance-tips)** | V2 supports codec preloading and a system RAM budget. Sampler logs explain mapped weights, text encoder evictions and LoRA performance. | Preloading works on approved runtimes. Custom RAM budgets require an approved release from v0.5.16 onward. |
 | **Native upscale** | Start FL2VA or Ref2VA V2 from `empty latent`. H3 3D-Conv upscales the latent. Both stages share the model and LoRAs. | v0.5.20 |
 | **[Segment Sampler audio and video continuation](SEGMENT_API.md)** | Connect the previous AV latent and select `audio_video` to continue both streams together. Dynamic masks and separate replay models still generate audio first. | One render on v0.5.20, two on v0.5.19 |
 | **[Model residency](#model-residency)** | Reuse loaded model weights across video jobs and between the first pass and refinement when their model configurations match and VRAM allows. Tela releases VRAM when ComfyUI needs it. The policy is saved with the workflow. | v0.5.19 and v0.5.20 (ABI 5) and compatible ComfyUI memory management |
@@ -89,7 +100,7 @@ The screenshot shows **Runtime → Window → Preview → Options** on the first
 
 | Settings node | Controls |
 | --- | --- |
-| **Tela Runtime Settings** | VRAM budget, custom budget, attention, INT8 TileShare and model residency. |
+| **Tela Runtime Settings** | VRAM budget, attention, INT8 TileShare, model residency, codec preloading and system RAM budget. |
 | **Tela Native Upscale Settings** | Connect to the V2 sampler’s `options` input to set the upscale model, scale, steps before and after upscaling, or refinement denoise. Output dimensions are rounded to multiples of 32. |
 | **Tela Window Settings** | First-pass window length, overlap, blend, RoPE, warm-up, carry and Force Single Pass. Length and overlap `0` let Tela choose. `warmup` and custom carry require Tela v0.5.1 or newer. Use `pin` with `res_multistep` when generating across multiple windows. |
 | **Tela Preview Settings** | Enable the first-pass preview to reveal its refresh interval, size, animation and decoder controls. Defaults to off. |
@@ -197,6 +208,39 @@ For V2, set **Model Residency** on **Tela Runtime Settings** and connect its **O
 
 ComfyUI's **Unload Models and Execution Cache** also releases the plugin's worker, regardless of the open workflow. A running sample finishes and saves its output before the worker exits. Third-party nodes that allocate GPU memory outside ComfyUI may still report an out-of-memory error before Tela can release. You can queue the workflow again after the release.
 
+### Host memory and performance tips
+
+Expand the advanced controls on **Tela Runtime Settings**. Connect the same `options` chain to both stages to share the settings. When these inputs are absent, older workflows keep the runtime’s defaults and environment overrides.
+
+| Option | When to use it |
+|---|---|
+| **Preload Codecs** | `default` respects Tela’s configuration, including `TELA_PRELOAD_CODECS`. Select `on` to ask Tela to retain its text encoder and VAEs in system RAM. Try it with ample RAM and a series of different prompts. Select `off` to disable it. This setting does not affect encoders or VAEs loaded separately by ComfyUI. |
+| **RAM Budget** | `auto` or an empty field respects Tela’s configuration, including `TELA_RAM_BUDGET`. Enter a value such as `48gb` or `49152mb` to set a system memory budget for Tela. Leave memory for ComfyUI and the OS. **VRAM Budget** controls GPU memory separately. |
+
+**Reading the logs.** After sampling, check the ComfyUI console for `Memory summary`. It shows only the metrics Tela reported for that run.
+
+- `file-backed weights` measures weights mapped from the model file. Actual disk reads depend on the OS cache. If disk activity stays high and you see `OFF(branch_lora)` on INT8, try `auto` in **Tela Add LoRA**. The bundled examples now use `auto`. Previously saved workflows retain their choices.
+- `text encoder evictions` counts evictions from GPU memory. These can happen even when the encoder stays in host RAM. If you see `preload_codecs degraded to disk`, check available memory and RAM Budget. If you see `heap_host_pageable`, GPU transfers may slow down. Try disabling preloading and compare render times.
+
+### Windows results and recommendations
+
+**Start with LoRA `auto`, Preload Codecs `default` and RAM Budget `auto`.** If an older workflow saved `branch`, select `auto` in **Tela Add LoRA** to opt in. With stacked LoRAs, even one remaining `branch` adapter can keep the fused INT8 kernels disabled.
+
+To investigate [Issue #9](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/9), we rendered a short ink-wash kitten clip on Windows V9 with an RTX 5080 16 GB and Tela v0.5.20 cu128. We used FL2VA Pruned INT8 ConvRot, Pika FL2VA at strength 1.0, `pika_6`, seed 77, 320 × 192, 22 frames and an `8gb` VRAM budget.
+
+| Run | LoRA | Preload Codecs | RAM Budget | Node time | DiT time | Observations |
+|---|---|---|---|---:|---:|---|
+| 1 | `branch` | default | auto | 27.32 s | 17.8 s | Cold start, 11.85 GiB of file-backed weights |
+| 2 | `auto → fold` | default | auto | 16.40 s | 4.3 s | Reconfigured in the same process, 0 GiB of file-backed weights |
+| 3 | `auto → fold` | on | 56gb | 46.06 s | 14.9 s | Reconfigured, reported `heap_host_pageable` |
+| 4 | `auto → fold` | on | 56gb | 12.79 s | 9.4 s | Changed prompt, reused engine, same warning |
+| 5 | `auto → fold` | off | auto | 28.94 s | 4.4 s | Restored the original prompt and removed the custom RAM budget |
+| 6 | `auto → fold` | default | auto | 7.73 s | 4.4 s | Restored defaults |
+
+These runs were sequential. Loading, reconfiguration and cache hits affect node time. Run 2 also enabled `quant_norm` and `swiglu_quant`, so disk activity alone cannot explain the difference. Tela still controls file mapping on Windows. **Preloading can slow down a render.** Compare several prompts with each configuration and record startup and subsequent runs separately.
+
+With the same seed, the kitten’s final pose differed slightly between `branch` and `fold`. In a separate comparison, `auto` and manual `fold` produced pixel-identical results across 22 frames. We also verified Ref2VA refinement with TaoMate and tested Pika + Character Swap together, FL2V Turbo and Ref2V Turbo. These results cover Windows only.
+
 ## Install on Windows
 
 1. In the **Mie V9 launcher** or **ComfyUI Manager**, install from the Git URL [MieMieeeee/ComfyUI-Mie-Tela](https://github.com/MieMieeeee/ComfyUI-Mie-Tela.git). The manager runs the plugin’s install script. Depending on your Manager settings, it may run during the next ComfyUI startup.
@@ -298,7 +342,9 @@ Select a model, a **Text Encoder**, a **Video VAE**, and an **Audio VAE**. For `
 
 ## Connect references and LoRAs
 
-- **LoRA**. Leave `lora_stack` empty for zero LoRAs. For several LoRAs, connect each **Tela Add LoRA 🐑** output to the next `stack` input and the last output to the sampler (`branch`, `fold`, or `ref` mode). For `pika_6`, connect the matching Pika FL2VA or Ref2VA adapter. This preset fixes the step count at 6 and denoise at 1.0.
+- **LoRA**. Leave `lora_stack` empty for zero LoRAs. For several LoRAs, connect each **Tela Add LoRA 🐑** output to the next `stack` input and the last output to **Tela H3 Models** (V2) or the V1 sampler. For `pika_6`, connect the matching Pika FL2VA or Ref2VA adapter. This preset fixes the step count at 6 and denoise at 1.0.
+- **LoRA application mode**. New nodes default to `auto`. For each stage, the plugin reads the base checkpoint’s Safetensors header and selects `fold` for recognized INT8 or BF16 models and `branch` for prequantized INT4, NVFP4 or unknown formats. It logs each automatic choice. This works for generation, refinement and still images. Saved manual choices stay unchanged. Select `ref` explicitly for reference-only adapters.
+  - `fold` merges weights at load time. It can increase startup time but keeps [Tela’s fused INT8 kernels](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md#L592-L610) available. `branch` computes the LoRA separately during inference. The two modes can produce different results, so keep the original mode when reproducing a previous render.
 - **Images**. FL2VA uses **First Frame** and **Last Frame** for the opening and closing frames. In Ref2VA, connect **Add Reference Picture** to reveal the next socket, up to **nine** images. Connected images are numbered from `<Picture 1>` onward.
 - **Video and audio**. **Reference Video (Ref2VA)** takes one guide, referenced as `<Video 1>`. The sampler reads the frame rate from a `VIDEO` input and converts the guide to 24 fps. For VideoHelperSuite `IMAGE` batches, set **force_rate** to 24 when loading footage at another frame rate. **Reference Audio (Ref2VA)** requires a picture or guide video. With a Tela ABI 5 runtime in `empty latent` mode, connect the first clip to reveal sockets for up to three standalone references. With images alone, they map to `<Audio 1>` through `<Audio 3>` in socket order. One external clip replaces the guide video's soundtrack. With multiple external clips, a retained guide soundtrack can take the first audio number.
 - **Ref2VA frame locks**. Connect **First Frame (Ref2VA)** or **Last Frame (Ref2VA)** on the original sampler, or **First Frame** and **Last Frame** on **Tela Ref2VA References** for V2. In `empty latent` mode, Tela pins the supplied endpoints after the ordinary reference pictures. The nine-picture limit applies to ordinary references, and their `<Picture 1>` onward numbering stays the same. You can also connect a guide video or select an existing **Persona Pack** by name or path. First-pass frame locks require Tela v0.5.1 or newer. Use v0.5.8 or newer to combine them with ordinary reference pictures in the first pass. In `input latent` mode, ComfyUI adds the endpoints as H3 guides alongside the ordinary references. **Persona Pack** applies only to first-pass generation with frame locks.
@@ -343,6 +389,8 @@ These choices apply to **Tela v0.5.20**. The smallest option minimizes download 
 - The 2.81 GB and 3.17 GB full INT8 video VAEs share a filename. Choose one. Both passed image editing, native upscale, Ref2VA continuation and independent refinement. Size estimates above use the 3.17 GB file. The upstream video VAE `int4` setting controls decoder computation. This plugin does not expose it and requires no separate INT4 VAE. See the [Tela weight guide](https://github.com/sfumato-ai/tela/blob/v0.5.20/README.md) and [CLI options](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md).
 
 ## Example workflows
+
+Version 0.18.0 includes 21 workflows. The 18 workflows that use LoRAs now select `auto` on all 25 **Tela Add LoRA** nodes. Examples with **Tela Runtime Settings** inherit Tela’s codec preloading and system RAM defaults. To reproduce an earlier example, set **Apply Mode** back to `branch` on the corresponding LoRAs.
 
 ### Tela v0.5.20 · Bakery courier
 

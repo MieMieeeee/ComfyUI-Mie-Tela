@@ -213,12 +213,12 @@
       "widgets_values": [
         "MiniMax-H3\\pika_h3_flex_fl2va_v1_bf16.safetensors",
         1,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\pika_h3_flex_fl2va_v1_bf16.safetensors",
         "strength": 1,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       },
       "color": "#24505a",
       "bgcolor": "#192f38"

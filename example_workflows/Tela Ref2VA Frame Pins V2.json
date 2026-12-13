@@ -125,12 +125,12 @@
       "widgets_values": [
         "MiniMax-H3\\TaoMate-H3-3step-ComfyUI.safetensors",
         0.75,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\TaoMate-H3-3step-ComfyUI.safetensors",
         "strength": 0.75,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       }
     },
     {
@@ -261,14 +261,18 @@
         "",
         "default",
         false,
-        "Automatic"
+        "Automatic",
+        "default",
+        "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "6gb",
         "custom_vram_budget": "",
         "attention_mode": "default",
         "vae_tileshare": false,
-        "residency_policy": "Automatic"
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto"
       }
     },
     {

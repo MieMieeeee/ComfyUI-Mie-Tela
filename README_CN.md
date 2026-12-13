@@ -4,13 +4,23 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.20 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
 
-**功能快照** · 2026-12-12
+**功能快照** · 2026-12-13
 
 [English](README.md) | [简体中文](README_CN.md)
 
 ## 插件实现了什么
 
 把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows 和 Linux 新安装默认使用 Tela v0.5.20（cu128），也可选 cu134。** 已安装的版本保留。可在 **Tela Check Runtime** 中选择 **Update Tela**，旧工作流无需重新接线。[运行时清单](runtime_release.json)
+
+### 0.18.0 新功能
+
+- **[LoRA 自动选择](#连接多个-lora-和参考素材)** 根据每一阶段的主模型选择 `fold` 或 `branch`，也可为每个 LoRA 单独指定模式。
+- **[Preload Codecs](#主机内存与性能提示)** 可让 Tela 把文本编码器和 VAE 保留在系统内存中，方便连续生成。
+- **[RAM Budget](#主机内存与性能提示)** 可单独设置系统内存预算，与显存预算 **VRAM Budget** 搭配使用。
+- **[性能诊断](#主机内存与性能提示)** 在 ComfyUI 日志中显示文件映射量、编码器换出次数和调优建议。
+- **[示例工作流](#示例工作流)** 中的 25 个 LoRA 节点均已改用 `auto`，你保存过的工作流仍沿用原设置。
+
+[查看 Windows 实测与设置建议](#windows-实测与设置建议) · [完整功能与版本支持](#功能与版本支持)
 
 ### 从哪份工作流开始？
 
@@ -51,7 +61,8 @@
 | **Ref2VA 首尾帧锁定** | 一采和二采均可锁定任一端，并保留最多 9 张普通参考图。 | 一采单独锁帧需要 v0.5.1 或更新版本。与普通参考图混用需要 v0.5.8 或更新版本。 |
 | **[Ref2VA 多帧钉帧](#ref2va-多帧钉帧)** | V2 一采。指定参考图约束哪些成片帧，可同时接普通参考图和参考视频。 | 已用 v0.5.19 在 Windows 实测 |
 | **两至三路独立参考音频** | Ref2VA 一采。断开 Keep Audio 后，Tela 可以根据多段参考生成音轨。 | v0.5.8 或更新的已验收版本（ABI 5） |
-| **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
+| **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。`auto` 按主模型选择 `fold` 或 `branch`。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
+| **[主机内存与性能提示](#主机内存与性能提示)** | V2 可预加载文本编码器和 VAE、设置系统内存预算。采样日志提示权重映射、文本编码器换出和 LoRA 性能。 | 预加载支持所有已验收版本。自定义 RAM 预算需要 v0.5.16 或更新的已适配版本。 |
 | **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20 |
 | **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20 单次渲染，v0.5.19 分两次渲染 |
 | **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19 和 v0.5.20（ABI 5）及兼容的 ComfyUI 显存管理 |
@@ -89,7 +100,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 | 设置节点 | 参数 |
 | --- | --- |
-| **Tela Runtime Settings** | 显存预算、自定义预算、注意力模式、INT8 TileShare 和模型驻留。 |
+| **Tela Runtime Settings** | 显存预算、注意力模式、INT8 TileShare、模型驻留、编解码器预加载和系统内存预算。 |
 | **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、倍率、放大前后步数或细化降噪。输出尺寸对齐到 32 的倍数。 |
 | **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数和强制单窗。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep` 分窗时请选择 `pin`。 |
 | **Tela Preview Settings** | 默认关闭。开启一采预览后可设置间隔、尺寸、动画和解码器。 |
@@ -197,6 +208,39 @@ V2 在 **Tela Runtime Settings** 里设置 **Model Residency**，将 **Options**
 
 ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流里没有 Tela 节点时同样生效。正在采样的任务会先完成并写出结果。直接申请 GPU 显存的第三方节点仍可能先遇到显存不足。Tela 释放后可重新排队。
 
+### 主机内存与性能提示
+
+在 **Tela Runtime Settings** 展开高级选项。把同一条 `options` 接到一采、二采可共用设置。旧工作流缺少这两个参数时，插件沿用 Tela 默认值和环境变量。
+
+| 选项 | 使用建议 |
+|---|---|
+| **Preload Codecs** | `default` 沿用 Tela 配置（含 `TELA_PRELOAD_CODECS`）。`on` 请求 Tela 将自己的文本编码器和 VAE 留在系统内存，适合内存充足、连续更换提示词生成时对照测试。`off` 关闭预加载。ComfyUI 单独加载的编码器和 VAE 不受此开关控制。 |
+| **RAM Budget** | `auto` 或留空沿用 Tela 配置（含 `TELA_RAM_BUDGET`）。也可填写 `48gb` 或 `49152mb`，为 Tela 提供系统内存预算。显存仍由 **VRAM Budget** 控制。请为 ComfyUI 和系统留出内存。 |
+
+**怎样读日志**。采样结束后查看 ComfyUI 控制台的 `Memory summary`。只显示该次运行中 Tela 实际报告的指标。
+
+- `file-backed weights` 是映射到模型文件的权重量，实际读盘量取决于系统缓存。若模型盘持续繁忙且出现 `OFF(branch_lora)`，INT8 模型可将 **Tela Add LoRA** 设为 `auto` 再比较。新的示例已用 `auto`，旧工作流仍保留保存的模式。
+- `text encoder evictions` 是文本编码器从显存换出的次数。预加载到系统内存后仍可能发生换出。若看到 `preload_codecs degraded to disk`，检查可用内存和预算。若看到 `heap_host_pageable`，主机到显卡的传输可能变慢，可关闭预加载再对照。
+
+### Windows 实测与设置建议
+
+**建议先用 LoRA `auto`、Preload Codecs `default`、RAM Budget `auto`。** 旧工作流如果保存了 `branch`，升级后要在 **Tela Add LoRA** 里手动改为 `auto` 才会启用自动选择。多 LoRA 串联时，任一保留的 `branch` 都可能让 INT8 融合优化保持关闭。
+
+针对 [Issue #9](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/9)，我们在 Windows V9、RTX 5080 16 GB、Tela v0.5.20 cu128 上测试了水墨猫短片。使用 FL2VA Pruned INT8 ConvRot、Pika FL2VA（强度 1.0）、`pika_6`、种子 77、320 × 192、22 帧，显存预算为 `8gb`。
+
+| 顺序 | LoRA | Preload Codecs | RAM Budget | 节点用时 | DiT 用时 | 运行情况 |
+|---|---|---|---|---:|---:|---|
+| 1 | `branch` | default | auto | 27.32 秒 | 17.8 秒 | 冷启动，映射权重 11.85 GiB |
+| 2 | `auto → fold` | default | auto | 16.40 秒 | 4.3 秒 | 同一进程重新配置，映射权重 0 GiB |
+| 3 | `auto → fold` | on | 56gb | 46.06 秒 | 14.9 秒 | 重新配置，出现 `heap_host_pageable` |
+| 4 | `auto → fold` | on | 56gb | 12.79 秒 | 9.4 秒 | 更换提示词，复用引擎，仍出现该提示 |
+| 5 | `auto → fold` | off | auto | 28.94 秒 | 4.4 秒 | 恢复原提示词，取消自定义内存预算 |
+| 6 | `auto → fold` | default | auto | 7.73 秒 | 4.4 秒 | 恢复默认值 |
+
+依次运行时，首次加载、引擎重配和缓存命中都会影响节点用时。第 2 次启用了 `quant_norm` 和 `swiglu_quant`，所以无法把时间差全部归因于磁盘。Windows 文件映射策略仍由 Tela 决定。**开启预加载不保证提速**，建议在同一设置下连续换提示词测试，并分别记录首次和后续用时。
+
+同一种子下，`branch` 和 `fold` 的猫在片尾姿态略有不同。另一次对照中，`auto` 与手动 `fold` 生成的 22 帧逐像素一致。还用 TaoMate 验证了 Ref2VA 二采，并抽测了 Pika + Character Swap 双 LoRA、FL2V Turbo 和 Ref2V Turbo。这组数据仅覆盖 Windows。
+
 ## Windows 安装
 
 1. 在 **Mie V9 启动器**或 **ComfyUI Manager** 里通过 Git URL 安装 [MieMieeeee/ComfyUI-Mie-Tela](https://github.com/MieMieeeee/ComfyUI-Mie-Tela.git)。管理器会执行插件的安装脚本。部分 Manager 设置会等到下次启动 ComfyUI 时执行。
@@ -298,7 +342,9 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 
 ## 连接多个 LoRA 和参考素材
 
-- **LoRA**。`lora_stack` 留空就加载 0 个 LoRA。需要多个时，依次将 **Tela Add LoRA 🐑** 的输出接到下一个的 `stack`，最后接入采样器（支持 `branch`、`fold`、`ref` 模式）。用 `pika_6` 时接入对应的 Pika FL2VA 或 Ref2VA LoRA。该预设固定为 6 步、降噪 1.0。
+- **LoRA**。不使用 LoRA 时，留空 `lora_stack`。需要多个时，把 **Tela Add LoRA 🐑** 的输出依次接入下一个节点的 `stack`，最后接入 V2 的 **Tela H3 Models** 或 V1 采样器。用 `pika_6` 时选择对应的 Pika FL2VA 或 Ref2VA LoRA。该预设固定为 6 步、降噪 1.0。
+- **LoRA 应用方式**。新建节点默认用 `auto`。插件按每个阶段实际使用的主模型读取 Safetensors 文件头。识别到 INT8 或 BF16 时选 `fold`，预量化 INT4、NVFP4 或无法识别时选 `branch`。日志会显示每个自动选择的结果。一采、二采和图像生成都支持。已有工作流里手动选择的模式保持不变，参考专用 LoRA 请手动选 `ref`。
+  - `fold` 在加载时合并权重，首次加载可能更慢，但能保留 [Tela 的 INT8 融合计算优化](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md#L592-L610)。`branch` 在推理时单独计算 LoRA。两种方式的输出可能有差异，复现旧结果时请保留原选项。
 - **图片**。FL2VA 的 **First Frame** 和 **Last Frame** 分别指定片段的首帧和尾帧。Ref2VA 的 **Add Reference Picture** 每接一张就显示下一个插口，最多接 **9 张**。已接图片依次对应 `<Picture 1>`、`<Picture 2>` 等。
 - **参考视频和音频**。**Reference Video (Ref2VA)** 接收一段引导视频，提示词用 `<Video 1>` 指代。接 `VIDEO` 时读取帧率并转为 24 fps。用 VideoHelperSuite 将其他帧率的素材载入为 `IMAGE` 时，请把 **force_rate** 设为 24。**Reference Audio (Ref2VA)** 需搭配参考图或引导视频。使用 Tela ABI 5 运行时，从 `empty latent` 开始采样可接最多三路独立参考音频。仅搭配参考图时，按接线顺序用 `<Audio 1>` 到 `<Audio 3>` 指代。只接一路独立参考音频时，它会替代引导视频伴音。接多路时，保留的视频伴音可能占用第一个音频编号。
 - **Ref2VA 锁定首尾帧**。原版采样节点可接 **First Frame (Ref2VA)** 或 **Last Frame (Ref2VA)**，V2 在 **Tela Ref2VA References** 里接 **First Frame** 和 **Last Frame**。`empty latent` 模式下，Tela 把首尾帧追加在普通参考图之后并钉在指定帧上。普通参考图最多 9 张，仍从 `<Picture 1>` 开始编号。可以继续接入引导视频，也可在 **Persona Pack** 填已有 RefMod 的名称或路径。一采单独锁帧需要 Tela v0.5.1 或更新版本，与普通参考图混用需要 v0.5.8 或更新版本。`input latent` 模式下，ComfyUI 把首尾帧作为 H3 引导帧加进参考条件。**Persona Pack** 仅用于带锁帧的一采。
@@ -343,6 +389,8 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 - 完整 INT8 视频 VAE 有同名的 2.81 GB 和 3.17 GB 两版，任选一份。上方容量按 3.17 GB 计算。两版均通过图片编辑、原生放大、Ref2VA 续接和独立二采。视频 VAE 的 `int4` 是上游解码计算选项，本插件不提供该开关，也无需下载 INT4 视频 VAE。详见 [Tela 模型说明](https://github.com/sfumato-ai/tela/blob/v0.5.20/README.md)和 [CLI 参数](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md)。
 
 ## 示例工作流
+
+0.18.0 随附 21 份工作流，其中 18 份使用 LoRA。全部 25 个 **Tela Add LoRA** 节点都设为 `auto`。带 **Tela Runtime Settings** 的示例默认沿用 Tela 的预加载和系统内存配置。需要复现旧示例时，把对应 LoRA 的 **Apply Mode** 改回 `branch`。
 
 ### Tela v0.5.20 · 面包店快递员
 

@@ -67,12 +67,12 @@
       "widgets_values": [
         "MiniMax-H3\\pika_h3_flex_fl2va_v1_bf16.safetensors",
         1,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\pika_h3_flex_fl2va_v1_bf16.safetensors",
         "strength": 1,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       },
       "color": "#24505a",
       "bgcolor": "#192f38"
@@ -957,13 +957,19 @@
         "auto",
         "",
         "spark",
-        false
+        false,
+        "Automatic",
+        "default",
+        "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "auto",
         "custom_vram_budget": "",
         "attention_mode": "spark",
-        "vae_tileshare": false
+        "vae_tileshare": false,
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto"
       },
       "title": "运行设置   ·   Runtime"
     },

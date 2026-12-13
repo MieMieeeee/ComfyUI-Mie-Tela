@@ -1114,12 +1114,12 @@
       "widgets_values": [
         "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
         1,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
         "strength": 1,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       }
     },
     {
@@ -2029,12 +2029,12 @@
       "widgets_values": [
         "MiniMax-H3\\TaoMate-H3-3step-ComfyUI.safetensors",
         0.75,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\TaoMate-H3-3step-ComfyUI.safetensors",
         "strength": 0.75,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       }
     },
     {

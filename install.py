@@ -49,10 +49,10 @@ RUNTIME_FEATURES = {
     ("0.4.8", 2): frozenset(),
     ("0.5.1", 4): frozenset(),
     ("0.5.8", 5): frozenset(),
-    ("0.5.16", 5): frozenset(),
-    ("0.5.18", 5): frozenset(),
-    ("0.5.19", 5): frozenset({"resident", "native_replay", "window_audio"}),
-    ("0.5.20", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library"}),
+    ("0.5.16", 5): frozenset({"ram_budget"}),
+    ("0.5.18", 5): frozenset({"ram_budget"}),
+    ("0.5.19", 5): frozenset({"resident", "native_replay", "window_audio", "ram_budget"}),
+    ("0.5.20", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library", "ram_budget"}),
 }
 
 

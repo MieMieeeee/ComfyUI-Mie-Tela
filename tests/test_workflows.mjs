@@ -61,6 +61,16 @@ for (const file of graphs) {
         links++;
     }
     extension.beforeConfigureGraph(graph);
+    for (const node of graph.nodes) {
+        if (node.type === "MieTelaAddLoRA") {
+            assert.equal(node.widgets_values[2], "auto", file);
+            assert.equal(node.widgets_values_named.apply_mode, "auto", file);
+        }
+        if (node.type === "MieTelaRuntimeSettings") {
+            assert.deepEqual(node.widgets_values, Object.values(node.widgets_values_named), file);
+            assert.deepEqual(node.widgets_values.slice(4), ["Automatic", "default", "auto"], file);
+        }
+    }
     if (file === "Tela Pika Native Upscale V2.json" || file === "Tela Native Upscale V2.json") {
         const pika = file.includes("Pika");
         const native = graph.nodes.find(n => n.type === "MieTelaNativeUpscaleSettings");

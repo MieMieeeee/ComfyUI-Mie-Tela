@@ -23,6 +23,7 @@ from .backend import (
     allocate_comfy_task_directory, find_executable, prepare_vram_for_subprocess,
     run_output_process, tela_subprocess_env, temporary_inputs,
 )
+from .lora_modes import lora_arguments
 from .nodes import TelaLoRAStack, TelaRuntimeNode, ordered_reference_pictures, save_reference
 from .sampler_node import SELECT_ENCODER, SELECT_VAE
 
@@ -63,8 +64,8 @@ def image_command(*, executable, checkpoint, text_encoder, image_vae, prompt_fil
     ]
     if steps != 0:
         command.extend(["--steps", str(steps)])
-    for lora in extra_loras:
-        command.extend(["--lora", lora.argument()])
+    for spec in lora_arguments(checkpoint, extra_loras):
+        command.extend(["--lora", spec])
     if reference_images and video_vae is not None:
         command.extend(["--video-vae", str(video_vae)])
     for picture in reference_images:

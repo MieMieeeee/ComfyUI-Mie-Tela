@@ -444,12 +444,12 @@
       "widgets_values": [
         "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
         1,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
         "strength": 1,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       }
     },
     {
@@ -561,12 +561,12 @@
       "widgets_values": [
         "MiniMax-H3\\h3_character_swap_v1.5.safetensors",
         0.4,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\h3_character_swap_v1.5.safetensors",
         "strength": 0.4,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       }
     },
     {
@@ -1868,13 +1868,19 @@
         "12gb",
         "",
         "default",
-        false
+        false,
+        "Automatic",
+        "default",
+        "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "12gb",
         "custom_vram_budget": "",
         "attention_mode": "default",
-        "vae_tileshare": false
+        "vae_tileshare": false,
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto"
       }
     },
     {

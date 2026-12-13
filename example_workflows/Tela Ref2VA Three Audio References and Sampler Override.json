@@ -361,12 +361,12 @@
       "widgets_values": [
         "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
         1,
-        "branch"
+        "auto"
       ],
       "widgets_values_named": {
         "lora": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
         "strength": 1,
-        "apply_mode": "branch"
+        "apply_mode": "auto"
       }
     },
     {
