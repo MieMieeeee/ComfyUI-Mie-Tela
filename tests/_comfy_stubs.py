@@ -5,6 +5,8 @@ from pathlib import Path
 import sys
 import types
 
+import torch
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_NAME = "_mie_tela_test_pkg"
@@ -42,12 +44,14 @@ def install_comfy_stubs():
     comfy = types.ModuleType("comfy")
     model_management = types.ModuleType("comfy.model_management")
     model_management.throw_exception_if_processing_interrupted = lambda: None
+    model_management.get_torch_device = lambda: torch.device("cpu")
     model_management.unload_all_models = lambda: None
     model_management.soft_empty_cache = lambda: None
     comfy.model_management = model_management
     comfy.sd = types.ModuleType("comfy.sd")
     comfy.sd.CLIPType = types.SimpleNamespace(MINIMAX="minimax")
     comfy.utils = types.ModuleType("comfy.utils")
+    comfy.utils.ProgressBar = lambda total: types.SimpleNamespace(update=lambda count: None)
     comfy.samplers = types.SimpleNamespace(SCHEDULER_NAMES=["simple", "karras"])
     sys.modules.setdefault("comfy", comfy)
     sys.modules.setdefault("comfy.model_management", model_management)

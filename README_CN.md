@@ -35,6 +35,7 @@
 | 换提示词，延续上一段的动作或声音 | [三段续接](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6 步。左侧橙色节点同时控制两处接缝。默认音画一起续接，重叠 39 帧。 |
 | 放大多段视频，独立选择二采模型和 LoRA | [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json) | Pika 6 步一采，TaoMate 3 步二采，保留一采原音。 |
 | 用上一段末尾的几张图约束下一段 | [Ref2VA 多帧钉帧](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | 从图片批次尾部取 N 帧，约束下一段开头的 N 帧。参考视频接口仍可另接素材。 |
+| 缓解颜色漂移、柔化过锐纹理 | [Color Match 与 H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | 加载自己的视频，两个节点可以单独使用。无需 Tela 运行时或模型。 |
 
 单段原生放大和两份三段续接示例都无需外部素材。**分窗**处理同一次生成里的长视频，**续接**让你按段换提示词。两种方式的重叠参数分别设置。
 
@@ -89,6 +90,15 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、模式、倍率和细化降噪。输出尺寸对齐到 32 的倍数。 |
 | **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数和强制单窗。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep` 分窗时请选择 `pin`。 |
 | **Tela Preview Settings** | 默认关闭。开启一采预览后可设置间隔、尺寸、动画和解码器。 |
+
+## 成片调色与柔化
+
+[后处理示例](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) 中请把 `tela_input.mp4` 换成自己的视频。画面依次经过 **Tela Color Match 🐑** 和 **Tela H3 Soft 🐑**，帧率和音轨直接传给 Create Video。保存会重新编码。两个节点只处理 `IMAGE`，也能用于其他模型生成的画面。
+
+已有续接流程可以在 **统一 VAE Decode → Color Match → H3 Soft → Create Video** 中使用它们。Anchor 在采样时约束 latent，两个新节点只调整解码后的画面。尽量一次送入按时间排列的完整镜头，拆成多批会重置历史。处理时分块计算，但长视频的完整输入和输出仍会占用内存。
+
+- **Color Match** 默认参考每个镜头的前 12 帧，最多保留镜头前半段不变。根据前后各 12 帧（`smoothing`）的 RGB 均值和标准差缓慢修正后续画面。默认强度 0.5，设为 0 关闭。外接 `reference` 时，取参考批次开头的 `reference_frames` 帧作为所有镜头的共同目标，单张图也可以。自动切镜检测会在画面突变时重置平滑和自动参考，可能误判闪光或剧烈运动。刻意变光或构图变化大时可降低强度。
+- **H3 Soft** 参考 [OpenJutsu](https://github.com/D3voz/openjutsu/blob/main/lib/color.ts) 的 H3 soft 预设。先降低高频细节对比度，再混合 Reinhard 色调映射。效果参考 [Image Detail Contrast](https://github.com/D3voz/comfyui-image-detail-contrast) 和 [Orion4D FXMax](https://github.com/orion4d/Orion4D_FXMax)，无需另装这两个插件。两个强度默认均为 0.2。`detail_softening` 设为 0 保留原有细节，`tone_strength` 设为 0 关闭调色层。高级设置中的曝光、对比度和饱和度只影响调色层。
 
 ## Ref2VA 多帧钉帧
 

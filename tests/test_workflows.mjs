@@ -33,6 +33,19 @@ for (const file of graphs) {
         links++;
     }
     extension.beforeConfigureGraph(graph);
+    if (file === "Tela Color Match and H3 Soft.json") {
+        const source = (type, input) => {
+            const target = graph.nodes.find(n => n.type === type);
+            const wire = target.inputs.find(i => i.name === input).link;
+            const [, from, slot] = graph.links.find(([id]) => id === wire);
+            return [nodes.get(from).type, slot];
+        };
+        assert.deepEqual(source("MieTelaColorMatch", "images"), ["GetVideoComponents", 0]);
+        assert.deepEqual(source("MieTelaH3Soft", "images"), ["MieTelaColorMatch", 0]);
+        assert.deepEqual(source("CreateVideo", "images"), ["MieTelaH3Soft", 0]);
+        assert.deepEqual(source("CreateVideo", "audio"), ["GetVideoComponents", 1]);
+        assert.deepEqual(source("CreateVideo", "fps"), ["GetVideoComponents", 2]);
+    }
     for (const image of graph.nodes.filter(node => node.type === "MieTelaImage")) {
         const expected = file === "Tela H3 Image Edit.json"
             ? "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors" : "auto";

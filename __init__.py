@@ -1,5 +1,6 @@
 from comfy_api.latest import ComfyExtension
 
+from .color_nodes import TelaColorMatch, TelaH3Soft
 from .image_node import TelaImage
 from .latent_node import TelaPikaLatent
 from .segment_node import TelaContinuationSettings, TelaDriftControl, TelaSegmentSamplerV1
@@ -33,7 +34,7 @@ class TelaExtension(ComfyExtension):
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaFL2VAReferences,
                 TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,
                 TelaPrepareContinuation, TelaSegmentSamplerV1, TelaDriftControl,
-                TelaContinuationSettings, TelaNativeUpscaleSettings]
+                TelaContinuationSettings, TelaNativeUpscaleSettings, TelaColorMatch, TelaH3Soft]
 
 
 async def comfy_entrypoint():

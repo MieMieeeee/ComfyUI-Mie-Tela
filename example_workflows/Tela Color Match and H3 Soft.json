@@ -1,0 +1,517 @@
+{
+  "id": "b6270e45-3849-441f-be23-25a558da33af",
+  "revision": 0,
+  "last_node_id": 8,
+  "last_link_id": 7,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadVideo",
+      "pos": [
+        105,
+        146
+      ],
+      "size": [
+        313,
+        346
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadVideo"
+      },
+      "widgets_values": [
+        "tela_input.mp4"
+      ],
+      "title": "01   Load video  ·  导入视频",
+      "color": "#233947",
+      "bgcolor": "#273137"
+    },
+    {
+      "id": 2,
+      "type": "GetVideoComponents",
+      "pos": [
+        460,
+        407
+      ],
+      "size": [
+        223,
+        152
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            6
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            5
+          ],
+          "slot_index": 2
+        },
+        {
+          "name": "bit_depth",
+          "type": "COMBO",
+          "links": null,
+          "slot_index": 3
+        },
+        {
+          "name": "color_space",
+          "type": "COMBO",
+          "links": null,
+          "slot_index": 4
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "GetVideoComponents"
+      },
+      "widgets_values": [],
+      "title": "02   Split  ·  读取画面与音轨",
+      "color": "#233947",
+      "bgcolor": "#273137"
+    },
+    {
+      "id": 3,
+      "type": "MieTelaColorMatch",
+      "pos": [
+        727,
+        125
+      ],
+      "size": [
+        296,
+        202
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 2
+        },
+        {
+          "name": "reference",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            3
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaColorMatch"
+      },
+      "widgets_values": [
+        0.5,
+        12,
+        12,
+        true
+      ],
+      "title": "03   Tela Color Match 🐑  ·  色彩匹配",
+      "color": "#295249",
+      "bgcolor": "#273137"
+    },
+    {
+      "id": 4,
+      "type": "MieTelaH3Soft",
+      "pos": [
+        1073,
+        125
+      ],
+      "size": [
+        296,
+        210
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            4
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MieTelaH3Soft"
+      },
+      "widgets_values": [
+        0.2,
+        0.2,
+        0.09,
+        0.84,
+        1.05
+      ],
+      "title": "04   Tela H3 Soft 🐑  ·  柔化调色",
+      "color": "#295249",
+      "bgcolor": "#273137"
+    },
+    {
+      "id": 5,
+      "type": "CreateVideo",
+      "title": "05   Combine  ·  合成音画",
+      "pos": [
+        1410,
+        407
+      ],
+      "size": [
+        258,
+        202
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 4
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 5,
+          "widget": {
+            "name": "fps"
+          }
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "bit_depth",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "bit_depth"
+          },
+          "shape": 7
+        },
+        {
+          "name": "color_space",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "color_space"
+          },
+          "shape": 7
+        },
+        {
+          "name": "chroma_subsampling",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "chroma_subsampling"
+          },
+          "shape": 7
+        },
+        {
+          "name": "codec",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "codec"
+          },
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            7
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+        24,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#233947",
+      "bgcolor": "#273137"
+    },
+    {
+      "id": 6,
+      "type": "SaveVideo",
+      "title": "06   Save  ·  保存成片",
+      "pos": [
+        1714,
+        146
+      ],
+      "size": [
+        317,
+        431
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 7
+        },
+        {
+          "name": "filename_prefix",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "filename_prefix"
+          }
+        },
+        {
+          "name": "format",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "format"
+          }
+        },
+        {
+          "name": "format.codec",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "format.codec"
+          }
+        },
+        {
+          "name": "format.codec.encoding",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "format.codec.encoding"
+          }
+        },
+        {
+          "name": "codec",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "link": null,
+          "widget": {
+            "name": "codec"
+          },
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "SaveVideo"
+      },
+      "widgets_values": [
+        "Tela/Post",
+        "mp4",
+        "h264",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "Tela/Post",
+        "format": "mp4",
+        "format.codec": "h264",
+        "format.codec.encoding": "auto"
+      },
+      "color": "#233947",
+      "bgcolor": "#273137"
+    },
+    {
+      "id": 7,
+      "type": "Note",
+      "pos": [
+        100,
+        707
+      ],
+      "size": [
+        935,
+        207
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "选取一段视频，使用原帧率与音轨。已有生成流程可把这两个绿色节点接到统一解码后、合成视频前。\n\nColor Match 以每个镜头的前 12 帧为参考，平滑半径 12 帧。可接单张参考图统一色调。画面转场时会尝试重置，刻意变光时请减小 strength。设为 0 可关闭。\n\nH3 Soft 减轻过锐纹理和过亮高光。detail_softening 和 tone_strength 可独立调节，两个都设为 0 可关闭。长视频会占用较多内存。"
+      ],
+      "title": "使用说明  ·  先匹配，再柔化",
+      "color": "#243640",
+      "bgcolor": "#31454e"
+    },
+    {
+      "id": 8,
+      "type": "Note",
+      "pos": [
+        1095,
+        707
+      ],
+      "size": [
+        935,
+        207
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "Choose a video. Audio and FPS bypass both filters. In a sampler workflow, insert the green nodes after decoding the full timeline and before Create Video.\n\nColor Match uses 12 opening frames per shot and a 12-frame smoothing radius. Connect a still for a fixed target. Reduce strength for intentional lighting changes or set it to 0 to bypass.\n\nH3 Soft reduces harsh detail and rolls off highlights. Set detail_softening and tone_strength independently or zero both to bypass. Long clips need more RAM."
+      ],
+      "title": "Quick start  ·  Match first, then soften",
+      "color": "#243640",
+      "bgcolor": "#31454e"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "VIDEO"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "IMAGE"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      5,
+      2,
+      2,
+      5,
+      1,
+      "FLOAT"
+    ],
+    [
+      6,
+      2,
+      1,
+      5,
+      2,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      0,
+      6,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.68,
+      "offset": [
+        17,
+        30
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -35,6 +35,7 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 | Change prompts while continuing motion or sound | [Three-segment continuation](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6. The orange node controls both joins. By default, each join carries 39 frames of video and the corresponding audio. |
 | Upscale several segments with a different model or LoRA | [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) | Run six Pika steps, then three TaoMate steps. Keep the first-pass audio. |
 | Guide a new segment with the last few frames of a clip | [Ref2VA frame pins](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | Pin the last N images in a batch to the first N frames of the next clip. The reference video input stays available. |
+| Correct color drift or soften detail | [Color Match and H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | Choose your video and use one or both filters. No Tela runtime or weights required. |
 
 Native upscale and both three-segment examples need no external media. **Windowing** divides one long generation into shorter windows. **Continuation** lets you change the prompt between segments. Each has its own overlap setting.
 
@@ -89,6 +90,15 @@ The screenshot shows **Runtime → Window → Preview → Options** on the first
 | **Tela Native Upscale Settings** | Connect to the V2 sampler’s `options` input to set the upscale model, mode, scale and refinement denoise. Output dimensions are rounded to multiples of 32. |
 | **Tela Window Settings** | First-pass window length, overlap, blend, RoPE, warm-up, carry and Force Single Pass. Length and overlap `0` let Tela choose. `warmup` and custom carry require Tela v0.5.1 or newer. Use `pin` with `res_multistep` when generating across multiple windows. |
 | **Tela Preview Settings** | Enable the first-pass preview to reveal its refresh interval, size, animation and decoder controls. Defaults to off. |
+
+## Color matching and detail softening
+
+In the [post-processing example](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json), replace `tela_input.mp4` with your video. The frames pass through **Tela Color Match 🐑** and **Tela H3 Soft 🐑**. Audio and FPS go straight to Create Video. Saving re-encodes the video. Both nodes accept ordinary `IMAGE` batches from any model.
+
+For continuation, use **VAE Decode → Color Match → H3 Soft → Create Video** after joining the latents. Anchor adjusts latents during sampling. These filters work on decoded frames. Feed a complete shot in chronological order because separate batches restart the history. Processing uses chunks, but the full input and output still need memory.
+
+- **Color Match** protects the opening 12 frames of each shot by default, capped at half the shot. It adjusts subsequent frames toward the opening RGB means and standard deviations. The smoothing radius is 12 frames on either side. Default strength is 0.5. Set it to 0 to bypass. An optional `reference` still or the first `reference_frames` frames of an external batch provide a fixed target across shots. Cut detection resets smoothing and automatic references. Flashes or rapid motion can trigger false cuts. Lower the strength for deliberate lighting or framing changes.
+- **H3 Soft** follows the [OpenJutsu H3 soft preset](https://github.com/D3voz/openjutsu/blob/main/lib/color.ts). It reduces high-frequency contrast, then blends in a Reinhard tone curve. Both strengths default to 0.2. Set `detail_softening` to 0 to preserve detail or `tone_strength` to 0 to disable grading. Advanced exposure, contrast and saturation apply only to the tone layer. The effects follow [Image Detail Contrast](https://github.com/D3voz/comfyui-image-detail-contrast) and [Orion4D FXMax](https://github.com/orion4d/Orion4D_FXMax) without requiring either extension.
 
 ## Ref2VA frame pins
 
