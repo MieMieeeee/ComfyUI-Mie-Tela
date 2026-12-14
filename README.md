@@ -17,7 +17,7 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 - **FL2VA** generates video with audio from text, a starting image or a pair of first and last frames.
 - **Ref2VA** combines up to nine reference images, one guide video and three independent audio references.
 - **Frame pins** guide specific moments in a Ref2VA clip with images placed at chosen frame numbers.
-- **Acceleration LoRAs** support six-step Pika sampling and stacked adapters with individual strengths.
+- **Acceleration LoRAs** support six-step Pika sampling. Stack multiple adapters in one **Tela Add LoRA** node with independent strengths and application modes.
 - **Native and two-stage upscaling** let you upscale mid-sample or pass an upscaled AV Latent to a second model.
 - **Long video generation** supports automatic or manual windows and audio-video continuation with a new prompt per segment.
 - **Custom sampling** accepts ComfyUI samplers, schedulers and custom `SIGMAS` for supported Tela solvers.
@@ -26,6 +26,11 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 - **MiniMax H3 Image** generates images from text and edits existing images with instructions.
 
 [Full capability matrix and runtime requirements](#capability-matrix)
+
+### Changes in 0.19.0
+
+- **Tela Add LoRA 🐑** adds a new row when you select a file. Each adapter has its own application mode and a strength from −10 to 10. Set the strength to `0` to mute a row or select `none` to remove it.
+- [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) shows how to combine Pika and a character swap LoRA in one node. Existing workflows that chain nodes through `stack` still work.
 
 ### Changes in 0.18.2
 
@@ -372,7 +377,7 @@ The test machine stored weights on local disk and used `H3_HOST_RAM_MB=18432` an
 | **Tela Ref2VA Sampler 🐑** | Multimodal reference-to-video. Connect ordered reference images, a guide video, and reference audio. |
 | **Tela Segment Sampler 🐑** | Returns video latent, audio, AV latent and the render call count. The output retains the overlap for trimming and decoding after assembly. |
 | **Tela Continuation Settings 🐑** | Calculates both trims from the shared canvas. Controls continuation mode, history length and drift correction across segments. |
-| **Tela Add LoRA 🐑** | Adds one LoRA with its own weight and application mode. Connect the last node's output to either sampler. |
+| **Tela Add LoRA 🐑** | Selecting a file adds another row. Each row has its own strength (−10 to 10, default 1) and application mode. |
 
 Both samplers support `empty latent` for generation and `input latent` for refinement. Connect the decoded `IMAGE` frames and `AUDIO` to **Create Video** at 24 fps, then connect it to **Save Video**. With VideoHelperSuite, set **Video Combine** to 24 fps and enable `save_output` to save to ComfyUI’s output folder. Use `video_latent` for upscaling or another sampling stage.
 
@@ -384,7 +389,7 @@ Select a model, a **Text Encoder**, a **Video VAE**, and an **Audio VAE**. For `
 
 ## Connect references and LoRAs
 
-- **LoRA**. Leave `lora_stack` empty for zero LoRAs. For several LoRAs, connect each **Tela Add LoRA 🐑** output to the next `stack` input and the last output to **Tela H3 Models** (V2) or the V1 sampler. For `pika_6`, connect the matching Pika FL2VA or Ref2VA adapter. This preset fixes the step count at 6 and denoise at 1.0.
+- **LoRA**. Connect **Tela Add LoRA 🐑** to **Tela H3 Models** (V2) or the V1 sampler. Select another file in the last empty row to add it. Choose `none` to remove a row or set its strength to `0` to mute it without losing its settings. Existing chains still work. The node appends its rows in order after the incoming `stack`. Leave `lora_stack` empty to skip LoRAs. For `pika_6`, select the matching Pika FL2VA or Ref2VA adapter. This preset fixes the step count at 6 and denoise at 1.0.
 - **LoRA application mode**. New nodes default to `auto`. For each stage, the plugin reads the base checkpoint’s Safetensors header and selects `fold` for recognized INT8 or BF16 models and `branch` for prequantized INT4, NVFP4 or unknown formats. It logs each automatic choice. This works for generation, refinement and still images. Saved manual choices stay unchanged. Select `ref` explicitly for reference-only adapters.
   - `fold` merges weights at load time. It can increase startup time but keeps [Tela’s fused INT8 kernels](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md#L592-L610) available. `branch` computes the LoRA separately during inference. The two modes can produce different results, so keep the original mode when reproducing a previous render.
 - **Images**. FL2VA uses **First Frame** and **Last Frame** for the opening and closing frames. In Ref2VA, connect **Add Reference Picture** to reveal the next socket, up to **nine** images. Connected images are numbered from `<Picture 1>` onward.
@@ -473,7 +478,7 @@ For your own image, describe the object, the change and what to preserve. The no
 | --- | --- |
 | [FL2VA generation V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | Generate and save a clip from text. Connect a first or last frame if needed. |
 | [FL2VA live preview and VRAM budget V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | Try the `7230mb` custom budget. Set **Preview Frames** above 1 for an animated preview. |
-| [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | Stack two LoRAs and connect two images, a guide video and a soundtrack through **Keep Audio**. |
+| [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | Stack Pika and a character swap LoRA in one node. Connect two images, a guide video and a soundtrack through **Keep Audio**. |
 | [Ref2VA with three audio references V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | Use `res_multistep`, custom SIGMAS and the matching Ref2V four-step LoRA. |
 | [H3 two-stage upscaling V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Run Pika Ref2VA, upscale the AV Latent with the H3 3D upscaler and refine with TaoMate FL2VA. The final video keeps the first-pass audio. |
 | [Ref2VA first and last frames with two-stage upscaling V2](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) | Use two picture references in both passes and lock the first and last frames in Stage 1. The first and last frame crops follow the canvas. Upscale the AV Latent from 544 × 960 to 1088 × 1920 before refinement, keeping the first-pass audio. Requires Tela v0.5.8 or newer. |

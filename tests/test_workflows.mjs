@@ -191,4 +191,68 @@ const widgets = ["text_encoder", "image_vae", "video_vae"].map(name => ({
 app.graph = { _nodes: [{type: "MieTelaImage", widgets}] };
 extension.afterConfigureGraph();
 for (const widget of widgets) assert.equal(widget.value, widget.options.values[0]);
+
+// The original three widgets stay in place. Only extra_loras persists the dynamic rows.
+runInNewContext(read("../js/lora_rows.js").replace(/^import .*;$/gm, ""), { app });
+class LoRANode {
+    inputs = [];
+    size = [320, 120];
+    widgets = [
+        { name: "lora", value: "none", options: { values: ["none", "a", "dir/b", "c"] } },
+        { name: "strength", value: 1, options: { min: -10, max: 10 } },
+        { name: "apply_mode", value: "auto", options: { values: ["auto", "ref", "branch", "fold"] } },
+        { name: "extra_loras", value: "[]" },
+    ];
+    addWidget(type, name, value, callback, options) {
+        const w = { type, name, value, callback, options };
+        this.widgets.push(w);
+        return w;
+    }
+    removeWidget(w) { this.widgets.splice(this.widgets.indexOf(w), 1); }
+    computeSize() { return [320, this.widgets.filter(w => !w.hidden).length * 24]; }
+    setSize(size) { this.size = size; }
+    setDirtyCanvas() {}
+    get(name) { return this.widgets.find(w => w.name === name); }
+    edit(name, value) {
+        const w = this.get(name);
+        w.value = value;
+        w.callback?.(value);
+    }
+}
+extension.beforeRegisterNodeDef(LoRANode, { name: "MieTelaAddLoRA" });
+const loader = new LoRANode();
+loader.onNodeCreated();
+assert.deepEqual(loader.widgets.filter(w => !w.hidden).map(w => w.name), ["lora"]);
+loader.edit("lora", "a");
+loader.edit("lora_2", "dir/b");
+loader.edit("strength_2", -10);
+loader.edit("apply_mode_2", "ref");
+loader.edit("lora_3", "c");
+loader.edit("strength_3", 0);
+assert.equal(loader.get("lora_4").value, "none");
+assert.equal(loader.get("strength_4").hidden, true);
+assert.equal(loader.widgets.filter(w => w.serialize !== false).length, 4);
+const saved = loader.get("extra_loras").value;
+loader.edit("lora_2", "none");
+assert.equal(loader.get("strength_2").value, 0);
+assert.equal(loader.get("lora_2").value, "c");
+assert.equal(loader.get("lora_4"), undefined);
+loader.edit("extra_loras", saved); // API import
+assert.equal(loader.get("strength_2").value, -10);
+loader.edit("lora", "none");
+assert.equal(loader.get("apply_mode").value, "ref");
+assert.equal(loader.get("lora").value, "dir/b");
+loader.get("lora").value = "a";
+loader.get("extra_loras").value = JSON.stringify([{ lora: "dir\\b", strength: 0.4 }]);
+loader.onConfigure(); // workflow reload across platforms
+assert.equal(loader.get("lora_2").value, "dir/b");
+loader.inputs.push({ name: "strength", link: 0 });
+loader.edit("lora", "none");
+assert.equal(loader.get("strength_2").value, 0.4);
+assert.equal(loader.get("lora").value, "none");
+const ref = JSON.parse(read("../example_workflows/Tela Ref2VA Sampler V2.json"));
+const adapters = ref.nodes.filter(n => n.type === "MieTelaAddLoRA");
+assert.equal(adapters.length, 1);
+assert.deepEqual(adapters[0].widgets_values, Object.values(adapters[0].widgets_values_named));
+assert.equal(JSON.parse(adapters[0].widgets_values[3])[0].strength, 0.4);
 console.log("OK", graphs.length, "workflows,", links, "links,", samplers, "V1 samplers");

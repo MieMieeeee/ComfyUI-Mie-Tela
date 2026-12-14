@@ -20,7 +20,7 @@ from .backend import (
 from .install import runtime_features
 from .latent_worker import UPGRADE_TELA_HINT
 from .lora_modes import lora_arguments
-from .nodes import MISSING_CHECKPOINT, TelaRuntimeNode, checkpoint_names, lora_names
+from .nodes import MISSING_CHECKPOINT, TelaRuntimeNode, checkpoint_names, lora_names, lora_strength_input
 from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, build_request, simple_refine_sigmas, split_latents, temporal_noise_mask
 from .residency import AUTOMATIC, try_resident_task
 
@@ -42,7 +42,7 @@ class TelaRefineLatent(TelaRuntimeNode):
                 io.Conditioning.Input("positive"),
                 io.Combo.Input("checkpoint", options=checkpoint_names()),
                 io.Combo.Input("lora", options=lora_names()),
-                io.Float.Input("lora_strength", default=0.75, min=-4.0, max=4.0, step=0.01),
+                lora_strength_input("lora_strength", default=0.75, step=0.01),
                 io.Int.Input("steps", default=3, min=1, max=100),
                 io.Float.Input("denoise", default=0.2, min=0.0, max=1.0, step=0.01),
                 io.Int.Input("seed", default=66, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True),

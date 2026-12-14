@@ -343,8 +343,8 @@
         410
       ],
       "size": [
-        300,
-        115
+        685,
+        202
       ],
       "flags": {},
       "order": 4,
@@ -437,136 +437,21 @@
           "pos": null,
           "slot_index": null,
           "links": [
-            1
+            22
           ]
         }
       ],
       "widgets_values": [
         "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
         1,
-        "auto"
+        "auto",
+        "[{\"lora\":\"MiniMax-H3\\\\h3_character_swap_v1.5.safetensors\",\"strength\":0.4,\"apply_mode\":\"auto\"}]"
       ],
       "widgets_values_named": {
         "lora": "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
         "strength": 1,
-        "apply_mode": "auto"
-      }
-    },
-    {
-      "id": 6,
-      "type": "MieTelaAddLoRA",
-      "pos": [
-        1165,
-        410
-      ],
-      "size": [
-        330,
-        115
-      ],
-      "flags": {},
-      "order": 15,
-      "mode": 0,
-      "showAdvanced": null,
-      "properties": {
-        "Node name for S&R": "MieTelaAddLoRA"
-      },
-      "inputs": [
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "lora",
-          "locked": null,
-          "name": "lora",
-          "nameLocked": null,
-          "removable": null,
-          "shape": null,
-          "type": "COMBO",
-          "widget": {
-            "name": "lora"
-          },
-          "link": null
-        },
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "strength",
-          "locked": null,
-          "name": "strength",
-          "nameLocked": null,
-          "removable": null,
-          "shape": null,
-          "type": "FLOAT",
-          "widget": {
-            "name": "strength"
-          },
-          "link": null
-        },
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "apply_mode",
-          "locked": null,
-          "name": "apply_mode",
-          "nameLocked": null,
-          "removable": null,
-          "shape": null,
-          "type": "COMBO",
-          "widget": {
-            "name": "apply_mode"
-          },
-          "link": null
-        },
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "stack",
-          "locked": null,
-          "name": "stack",
-          "nameLocked": null,
-          "removable": null,
-          "shape": 7,
-          "type": "MIE_TELA_LORA_STACK",
-          "pos": null,
-          "link": 1
-        }
-      ],
-      "outputs": [
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "stack",
-          "locked": null,
-          "name": "stack",
-          "nameLocked": null,
-          "removable": null,
-          "shape": null,
-          "type": "MIE_TELA_LORA_STACK",
-          "pos": null,
-          "slot_index": null,
-          "links": [
-            22
-          ]
-        }
-      ],
-      "widgets_values": [
-        "MiniMax-H3\\h3_character_swap_v1.5.safetensors",
-        0.4,
-        "auto"
-      ],
-      "widgets_values_named": {
-        "lora": "MiniMax-H3\\h3_character_swap_v1.5.safetensors",
-        "strength": 0.4,
-        "apply_mode": "auto"
+        "apply_mode": "auto",
+        "extra_loras": "[{\"lora\":\"MiniMax-H3\\\\h3_character_swap_v1.5.safetensors\",\"strength\":0.4,\"apply_mode\":\"auto\"}]"
       }
     },
     {
@@ -881,7 +766,7 @@
       "type": "EmptyMiniMaxH3LatentAV",
       "pos": [
         1190,
-        812
+        920
       ],
       "size": [
         305,
@@ -1013,7 +898,7 @@
       "type": "MieTelaH3Models",
       "pos": [
         1190,
-        573
+        685
       ],
       "size": [
         305,
@@ -1504,7 +1389,7 @@
       "type": "PrimitiveStringMultiline",
       "pos": [
         810,
-        573
+        685
       ],
       "size": [
         325,
@@ -1571,7 +1456,7 @@
       "type": "MieTelaRef2VAReferences",
       "pos": [
         810,
-        825
+        937
       ],
       "size": [
         325,
@@ -2436,14 +2321,6 @@
   ],
   "links": [
     [
-      1,
-      5,
-      0,
-      6,
-      3,
-      "MIE_TELA_LORA_STACK"
-    ],
-    [
       8,
       12,
       0,
@@ -2509,7 +2386,7 @@
     ],
     [
       22,
-      6,
+      5,
       0,
       14,
       4,

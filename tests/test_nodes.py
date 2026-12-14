@@ -1,4 +1,5 @@
 import importlib
+import json
 import pathlib
 import sys
 import tempfile
@@ -40,6 +41,59 @@ class NodesHelperTest(unittest.TestCase):
             with Image.open(gray_path) as img:
                 self.assertEqual(img.mode, "RGB")
                 self.assertEqual(img.size, (6, 4))
+
+    def test_lora_strength_range_and_defaults(self):
+        refine = load_plugin_module("refine_node")
+        for cls, key, default, step in (
+            (nodes.TelaAddLoRA, "strength", 1.0, 0.05),
+            (nodes.TelaRender, "lora_strength", 1.0, 0.05),
+            (refine.TelaRefineLatent, "lora_strength", 0.75, 0.01),
+        ):
+            with self.subTest(node=cls.__name__):
+                port = next(p for p in cls.define_schema().inputs if p["id"] == key)
+                self.assertEqual((port["min"], port["max"]), (-10.0, 10.0))
+                self.assertEqual((port["default"], port["step"]), (default, step))
+
+    def test_lora_stack_forwards_extreme_weights_without_clipping(self):
+        with patch.object(nodes.folder_paths, "get_full_path_or_raise", side_effect=lambda _, name: name):
+            stack = nodes.TelaAddLoRA.execute("a.safetensors", -10.0, "branch").args[0]
+            stack = nodes.TelaAddLoRA.execute("skip.safetensors", 0.0, "auto", stack).args[0]
+            stack = nodes.TelaAddLoRA.execute("b.safetensors", 10.0, "fold", stack).args[0]
+        self.assertEqual([entry.argument().split(".safetensors")[-1] for entry in stack],
+                         [":-10:branch", ":10:fold"])
+
+    def test_lora_rows_append_in_order_and_keep_legacy_stack(self):
+        names = ["角色/猫.safetensors", "style.safetensors"]
+        rows = [
+            {"lora": "角色\\猫.safetensors", "strength": -10, "apply_mode": "ref"},
+            {"lora": "muted.safetensors", "strength": 0},
+            {"lora": "none"},
+            {"lora": "style.safetensors", "strength": 10, "apply_mode": "fold"},
+        ]
+        with patch.object(nodes.folder_paths, "get_filename_list", return_value=names), \
+             patch.object(nodes.folder_paths, "get_full_path_or_raise", side_effect=lambda _, name: name):
+            add = nodes.TelaAddLoRA.execute
+            prev = add("old.safetensors", 1, "branch").args[0]
+            stack = add("first.safetensors", 0.4, "auto", prev, json.dumps(rows)).args[0]
+            self.assertEqual(len(prev), 1)
+            self.assertEqual([(item.path.name, item.strength, item.mode) for item in stack], [
+                ("old.safetensors", 1, "branch"), ("first.safetensors", 0.4, "auto"),
+                ("猫.safetensors", -10, "ref"), ("style.safetensors", 10, "fold"),
+            ])
+            extras = add("none", 1, "auto", extra_loras=json.dumps([{"lora": names[1]}])).args[0]
+            self.assertEqual((extras[0].strength, extras[0].mode), (1, "auto"))
+
+    def test_lora_rows_validate_file_mode_and_weight(self):
+        with patch.object(nodes.folder_paths, "get_filename_list", return_value=["ok.safetensors"]):
+            for raw in ("bad", "{}", "null"):
+                with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "JSON list"):
+                    nodes.TelaAddLoRA.execute("none", 1, "auto", extra_loras=raw)
+            invalid = [{"lora": "../outside.safetensors"}, {"apply_mode": "invalid"}]
+            invalid.extend({"strength": v} for v in (False, -11, 10.1, "1", float("nan")))
+            for entry in invalid:
+                raw = json.dumps([{"lora": "ok.safetensors", **entry}])
+                with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, "LoRA 2"):
+                    nodes.TelaAddLoRA.execute("none", 1, "auto", extra_loras=raw)
 
     def test_add_lora_supports_ref_mode_and_skips_zero_strength(self):
         schema = nodes.TelaAddLoRA.define_schema()

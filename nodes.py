@@ -1,4 +1,5 @@
 """ComfyUI inputs and VIDEO output for the independent Tela runtime."""
+import json
 from pathlib import Path
 import wave
 
@@ -151,6 +152,43 @@ def lora_names() -> list[str]:
     return ["none", *folder_paths.get_filename_list("loras")]
 
 
+def lora_strength_input(name, *, default=1.0, step=0.05):
+    return io.Float.Input(name, default=default, min=-10.0, max=10.0, step=step)
+
+
+LORA_MODES = ("branch", "fold", "ref", "auto")
+
+
+def extra_lora_entries(extra_loras):
+    """Additional rows share one optional field so old ports and API prompts stay valid."""
+    if extra_loras in (None, "", "[]"):
+        return
+    try:
+        rows = json.loads(extra_loras)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Tela Add LoRA: extra_loras must be a JSON list.") from exc
+    if not isinstance(rows, list):
+        raise ValueError("Tela Add LoRA: extra_loras must be a JSON list.")
+    files = {name.replace("\\", "/"): name for name in folder_paths.get_filename_list("loras")}
+    for index, row in enumerate(rows, 2):
+        if not isinstance(row, dict) or not isinstance(row.get("lora"), str):
+            raise ValueError(f"LoRA {index}: select a LoRA file.")
+        name = row["lora"]
+        strength = row.get("strength", 1.0)
+        mode = row.get("apply_mode", "auto")
+        if type(strength) not in (int, float) or not -10 <= strength <= 10:
+            raise ValueError(f"LoRA {index}: strength must be between -10 and 10.")
+        if mode not in LORA_MODES:
+            raise ValueError(f"LoRA {index}: unknown application mode.")
+        if name == "none" or not strength:
+            continue
+        filename = files.get(name.replace("\\", "/"))
+        if not filename:
+            raise ValueError(f"LoRA {index}: {name} is missing. Select a file from models/loras.")
+        path = Path(folder_paths.get_full_path_or_raise("loras", filename)).resolve()
+        yield LoRA(path, strength, mode)
+
+
 class TelaAddLoRA(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -158,25 +196,26 @@ class TelaAddLoRA(io.ComfyNode):
             node_id="MieTelaAddLoRA",
             display_name="Tela Add LoRA 🐑",
             category="Mie/Tela",
-            description="Append an H3 LoRA to an optional existing Tela LoRA stack.",
+            description="Select a LoRA to add another row. Choose none to remove a row or set strength to 0 to mute it.",
             inputs=[
                 io.Combo.Input("lora", options=lora_names()),
-                io.Float.Input("strength", default=1.0, min=-2.0, max=2.0, step=0.05),
-                io.Combo.Input("apply_mode", options=["branch", "fold", "ref", "auto"], default="auto",
+                lora_strength_input("strength"),
+                io.Combo.Input("apply_mode", options=list(LORA_MODES), default="auto",
                                tooltip="Auto uses fold for recognized INT8/BF16 H3 models and branch for "
                                        "4-bit or unknown models. Choose ref explicitly for reference-only LoRAs."),
                 TelaLoRAStack.Input("stack", optional=True),
+                io.String.Input("extra_loras", default="[]", optional=True, socketless=True, dynamic_prompts=False),
             ],
             outputs=[TelaLoRAStack.Output("stack")],
         )
 
     @classmethod
-    def execute(cls, lora, strength, apply_mode, stack=None):
+    def execute(cls, lora, strength, apply_mode, stack=None, extra_loras="[]"):
         entries = tuple(stack or ())
         if lora != "none" and strength:
             path = Path(folder_paths.get_full_path_or_raise("loras", lora)).resolve()
             entries += (LoRA(path, strength, apply_mode),)
-        return io.NodeOutput(entries)
+        return io.NodeOutput(entries + tuple(extra_lora_entries(extra_loras)))
 
 
 class TelaRuntimeNode(io.ComfyNode):
@@ -208,7 +247,7 @@ class TelaRender(TelaRuntimeNode):
                 io.Int.Input("seed", default=42, min=0, max=0xFFFFFFFFFFFFFFFF,
                              control_after_generate=True),
                 io.Combo.Input("lora", options=lora_names()),
-                io.Float.Input("lora_strength", default=1.0, min=0.0, max=2.0, step=0.05),
+                lora_strength_input("lora_strength"),
                 io.Combo.Input("sampler", options=["euler", "lcm"]),
                 io.Combo.Input("shift", options=["6/3", "12/3"]),
                 io.Combo.Input("audio", options=["generate", "none", "forced"],
