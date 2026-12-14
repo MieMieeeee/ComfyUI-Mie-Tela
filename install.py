@@ -17,6 +17,7 @@ import sys
 import tarfile
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import sleep
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 import zipfile
 
@@ -232,6 +233,9 @@ def matches_checksum(path, expected):
 
 
 def download_archive(url, path, on_progress=None):
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("Tela runtime downloads require an HTTPS URL.")
     print(f"[Mie-Tela] Downloading {url}", flush=True)
     with urlopen(url, timeout=60) as response, path.open("wb") as target:
         received = 0

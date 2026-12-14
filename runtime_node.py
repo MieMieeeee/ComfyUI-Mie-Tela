@@ -20,7 +20,7 @@ from .install import (
     rollback_runtime, runtime_build, runtime_selection, update_runtime, verify_runtime,
 )
 from .nodes import normalize_prompt_model_paths
-from .residency import release_all_workers
+from .residency import release_all_workers, residency_fallback_reason
 
 
 logger = logging.getLogger(__name__)
@@ -107,6 +107,14 @@ def check_runtime_status(on_progress=None):
     if isinstance(free, int) and isinstance(total, int) and total:
         summary += f" · {free / 1024:.1f} / {total / 1024:.1f} GiB VRAM free"
     version = gpu.get("version") or "unknown version"
+    from comfy import model_management
+    try:
+        device = model_management.get_torch_device()
+    except (RuntimeError, OSError, AttributeError):
+        device = None
+    reason = residency_fallback_reason(version, gpu["abi_version"], device)
+    residency = f"One-shot ({reason})" if reason else "Available in Automatic mode"
+    summary += f" · Model residency: {residency}"
     build = runtime_build(active_release) if active_release else None
     if not build and release:
         builds = {runtime_build(item) for item in approved_runtime_releases(release)
@@ -123,7 +131,7 @@ def check_runtime_status(on_progress=None):
     notice = external_notice(source)
     lines.append(notice or f"Runtime source: {source}")
     result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines),
-              "source": source, "external": bool(notice)}
+              "source": source, "external": bool(notice), "residency_available": not reason}
     if build:
         result["active_build"] = build
     if previous := previous_runtime(installed, runtime_selection(runtime_dir)):

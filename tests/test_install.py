@@ -17,6 +17,13 @@ import install
 
 
 class RuntimeInstallTest(unittest.TestCase):
+    def test_download_rejects_insecure_or_local_urls_before_opening(self):
+        with patch.object(install, "urlopen") as fetch:
+            for url in ("http://example.org/archive", "file:///archive", "https:///archive"):
+                with self.subTest(url=url), self.assertRaisesRegex(ValueError, "HTTPS"):
+                    install.download_archive(url, pathlib.Path("unused"))
+            fetch.assert_not_called()
+
     def test_cleanup_requires_explicit_apply_and_ownership(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(install.os.environ, {}, clear=False):
             root = pathlib.Path(tmp).resolve()

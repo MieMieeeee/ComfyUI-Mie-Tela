@@ -27,6 +27,11 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 
 [Full capability matrix and runtime requirements](#capability-matrix)
 
+### Changes in 0.19.1
+
+- **Tela Check Runtime 🐑** now shows whether the environment supports model residency and explains one-shot fallback. The memory hook accepts additional optional ComfyUI parameters.
+- Improved temporary file cleanup and progress updates on Windows. Native and CLI replay now share one set of options and preserve LoRA order.
+
 ### Changes in 0.19.0
 
 - **Tela Add LoRA 🐑** adds a new row when you select a file. Each adapter has its own application mode and a strength from −10 to 10. Set the strength to `0` to mute a row or select `none` to remove it.
@@ -240,6 +245,8 @@ FL2VA and Ref2VA let you choose the sampler and scheduler independently for gene
 **System requirements.** Windows x64 or Linux x86_64 with a CUDA-capable NVIDIA GPU and compatible driver. [Sfumato Tela project](https://github.com/sfumato-ai/tela)
 
 ### Model residency
+
+Click **Check Runtime** and look for `Model residency`. `Available in Automatic mode` means the worker can reuse models between jobs. Whether a model is currently loaded depends on previous jobs and available memory. `One-shot` means each job starts a separate process. The reason appears in parentheses.
 
 Before each render the plugin checks for loaded ComfyUI models and frees memory on the resident worker’s GPU. The sampler reuses VAEs within a segment, then releases its local references. The plugin does not keep a global copy of the text encoder.
 

@@ -144,6 +144,8 @@ def copy_preview_latent(event, cuda=None, indices=None):
         raise ValueError("Tela returned an invalid H3 preview latent.")
     single = indices is None
     indices = [t // 2] if single else indices
+    if len(indices) == 0:
+        raise ValueError("At least one preview frame is required.")
     if not event.is_device:
         source = np.ctypeslib.as_array(event.denoised, shape=(24 * t * h * w,)).reshape(24, t, h, w)
         planes = np.stack([source[:, index] for index in indices])
@@ -638,12 +640,36 @@ def replay(job, output, session=None):
         render_replay(library, engine, abi, replay_inputs(input_type, job["request"]), job, output)
 
 
-def load_pcm(job, key):
-    if job.get(key):
-        import numpy as np
+def mapped_input(path, resources):
+    """Keep borrowed media buffers mapped through h3_render, including its callbacks."""
+    import numpy as np
 
-        return np.load(job[key], mmap_mode="r", allow_pickle=False), job[f"{key}_rate"]
+    array = np.load(path, mmap_mode="r", allow_pickle=False)
+    mapping = getattr(array, "_mmap", None)
+    if mapping is not None:
+        resources.callback(mapping.close)
+    return array
+
+
+def load_pcm(job, key, resources):
+    if job.get(key):
+        return mapped_input(job[key], resources), job[f"{key}_rate"]
     return None, 0
+
+
+def write_progress(path, pair):
+    pending = path.with_suffix(".tmp")
+    try:
+        pending.write_text(json.dumps({"value": pair[0], "max": pair[1]}), encoding="utf-8")
+        pending.replace(path)
+        return True
+    except OSError:
+        # Windows can deny replacement while the parent reads the previous progress report.
+        try:
+            pending.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
 
 
 def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, sound_rate, audio_refs=()):
@@ -691,7 +717,7 @@ def render(job, output, session=None):
     print(f"render_settings sampling={sampling} frames={job['frames']} "
           f"size={job['width']}x{job['height']} budget={job['vram_budget']}", file=sys.stderr, flush=True)
     path = Path(job["library"]).resolve()
-    with (nullcontext(session) if session is not None else EngineSession()) as active:
+    with ExitStack() as resources, (nullcontext(session) if session is not None else EngineSession()) as active:
         library, abi, input_type = active.load(path)
         print(f"render_settings H3 ABI {abi} library={path}", file=sys.stderr, flush=True)
         options = generation_options(job, abi) if "sampler" in job else pika_options(job, abi)
@@ -709,10 +735,10 @@ def render(job, output, session=None):
             frames=job["frames"], seed=job["seed"], sheets=pictures, sheet_count=len(pictures),
             cfg_scale=1.0,
         )
-        guide = np.load(job["guide"], mmap_mode="r", allow_pickle=False) if job.get("guide") else None
-        guide_sound, guide_rate = load_pcm(job, "guide_sound")
-        sound, sound_rate = load_pcm(job, "sound")
-        audio_refs = [(np.load(item["path"], mmap_mode="r", allow_pickle=False), item["rate"])
+        guide = mapped_input(job["guide"], resources) if job.get("guide") else None
+        guide_sound, guide_rate = load_pcm(job, "guide_sound", resources)
+        sound, sound_rate = load_pcm(job, "sound", resources)
+        audio_refs = [(mapped_input(item["path"], resources), item["rate"])
                       for item in job.get("audio_refs", ())]
         populate_media(inputs, abi, guide, job.get("guide_fps", 24), guide_sound, guide_rate, sound, sound_rate, audio_refs)
         engine = active.configure(device_options(job, options))
@@ -742,12 +768,8 @@ def render(job, output, session=None):
                     live_preview.submit(c.cast(event_ptr, c.POINTER(ProgressEvent)).contents, pair)
                 if pair is None or pair == last_pair:
                     return
-                last_pair = pair
-                value, total = pair
-                try:
-                    progress_path.write_text(json.dumps({"value": value, "max": total}), encoding="utf-8")
-                except OSError:
-                    pass
+                if write_progress(progress_path, pair):
+                    last_pair = pair
 
             callback_ref = PROGRESS_FN(_on_progress)
             library.h3_set_progress(engine, c.cast(callback_ref, c.c_void_p), None)
