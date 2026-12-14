@@ -26,9 +26,17 @@ def require_h3(module, *names):
 
 
 def h3_audio_steps(frames: int) -> int:
+    """Match Tela geometry.cpp and ComfyUI's MiniMax H3 temporal_shape."""
     if frames < 1:
         raise ValueError("H3 video frame count must be positive.")
-    return max(1, (frames * 5) // 3)
+    return round(frames * H3_AUDIO_LATENT_HZ / H3_FPS)
+
+
+def matches_audio_grid(audio, frames: int) -> bool:
+    """Existing AV pairs may use the floor grid from Mie-Tela <= 0.18.1."""
+    return audio is not None and audio.shape[-1] in (
+        h3_audio_steps(frames), frames * H3_AUDIO_LATENT_HZ // H3_FPS
+    )
 
 
 def silent_audio(frames: int, sample_rate: int = DEFAULT_AUDIO_RATE) -> dict:

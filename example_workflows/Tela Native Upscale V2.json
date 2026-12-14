@@ -1,8 +1,8 @@
 {
   "id": "b95a2abf-e7ad-45b7-8a58-1549db206601",
   "revision": 0,
-  "last_node_id": 80,
-  "last_link_id": 9,
+  "last_node_id": 84,
+  "last_link_id": 13,
   "nodes": [
     {
       "id": 1,
@@ -179,7 +179,7 @@
         {
           "name": "width",
           "type": "INT",
-          "link": null,
+          "link": 11,
           "widget": {
             "name": "width"
           }
@@ -187,7 +187,7 @@
         {
           "name": "height",
           "type": "INT",
-          "link": null,
+          "link": 12,
           "widget": {
             "name": "height"
           }
@@ -195,7 +195,7 @@
         {
           "name": "length",
           "type": "INT",
-          "link": null,
+          "link": 13,
           "widget": {
             "name": "length"
           }
@@ -219,12 +219,12 @@
       "widgets_values": [
         960,
         544,
-        141
+        124
       ],
       "widgets_values_named": {
         "width": 960,
         "height": 544,
-        "length": 141
+        "length": 124
       },
       "color": "#24505a",
       "bgcolor": "#192f38"
@@ -1104,10 +1104,192 @@
       "widgets_values": [
         "M+N 默认先跑 3 步，放大后再跑 1 步。改为 2 和 1 即可用三步完成。两阶段共用模型和 LoRA。\n\ndenoise 跑完 8 步再放大细化。upscale_only 仅放大，off 保持原尺寸。\n\nM+N uses 3 steps before upscaling and 1 after. Set 2 and 1 for three steps total. Both stages share the model and LoRA. Use denoise for full sampling plus refinement, upscale_only to skip refinement, or off to keep the original size."
       ],
-      "title": "原生放大   ·   Tela v0.5.20",
+      "title": "Turbo 3+1  ·  备选 / Alternative",
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 9
+    },
+    {
+      "id": 81,
+      "type": "ResolutionSelector",
+      "pos": [
+        -436,
+        100
+      ],
+      "size": [
+        394,
+        160
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.0",
+        "Node name for S&R": "ResolutionSelector"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        "16:9 (Widescreen)",
+        0.5,
+        32
+      ],
+      "widgets_values_named": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 0.5,
+        "multiple": 32
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b",
+      "title": "画面比例与像素  /  Resolution"
+    },
+    {
+      "id": 82,
+      "type": "PrimitiveFloat",
+      "pos": [
+        -436,
+        337
+      ],
+      "size": [
+        394,
+        74
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "title": "时长（秒）  /  Duration (s)",
+      "widgets_values": [
+        5
+      ],
+      "widgets_values_named": {
+        "value": 5
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b"
+    },
+    {
+      "id": 83,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -436,
+        784
+      ],
+      "size": [
+        394,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 10
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            13
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      ],
+      "widgets_values_named": {
+        "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      },
+      "title": "H3 帧数 / Frames"
+    },
+    {
+      "id": 84,
+      "type": "Note",
+      "pos": [
+        -436,
+        494
+      ],
+      "size": [
+        394,
+        210
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+      ],
+      "title": "使用说明  /  Quick guide",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 13
     }
   ],
   "links": [
@@ -1182,9 +1364,53 @@
       54,
       0,
       "VIDEO"
+    ],
+    [
+      10,
+      82,
+      0,
+      83,
+      1,
+      "FLOAT"
+    ],
+    [
+      11,
+      81,
+      0,
+      5,
+      0,
+      "INT"
+    ],
+    [
+      12,
+      81,
+      1,
+      5,
+      1,
+      "INT"
+    ],
+    [
+      13,
+      83,
+      1,
+      5,
+      2,
+      "INT"
     ]
   ],
   "groups": [
+    {
+      "id": 5,
+      "title": "视频规格  /  Video Settings",
+      "bounding": [
+        -458,
+        0,
+        438,
+        860
+      ],
+      "color": "#395994",
+      "flags": {}
+    },
     {
       "id": 1,
       "title": "01   模型与画布",
@@ -1243,8 +1469,8 @@
     "ds": {
       "scale": 0.65,
       "offset": [
-        70,
-        112
+        523,
+        65
       ]
     }
   },

@@ -1,8 +1,8 @@
 {
   "id": "21e4590f-3f9a-4316-ac72-d29d294e86df",
   "revision": 0,
-  "last_node_id": 80,
-  "last_link_id": 9,
+  "last_node_id": 84,
+  "last_link_id": 13,
   "nodes": [
     {
       "id": 1,
@@ -179,7 +179,7 @@
         {
           "name": "width",
           "type": "INT",
-          "link": null,
+          "link": 11,
           "widget": {
             "name": "width"
           }
@@ -187,7 +187,7 @@
         {
           "name": "height",
           "type": "INT",
-          "link": null,
+          "link": 12,
           "widget": {
             "name": "height"
           }
@@ -195,7 +195,7 @@
         {
           "name": "length",
           "type": "INT",
-          "link": null,
+          "link": 13,
           "widget": {
             "name": "length"
           }
@@ -219,12 +219,12 @@
       "widgets_values": [
         960,
         544,
-        141
+        124
       ],
       "widgets_values_named": {
         "width": 960,
         "height": 544,
-        "length": 141
+        "length": 124
       },
       "color": "#24505a",
       "bgcolor": "#192f38"
@@ -1104,10 +1104,192 @@
       "widgets_values": [
         "先采 4 步，放大 2 倍，再采 2 步。可改 5+1，总步数保持 6。split_sigma 设为 0 沿用 Pika 时间表。两段共用同一 LoRA。\n\n将 LMS 或 H3 3D-Conv 放大模型放在 models/latent_upscale_models。\n\n4 steps → 2× latent upscale → 2 steps. Try 5+1 with the same Pika LoRA. Keep M+N = 6 and split_sigma = 0. Choose LMS or another compatible H3 3D-Conv model."
       ],
-      "title": "Pika 6  ·  M + N",
+      "title": "Pika 4+2  ·  推荐 / Recommended",
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 9
+    },
+    {
+      "id": 81,
+      "type": "ResolutionSelector",
+      "pos": [
+        -436,
+        100
+      ],
+      "size": [
+        394,
+        160
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.0",
+        "Node name for S&R": "ResolutionSelector"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        "16:9 (Widescreen)",
+        0.5,
+        32
+      ],
+      "widgets_values_named": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 0.5,
+        "multiple": 32
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b",
+      "title": "画面比例与像素  /  Resolution"
+    },
+    {
+      "id": 82,
+      "type": "PrimitiveFloat",
+      "pos": [
+        -436,
+        337
+      ],
+      "size": [
+        394,
+        74
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "title": "时长（秒）  /  Duration (s)",
+      "widgets_values": [
+        5
+      ],
+      "widgets_values_named": {
+        "value": 5
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b"
+    },
+    {
+      "id": 83,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -436,
+        784
+      ],
+      "size": [
+        394,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 10
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            13
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      ],
+      "widgets_values_named": {
+        "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      },
+      "title": "H3 帧数 / Frames"
+    },
+    {
+      "id": 84,
+      "type": "Note",
+      "pos": [
+        -436,
+        494
+      ],
+      "size": [
+        394,
+        210
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+      ],
+      "title": "使用说明  /  Quick guide",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 13
     }
   ],
   "links": [
@@ -1182,9 +1364,53 @@
       54,
       0,
       "VIDEO"
+    ],
+    [
+      10,
+      82,
+      0,
+      83,
+      1,
+      "FLOAT"
+    ],
+    [
+      11,
+      81,
+      0,
+      5,
+      0,
+      "INT"
+    ],
+    [
+      12,
+      81,
+      1,
+      5,
+      1,
+      "INT"
+    ],
+    [
+      13,
+      83,
+      1,
+      5,
+      2,
+      "INT"
     ]
   ],
   "groups": [
+    {
+      "id": 5,
+      "title": "视频规格  /  Video Settings",
+      "bounding": [
+        -458,
+        0,
+        438,
+        860
+      ],
+      "color": "#395994",
+      "flags": {}
+    },
     {
       "id": 1,
       "title": "01   模型与画布",
@@ -1243,8 +1469,8 @@
     "ds": {
       "scale": 0.65,
       "offset": [
-        70,
-        112
+        523,
+        65
       ]
     }
   },

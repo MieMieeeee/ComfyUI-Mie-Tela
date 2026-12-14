@@ -8,6 +8,19 @@ let extension;
 const app = { registerExtension(ext) { extension = ext; } };
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
 const graphs = readdirSync(new URL("../example_workflows/", import.meta.url)).filter(s => s.endsWith(".json"));
+for (const file of graphs) assert(!file.endsWith("🐑.json"), file);
+for (const doc of ["README.md", "README_CN.md"]) {
+    const links = [...read("../" + doc).matchAll(/\]\(example_workflows\/([^)]+\.json)\)/g)];
+    const files = new Set(links.map(match => decodeURIComponent(match[1])));
+    assert.deepEqual(files, new Set(graphs), doc + " example links");
+}
+// Older V1 examples saved Video Shift and Prompt before the optional VRAM budget.
+for (const type of ["MieTelaFL2VASampler", "MieTelaRef2VASampler"]) {
+    const values = ["model", "encoder", "video", "audio", "empty latent", "pika_6", 6, 1, 42, "fixed"];
+    const node = { type, widgets_values: [...values, 12, "prompt", "8gb"] };
+    extension.beforeConfigureGraph({ nodes: [node] });
+    assert.deepEqual(node.widgets_values, [...values, "8gb", 12, "prompt"]);
+}
 let samplers = 0, links = 0;
 for (const type of ["MieTelaFL2VASampler", "MieTelaRef2VASampler", "MieTelaRuntimeSettings"]) {
     for (const value of ["Follow Server Default", "Automatic", "Release After Run"]) {
@@ -55,6 +68,44 @@ for (const file of graphs) {
     const graph = JSON.parse(read("../example_workflows/" + file));
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
+    const canvas = graph.nodes.find(n => n.type === "EmptyMiniMaxH3LatentAV");
+    if (canvas) {
+        const source = (node, name, slot) => {
+            const input = node.inputs.find(p => p.name === name);
+            const edge = graph.links.find(l => l[0] === input?.link);
+            assert.equal(edge?.[2], slot, file + " " + node.type + "." + name);
+            return nodes.get(edge[1]);
+        };
+        const resolution = source(canvas, "width", 0);
+        assert.equal(resolution.type, "ResolutionSelector", file);
+        assert.equal(source(canvas, "height", 1), resolution, file);
+        const portrait = resolution.widgets_values[0] === "9:16 (Portrait Widescreen)";
+        const [w, h] = portrait ? [544, 960] : [960, 544];
+        assert.deepEqual(resolution.widgets_values, [portrait ? "9:16 (Portrait Widescreen)" : "16:9 (Widescreen)", 0.5, 32], file);
+        assert.deepEqual(canvas.widgets_values, [w, h, 124], file);
+        const frames = source(canvas, "length", 1);
+        assert.equal(frames.type, "ComfyMathExpression", file);
+        assert.equal(frames.widgets_values[0], "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17", file);
+        const duration = source(frames, "values.a", 0);
+        assert.equal(duration.type, "PrimitiveFloat", file);
+        assert.deepEqual(duration.widgets_values, [5], file);
+        for (const node of graph.nodes) {
+            if (node.type === "CreateVideo") assert.equal(node.widgets_values[0], 24, file);
+            if (node.type === "ImageScale") {
+                assert.equal(source(node, "width", 0), resolution, file);
+                assert.equal(source(node, "height", 1), resolution, file);
+            }
+            if (node.type === "MiniMaxH3LatentUpscaleWithModel") {
+                for (const [slot, dim] of ["width", "height"].entries()) {
+                    const scale = source(node, dim, 1);
+                    assert.equal(scale.type, "ComfyMathExpression", file);
+                    assert.equal(scale.widgets_values[0], "a * 2", file);
+                    assert.equal(source(scale, "values.a", slot), resolution, file);
+                }
+                assert.deepEqual(node.widgets_values, [2 * w, 2 * h], file);
+            }
+        }
+    }
     for (const [id, from, output, to, input] of graph.links) {
         assert(nodes.get(from)?.outputs[output].links?.includes(id), file + " source link " + id);
         assert.equal(nodes.get(to)?.inputs[input].link, id, file + " target link " + id);
@@ -70,6 +121,17 @@ for (const file of graphs) {
             assert.deepEqual(node.widgets_values, Object.values(node.widgets_values_named), file);
             assert.deepEqual(node.widgets_values.slice(4), ["Automatic", "default", "auto"], file);
         }
+    }
+    if (file.startsWith("Tela FL2VA Sampler") || file.startsWith("Tela FL2VA Preview and VRAM Budget")) {
+        const lora = graph.nodes.find(n => n.type === "MieTelaAddLoRA");
+        assert.match(lora.widgets_values[0], /pika_h3_flex_fl2va_v1_bf16\.safetensors$/, file);
+        assert.equal(lora.widgets_values_named.lora, lora.widgets_values[0], file);
+        const v2 = file.includes("V2");
+        const sampler = graph.nodes.find(n => n.type === (v2 ? "MieTelaFL2VASamplerV2" : "MieTelaFL2VASampler"));
+        const {sampler: preset, steps, denoise, video_shift} = sampler.widgets_values_named;
+        assert.deepEqual([preset, steps, denoise, video_shift], ["pika_6", 6, 1, 12], file);
+        const indices = v2 ? [4, 3, 6, 7] : [5, 6, 7, 11];
+        assert.deepEqual(indices.map(i => sampler.widgets_values[i]), [preset, steps, denoise, video_shift], file);
     }
     if (file === "Tela Pika Native Upscale V2.json" || file === "Tela Native Upscale V2.json") {
         const pika = file.includes("Pika");

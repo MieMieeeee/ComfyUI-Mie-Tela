@@ -105,7 +105,11 @@ class TelaRefineRequestTest(unittest.TestCase):
     def test_fit_audio_to_frames_trims_and_pads_to_video_duration(self):
         self.assertEqual(h3_audio_steps(39), 65)
         self.assertEqual(h3_audio_steps(56), 93)
-        self.assertEqual(h3_audio_steps(73), 121)
+        self.assertEqual(h3_audio_steps(73), 122)
+        self.assertEqual(h3_audio_steps(124), 207)
+        self.assertEqual(h3_audio_steps(141), 235)
+        for frames in range(5, 3601, 17):
+            self.assertEqual(h3_audio_steps(frames), round(frames / 24 * 40))
 
         long_clip = {"waveform": torch.ones((1, 2, 100000)), "sample_rate": 32000}
         trimmed_39 = fit_audio_to_frames(long_clip, frames=39)

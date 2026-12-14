@@ -25,7 +25,7 @@ from .residency import AUTOMATIC, POLICIES, normalize_residency
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
-    require_h3, split_latents, temporal_noise_mask, video_geometry,
+    matches_audio_grid, require_h3, split_latents, temporal_noise_mask, video_geometry,
 )
 
 
@@ -116,6 +116,14 @@ def sampler_outputs(latent, audio, video_vae, *, return_images, images=None, vae
     return io.NodeOutput(latent, audio, images, av_latent)
 
 
+def trim_decoded_audio(audio, frames):
+    """Like Tela, crop the last decoded tick without stretching short clips."""
+    limit = round(frames * audio["sample_rate"] / H3_FPS)
+    if audio["waveform"].shape[-1] <= limit:
+        return audio
+    return {**audio, "waveform": audio["waveform"][..., :limit].contiguous()}
+
+
 def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
     from comfy.nested_tensor import NestedTensor
 
@@ -129,7 +137,10 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
         audio_latent = VAEEncodeAudio.execute(vae, fit_audio_to_frames(wave, frames)).args[0]["samples"]
         if audio_latent.ndim != 4 or audio_latent.shape[:3] != (1, 32, 2):
             raise ValueError("Select a MiniMax H3 Audio VAE.")
-    samples = NestedTensor((video, align_audio_latent(audio_latent, frames)))
+        audio_latent = align_audio_latent(audio_latent, frames)
+    elif not matches_audio_grid(audio_latent, frames):
+        audio_latent = align_audio_latent(audio_latent, frames)
+    samples = NestedTensor((video, audio_latent))
     return {**latent, "samples": samples}
 
 
@@ -477,6 +488,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             out_audio = vae_decode_audio(load_vae(audio_vae, AUDIO_VAE, cache=vae_cache), {"samples": audio_latent})
         else:
             out_audio = silent_audio(frames)
+        if preserved_audio is None:
+            out_audio = trim_decoded_audio(out_audio, frames)
         return sampler_outputs({"samples": video}, out_audio, video_vae, return_images=return_images,
                                vae_cache=vae_cache, audio_vae=audio_vae, audio_latent=audio_latent,
                                decode_images=decode_images)
@@ -588,7 +601,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     elif audio_latent is not None and audio_latent.shape[-1]:
         from comfy_extras.nodes_audio import vae_decode_audio
 
-        audio_latent = align_audio_latent(audio_latent, frames)
+        if not matches_audio_grid(audio_latent, frames):
+            audio_latent = align_audio_latent(audio_latent, frames)
         out_audio = vae_decode_audio(load_vae(audio_vae, AUDIO_VAE, cache=vae_cache), {"samples": audio_latent})
     else:
         out_audio = silent_audio(frames)
@@ -606,5 +620,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         wave = decoder.decode(audio_latent).movedim(-1, 1)
         rate = getattr(decoder, "audio_sample_rate_output", getattr(decoder, "audio_sample_rate", 32000))
         out_audio = {"waveform": wave.contiguous(), "sample_rate": rate}
+    if preserved_audio is None:
+        out_audio = trim_decoded_audio(out_audio, frames)
     return sampler_outputs(refined, out_audio, video_vae, return_images=return_images, vae_cache=vae_cache,
                            audio_vae=audio_vae, audio_latent=audio_latent, decode_images=decode_images)

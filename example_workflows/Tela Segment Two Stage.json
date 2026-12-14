@@ -1,8 +1,8 @@
 {
   "id": "0bb5a54f-943b-4673-8291-877b135e72c8",
   "revision": 1,
-  "last_node_id": 85,
-  "last_link_id": 73,
+  "last_node_id": 91,
+  "last_link_id": 85,
   "nodes": [
     {
       "id": 7,
@@ -489,7 +489,7 @@
         {
           "name": "width",
           "type": "INT",
-          "link": null,
+          "link": 75,
           "widget": {
             "name": "width"
           }
@@ -497,7 +497,7 @@
         {
           "name": "height",
           "type": "INT",
-          "link": null,
+          "link": 76,
           "widget": {
             "name": "height"
           }
@@ -505,7 +505,7 @@
         {
           "name": "length",
           "type": "INT",
-          "link": null,
+          "link": 77,
           "widget": {
             "name": "length"
           }
@@ -532,12 +532,12 @@
       "widgets_values": [
         960,
         544,
-        141
+        124
       ],
       "widgets_values_named": {
         "width": 960,
         "height": 544,
-        "length": 141
+        "length": 124
       },
       "color": "#24505a",
       "bgcolor": "#192f38"
@@ -935,7 +935,7 @@
         {
           "name": "width",
           "type": "INT",
-          "link": null,
+          "link": 79,
           "widget": {
             "name": "width"
           }
@@ -943,7 +943,7 @@
         {
           "name": "height",
           "type": "INT",
-          "link": null,
+          "link": 83,
           "widget": {
             "name": "height"
           }
@@ -1575,7 +1575,7 @@
         {
           "name": "width",
           "type": "INT",
-          "link": null,
+          "link": 80,
           "widget": {
             "name": "width"
           }
@@ -1583,7 +1583,7 @@
         {
           "name": "height",
           "type": "INT",
-          "link": null,
+          "link": 84,
           "widget": {
             "name": "height"
           }
@@ -1940,12 +1940,12 @@
       "widgets_values": [
         "t",
         12,
-        30
+        25
       ],
       "widgets_values_named": {
         "dim": "t",
         "index": 12,
-        "amount": 30
+        "amount": 25
       },
       "color": "#265044",
       "bgcolor": "#1c332e"
@@ -2064,11 +2064,11 @@
       },
       "widgets_values": [
         1.625,
-        4.25
+        3.5416666666666665
       ],
       "widgets_values_named": {
         "start_index": 1.625,
-        "duration": 4.25
+        "duration": 3.5416666666666665
       },
       "color": "#483c5a",
       "bgcolor": "#2b2635"
@@ -2470,7 +2470,7 @@
         {
           "name": "width",
           "type": "INT",
-          "link": null,
+          "link": 81,
           "widget": {
             "name": "width"
           }
@@ -2478,7 +2478,7 @@
         {
           "name": "height",
           "type": "INT",
-          "link": null,
+          "link": 85,
           "widget": {
             "name": "height"
           }
@@ -2833,12 +2833,12 @@
       "widgets_values": [
         "t",
         12,
-        30
+        25
       ],
       "widgets_values_named": {
         "dim": "t",
         "index": 12,
-        "amount": 30
+        "amount": 25
       },
       "color": "#265044",
       "bgcolor": "#1c332e"
@@ -2957,11 +2957,11 @@
       },
       "widgets_values": [
         1.625,
-        4.25
+        3.5416666666666665
       ],
       "widgets_values_named": {
         "start_index": 1.625,
-        "duration": 4.25
+        "duration": 3.5416666666666665
       },
       "color": "#483c5a",
       "bgcolor": "#2b2635"
@@ -3228,7 +3228,7 @@
     {
       "id": 54,
       "type": "SaveVideo",
-      "title": "面包店快递员   ·   1920 × 1088",
+      "title": "面包店快递员  /  Bakery walk",
       "pos": [
         2813,
         1970
@@ -3359,7 +3359,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "一采 Pika 6 步，二采 TaoMate 3 步。二采继承对应段一采音轨。\n\n修改输出尺寸时，将 A、B、C 三处放大节点设置为相同尺寸。模型和 LoRA 在左侧分别选择。\n\nUse Pika for the first six steps and TaoMate for a separate three-step refinement pass. The second pass keeps the original audio. Select the model and LoRA for each pass on the left. Set the same output size on all three upscale nodes."
+        "一采 Pika 6 步，二采 TaoMate 3 步。二采继承对应段一采音轨。\n\nA、B、C 共用左侧画布，二采宽高自动翻倍。模型和 LoRA 在左侧分别选择。\n\nUse Pika for the first six steps and TaoMate for a separate three-step refinement pass. The second pass keeps the original audio. Select the model and LoRA for each pass on the left. All three segments use twice the canvas width and height for refinement."
       ],
       "title": "独立二采  /  TaoMate refinement",
       "color": "#374351",
@@ -3371,7 +3371,7 @@
       "type": "MarkdownNote",
       "pos": [
         0,
-        40
+        1430
       ],
       "size": [
         580,
@@ -3395,7 +3395,7 @@
       "type": "MarkdownNote",
       "pos": [
         0,
-        624
+        2014
       ],
       "size": [
         580,
@@ -3407,7 +3407,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "**默认每段 141 帧，重叠 39 帧，24 fps。** A 完整保留，B、C 各追加 102 帧。\n\n**At 24 fps, each 141-frame segment overlaps by 39 frames.** Keep all of A and append 102 frames each from B and C.\n\n### 画面为什么取 30 个时间步？ / Why keep 30 latent time steps?\n\nH3 将前 5 帧编码成 2 个时间步，之后每 17 帧对应 5 步。141 帧共 42 步，前 39 帧占 12 步。LatentCut 沿 t 轴跳过 12 步，取剩下的 **30 步**，对应新增的 102 帧。\n\nH3 encodes the first 5 frames as 2 time steps, then adds 5 steps per 17 frames. Each segment has 42 steps. LatentCut skips the first 12 along the t axis and keeps **30 steps** for the 102 new frames.\n\n视频时间步与 Pika 的 6 步采样无关。Latent time steps are independent of Pika’s six sampling steps.\n\n### 音频如何裁切？ / How much audio is trimmed?\n\nB、C 各跳过 39 ÷ 24 = **1.625 秒**，保留 102 ÷ 24 = **4.25 秒**。即使只续画面或只续声音，音画也要同步裁切。\n\nFor B and C, skip **1.625 seconds** (39 ÷ 24) and keep **4.25 seconds** (102 ÷ 24). Trim both tracks together even when only one carries over.\n\n**成片 / Output**　141 + 102 + 102 = 345 帧 / frames · 14.375 秒 / seconds\n\n修改段长或重叠量后自动重算。Trim values update when the segment length or overlap changes."
+        "**默认每段 124 帧，重叠 39 帧，24 fps。** A 完整保留，B、C 各追加 85 帧。\n\n**At 24 fps, each segment has 124 frames.** Keep all of A. With 39 frames of overlap, B and C each add 85 frames.\n\n### 为什么取 25 个时间步？ / Why keep 25 latent time steps?\n\nH3 将前 5 帧编码成 2 个时间步，之后每 17 帧对应 5 步。124 帧共 37 步，前 39 帧占 12 步。LatentCut 跳过 12 步，保留 **25 步**。这些时间步与 Pika 的 6 步采样无关。\n\nH3 encodes the first 5 frames as 2 time steps and adds 5 steps per 17 frames. LatentCut skips 12 of 37 steps and keeps **25**. These time steps are independent of Pika’s six sampling steps.\n\n### 音频裁切 / Audio trim\n\nB、C 各跳过 39 ÷ 24 = **1.625 秒**，保留 85 ÷ 24 ≈ **3.542 秒**。修改段长或重叠量后，音画裁切自动更新。\n\nFor B and C, skip **1.625 s** and keep about **3.542 s**. Audio and video trims follow segment length and overlap.\n\n**成片 / Output**　124 + 85 + 85 = 294 帧 / frames · 12.25 秒 / seconds"
       ],
       "title": "画面与音频裁切  /  Video and audio trims",
       "color": "#24505a",
@@ -3419,7 +3419,7 @@
       "type": "MarkdownNote",
       "pos": [
         0,
-        1081
+        2471
       ],
       "size": [
         580,
@@ -3437,6 +3437,332 @@
       "color": "#24505a",
       "bgcolor": "#192f38",
       "order": 35
+    },
+    {
+      "id": 86,
+      "type": "ResolutionSelector",
+      "pos": [
+        22,
+        100
+      ],
+      "size": [
+        536,
+        160
+      ],
+      "flags": {},
+      "order": 36,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.0",
+        "Node name for S&R": "ResolutionSelector"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            75,
+            78
+          ]
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            76,
+            82
+          ]
+        }
+      ],
+      "widgets_values": [
+        "16:9 (Widescreen)",
+        0.5,
+        32
+      ],
+      "widgets_values_named": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 0.5,
+        "multiple": 32
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b",
+      "title": "画面比例与像素  /  Resolution"
+    },
+    {
+      "id": 87,
+      "type": "PrimitiveFloat",
+      "pos": [
+        22,
+        337
+      ],
+      "size": [
+        536,
+        74
+      ],
+      "flags": {},
+      "order": 37,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            74
+          ]
+        }
+      ],
+      "title": "每段秒数  /  Seconds per segment",
+      "widgets_values": [
+        5
+      ],
+      "widgets_values_named": {
+        "value": 5
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b"
+    },
+    {
+      "id": 88,
+      "type": "ComfyMathExpression",
+      "pos": [
+        22,
+        817
+      ],
+      "size": [
+        536,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 38,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 74
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            77
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      ],
+      "widgets_values_named": {
+        "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      },
+      "title": "H3 帧数 / Frames"
+    },
+    {
+      "id": 89,
+      "type": "ComfyMathExpression",
+      "pos": [
+        22,
+        1030
+      ],
+      "size": [
+        536,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 39,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 78
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            79,
+            80,
+            81
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "a * 2"
+      ],
+      "widgets_values_named": {
+        "expression": "a * 2"
+      },
+      "title": "二采宽 / Width ×2"
+    },
+    {
+      "id": 90,
+      "type": "ComfyMathExpression",
+      "pos": [
+        22,
+        1243
+      ],
+      "size": [
+        536,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 40,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 82
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            83,
+            84,
+            85
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "a * 2"
+      ],
+      "widgets_values_named": {
+        "expression": "a * 2"
+      },
+      "title": "二采高 / Height ×2"
+    },
+    {
+      "id": 91,
+      "type": "Note",
+      "pos": [
+        22,
+        494
+      ],
+      "size": [
+        536,
+        242
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n二采宽高自动翻倍。\n重叠帧数须小于每段帧数。\n\nChoose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).\nThe second pass doubles both dimensions.\nKeep overlap shorter than each segment."
+      ],
+      "title": "使用说明  /  Quick guide",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 41
     }
   ],
   "links": [
@@ -4023,9 +4349,117 @@
       36,
       2,
       "FLOAT"
+    ],
+    [
+      74,
+      87,
+      0,
+      88,
+      1,
+      "FLOAT"
+    ],
+    [
+      75,
+      86,
+      0,
+      5,
+      0,
+      "INT"
+    ],
+    [
+      76,
+      86,
+      1,
+      5,
+      1,
+      "INT"
+    ],
+    [
+      77,
+      88,
+      1,
+      5,
+      2,
+      "INT"
+    ],
+    [
+      78,
+      86,
+      0,
+      89,
+      1,
+      "INT"
+    ],
+    [
+      79,
+      89,
+      1,
+      12,
+      2,
+      "INT"
+    ],
+    [
+      80,
+      89,
+      1,
+      22,
+      2,
+      "INT"
+    ],
+    [
+      81,
+      89,
+      1,
+      32,
+      2,
+      "INT"
+    ],
+    [
+      82,
+      86,
+      1,
+      90,
+      1,
+      "INT"
+    ],
+    [
+      83,
+      90,
+      1,
+      12,
+      3,
+      "INT"
+    ],
+    [
+      84,
+      90,
+      1,
+      22,
+      3,
+      "INT"
+    ],
+    [
+      85,
+      90,
+      1,
+      32,
+      3,
+      "INT"
     ]
   ],
   "groups": [
+    {
+      "id": 8,
+      "title": "视频规格  /  Video Settings",
+      "bounding": [
+        0,
+        0,
+        580,
+        1325
+      ],
+      "color": "#395994",
+      "flags": {}
+    },
     {
       "id": 1,
       "title": "01   一采与二采独立模型",
@@ -4108,10 +4542,10 @@
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.91,
+      "scale": 0.69,
       "offset": [
-        115,
-        132
+        65,
+        65
       ]
     }
   },

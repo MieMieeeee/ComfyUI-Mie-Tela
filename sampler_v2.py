@@ -7,7 +7,7 @@ from comfy_api.latest import io
 
 from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
 from .nodes import TelaLoRAStack, TelaRuntimeNode, ref2va_inputs
-from .refine_request import AUDIO_SHIFT, H3_FPS, h3_audio_steps, split_latents, video_geometry
+from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_latents, video_geometry
 from .residency import normalize_residency
 from .sampler_node import (
     ATTENTION_MODES, BASE_VRAM_BUDGETS, ResidencyPolicyInput, additional_reference_audio_input,
@@ -253,8 +253,7 @@ class TelaPrepareContinuation(io.ComfyNode):
             from comfy.nested_tensor import NestedTensor
 
             target_video, audio = split_latents(target_av)
-            if (target_video.shape != target.shape or audio is None
-                    or audio.shape[-1] != h3_audio_steps(history_frames + new_frames)):
+            if target_video.shape != target.shape or not matches_audio_grid(audio, history_frames + new_frames):
                 raise ValueError("Target AV must match this shot's canvas and total frame count, and contain its audio latent.")
             if keep_target_video:
                 target[:, :, history_steps:] = target_video[:, :, history_steps:]

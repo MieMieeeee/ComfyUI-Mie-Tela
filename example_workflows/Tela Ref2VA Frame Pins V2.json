@@ -1,8 +1,8 @@
 {
   "id": "5876e698-a6df-458e-b65f-2a53cd3f1e2a",
   "revision": 0,
-  "last_node_id": 32,
-  "last_link_id": 23,
+  "last_node_id": 36,
+  "last_link_id": 27,
   "nodes": [
     {
       "id": 1,
@@ -293,7 +293,32 @@
       "properties": {
         "Node name for S&R": "EmptyMiniMaxH3LatentAV"
       },
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "link": 25,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": 26,
+          "widget": {
+            "name": "height"
+          }
+        },
+        {
+          "name": "length",
+          "type": "INT",
+          "link": 27,
+          "widget": {
+            "name": "length"
+          }
+        }
+      ],
       "outputs": [
         {
           "color_off": null,
@@ -314,16 +339,16 @@
           ]
         }
       ],
-      "title": "H3 segment length (frames)",
+      "title": "每段画布 · 24 fps",
       "widgets_values": [
-        480,
-        288,
-        39
+        960,
+        544,
+        124
       ],
       "widgets_values_named": {
-        "width": 480,
-        "height": 288,
-        "length": 39
+        "width": 960,
+        "height": 544,
+        "length": 124
       }
     },
     {
@@ -1620,6 +1645,188 @@
       },
       "color": "#432",
       "bgcolor": "#653"
+    },
+    {
+      "id": 33,
+      "type": "ResolutionSelector",
+      "pos": [
+        -436,
+        140
+      ],
+      "size": [
+        394,
+        160
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.0",
+        "Node name for S&R": "ResolutionSelector"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            25
+          ]
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            26
+          ]
+        }
+      ],
+      "widgets_values": [
+        "16:9 (Widescreen)",
+        0.5,
+        32
+      ],
+      "widgets_values_named": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 0.5,
+        "multiple": 32
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b",
+      "title": "画面比例与像素  /  Resolution"
+    },
+    {
+      "id": 34,
+      "type": "PrimitiveFloat",
+      "pos": [
+        -436,
+        377
+      ],
+      "size": [
+        394,
+        74
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            24
+          ]
+        }
+      ],
+      "title": "每段秒数  /  Seconds per segment",
+      "widgets_values": [
+        5
+      ],
+      "widgets_values_named": {
+        "value": 5
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b"
+    },
+    {
+      "id": 35,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -436,
+        824
+      ],
+      "size": [
+        394,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 18,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 24
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            27
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      ],
+      "widgets_values_named": {
+        "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      },
+      "title": "H3 帧数 / Frames"
+    },
+    {
+      "id": 36,
+      "type": "Note",
+      "pos": [
+        -436,
+        534
+      ],
+      "size": [
+        394,
+        210
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "选择比例、百万像素和每段时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n重叠帧数须小于每段帧数。\n\nChoose a ratio, megapixels and seconds per segment. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).\nKeep overlap shorter than each segment."
+      ],
+      "title": "使用说明  /  Quick guide",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 19
     }
   ],
   "links": [
@@ -1806,18 +2013,63 @@
       31,
       0,
       "VIDEO"
+    ],
+    [
+      24,
+      34,
+      0,
+      35,
+      1,
+      "FLOAT"
+    ],
+    [
+      25,
+      33,
+      0,
+      5,
+      0,
+      "INT"
+    ],
+    [
+      26,
+      33,
+      1,
+      5,
+      1,
+      "INT"
+    ],
+    [
+      27,
+      35,
+      1,
+      5,
+      2,
+      "INT"
     ]
   ],
   "floatingLinks": null,
-  "groups": [],
+  "groups": [
+    {
+      "id": 1,
+      "title": "视频规格  /  Video Settings",
+      "bounding": [
+        -458,
+        40,
+        438,
+        860
+      ],
+      "color": "#395994",
+      "flags": {}
+    }
+  ],
   "definitions": null,
   "config": {},
   "extra": {
     "ds": {
       "scale": 0.36,
       "offset": [
-        40,
-        45
+        523,
+        25
       ]
     },
     "reroutes": null,

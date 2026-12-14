@@ -1,8 +1,8 @@
 {
   "id": "1a18af70-648d-45b9-b53c-8dcaf80733ce",
   "revision": 0,
-  "last_node_id": 24,
-  "last_link_id": 37,
+  "last_node_id": 28,
+  "last_link_id": 41,
   "nodes": [
     {
       "id": 1,
@@ -728,7 +728,7 @@
           "widget": {
             "name": "width"
           },
-          "link": null
+          "link": 39
         },
         {
           "color_off": null,
@@ -745,7 +745,7 @@
           "widget": {
             "name": "height"
           },
-          "link": null
+          "link": 40
         },
         {
           "color_off": null,
@@ -762,7 +762,7 @@
           "widget": {
             "name": "length"
           },
-          "link": null
+          "link": 41
         }
       ],
       "outputs": [
@@ -786,15 +786,16 @@
         }
       ],
       "widgets_values": [
-        480,
-        864,
-        73
+        544,
+        960,
+        124
       ],
       "widgets_values_named": {
-        "width": 480,
-        "height": 864,
-        "length": 73
-      }
+        "width": 544,
+        "height": 960,
+        "length": 124
+      },
+      "title": "H3 · 24 fps"
     },
     {
       "id": 14,
@@ -2359,6 +2360,188 @@
         "preview_fps": 12,
         "preview_decoder": "Latent2RGB"
       }
+    },
+    {
+      "id": 25,
+      "type": "ResolutionSelector",
+      "pos": [
+        -436,
+        140
+      ],
+      "size": [
+        394,
+        160
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.0",
+        "Node name for S&R": "ResolutionSelector"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            39
+          ]
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            40
+          ]
+        }
+      ],
+      "widgets_values": [
+        "9:16 (Portrait Widescreen)",
+        0.5,
+        32
+      ],
+      "widgets_values_named": {
+        "aspect_ratio": "9:16 (Portrait Widescreen)",
+        "megapixels": 0.5,
+        "multiple": 32
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b",
+      "title": "画面比例与像素  /  Resolution"
+    },
+    {
+      "id": 26,
+      "type": "PrimitiveFloat",
+      "pos": [
+        -436,
+        377
+      ],
+      "size": [
+        394,
+        74
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            38
+          ]
+        }
+      ],
+      "title": "时长（秒）  /  Duration (s)",
+      "widgets_values": [
+        5
+      ],
+      "widgets_values_named": {
+        "value": 5
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b"
+    },
+    {
+      "id": 27,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -436,
+        824
+      ],
+      "size": [
+        394,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 20,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 38
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            41
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      ],
+      "widgets_values_named": {
+        "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      },
+      "title": "H3 帧数 / Frames"
+    },
+    {
+      "id": 28,
+      "type": "Note",
+      "pos": [
+        -436,
+        534
+      ],
+      "size": [
+        394,
+        210
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+      ],
+      "title": "使用说明  /  Quick guide",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 21
     }
   ],
   "links": [
@@ -2505,10 +2688,54 @@
       18,
       4,
       "MIE_TELA_LORA_STACK"
+    ],
+    [
+      38,
+      26,
+      0,
+      27,
+      1,
+      "FLOAT"
+    ],
+    [
+      39,
+      25,
+      0,
+      9,
+      0,
+      "INT"
+    ],
+    [
+      40,
+      25,
+      1,
+      9,
+      1,
+      "INT"
+    ],
+    [
+      41,
+      27,
+      1,
+      9,
+      2,
+      "INT"
     ]
   ],
   "floatingLinks": null,
   "groups": [
+    {
+      "id": 7,
+      "title": "视频规格  /  Video Settings",
+      "bounding": [
+        -458,
+        40,
+        438,
+        860
+      ],
+      "color": "#395994",
+      "flags": {}
+    },
     {
       "id": 1,
       "title": "Sampler Options",
@@ -2920,8 +3147,8 @@
     "ds": {
       "scale": 0.66,
       "offset": [
-        80,
-        52
+        523,
+        25
       ]
     }
   },

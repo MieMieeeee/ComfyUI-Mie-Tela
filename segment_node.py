@@ -10,7 +10,9 @@ from comfy_execution.graph_utils import ExecutionBlocker
 from .backend import H3_FPS
 from .nodes import AUDIO_VAE, TelaRuntimeNode
 from .refine_node import audio_continuation_path
-from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, h3_audio_steps, silent_audio, split_latents, video_geometry
+from .refine_request import (
+    AUDIO_SHIFT, VIDEO_SHIFT, h3_audio_steps, matches_audio_grid, silent_audio, split_latents, video_geometry,
+)
 from .sampler_node import load_vae, ordered_reference_audio, sample_h3
 from .sampler_v2 import (
     CATEGORY, FL2VAReferences, Ref2VAReferences, TelaModel, TelaOptions, TelaPrepareContinuation,
@@ -53,7 +55,7 @@ def _preflight(samples, start_from, previous, history_frames, continuation_model
     if continuation_model is not None and (not initial or previous is None):
         raise ValueError("continuation_model is only for a first pass with previous video history.")
     if original_audio is not None:
-        if initial or audio is None or audio.shape[-1] != h3_audio_steps(frames):
+        if initial or not matches_audio_grid(audio, frames):
             raise ValueError("original_audio requires an input AV latent with matching audio steps.")
         wave = original_audio.get("waveform") if isinstance(original_audio, dict) else None
         rate = original_audio.get("sample_rate") if isinstance(original_audio, dict) else None
@@ -73,14 +75,14 @@ def _preflight(samples, start_from, previous, history_frames, continuation_model
         if (history_frames < 5 or (history_frames - 5) % 17 or history_frames > available
                 or history_frames >= frames):
             raise ValueError("history_frames must fit previous, use 5 + 17k and leave at least 17 new frames.")
-        if not initial and (audio is None or audio.shape[-1] != h3_audio_steps(frames)):
+        if not initial and not matches_audio_grid(audio, frames):
             raise ValueError("Refining a continuation requires the upscaled target AV latent.")
     return frames
 
 
 def previous_sound(previous):
     prior, sound = split_latents(previous)
-    if sound is None or sound.shape[-1] != h3_audio_steps(video_geometry(prior)[2]):
+    if not matches_audio_grid(sound, video_geometry(prior)[2]):
         raise ValueError("For audio continuation connect the previous segment's av_latent to previous.")
     return sound
 
@@ -124,7 +126,8 @@ def audio_history_target(previous, sound, samples, frames, history_frames, inclu
     from comfy.nested_tensor import NestedTensor
 
     video, _ = split_latents(samples)
-    steps = h3_audio_steps(history_frames)
+    # A whole archived segment can contain one fewer tick than a new canvas.
+    steps = min(h3_audio_steps(history_frames), sound.shape[-1])
     audio = sound.new_zeros((1, 32, 2, h3_audio_steps(frames)))
     audio[..., :steps] = sound[..., -steps:]
     target = {"samples": NestedTensor((torch.zeros_like(video), audio))}

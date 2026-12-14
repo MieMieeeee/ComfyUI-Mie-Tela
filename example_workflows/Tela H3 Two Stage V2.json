@@ -1,8 +1,8 @@
 {
   "id": "1227af6a-14bc-4204-a947-bd4ca3fabb57",
   "revision": 0,
-  "last_node_id": 17,
-  "last_link_id": 18,
+  "last_node_id": 23,
+  "last_link_id": 26,
   "nodes": [
     {
       "id": 1,
@@ -29,7 +29,7 @@
           "widget": {
             "name": "width"
           },
-          "link": null
+          "link": 20
         },
         {
           "localized_name": "高度",
@@ -38,7 +38,7 @@
           "widget": {
             "name": "height"
           },
-          "link": null
+          "link": 21
         },
         {
           "localized_name": "长度",
@@ -47,7 +47,7 @@
           "widget": {
             "name": "length"
           },
-          "link": null
+          "link": 22
         }
       ],
       "outputs": [
@@ -61,15 +61,16 @@
         }
       ],
       "widgets_values": [
-        320,
-        192,
-        73
+        960,
+        544,
+        124
       ],
       "widgets_values_named": {
-        "width": 320,
-        "height": 192,
-        "length": 73
-      }
+        "width": 960,
+        "height": 544,
+        "length": 124
+      },
+      "title": "H3 · 24 fps"
     },
     {
       "id": 2,
@@ -1008,7 +1009,7 @@
           "widget": {
             "name": "width"
           },
-          "link": null
+          "link": 24
         },
         {
           "localized_name": "高度",
@@ -1017,7 +1018,7 @@
           "widget": {
             "name": "height"
           },
-          "link": null
+          "link": 26
         }
       ],
       "outputs": [
@@ -1031,12 +1032,12 @@
         }
       ],
       "widgets_values": [
-        480,
-        288
+        1920,
+        1088
       ],
       "widgets_values_named": {
-        "width": 480,
-        "height": 288
+        "width": 1920,
+        "height": 1088
       }
     },
     {
@@ -1575,6 +1576,328 @@
         "format.codec": "auto",
         "codec": "auto"
       }
+    },
+    {
+      "id": 18,
+      "type": "ResolutionSelector",
+      "pos": [
+        -436,
+        130
+      ],
+      "size": [
+        394,
+        160
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.0",
+        "Node name for S&R": "ResolutionSelector"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "links": [
+            20,
+            23
+          ]
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": [
+            21,
+            25
+          ]
+        }
+      ],
+      "widgets_values": [
+        "16:9 (Widescreen)",
+        0.5,
+        32
+      ],
+      "widgets_values_named": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 0.5,
+        "multiple": 32
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b",
+      "title": "画面比例与像素  /  Resolution"
+    },
+    {
+      "id": 19,
+      "type": "PrimitiveFloat",
+      "pos": [
+        -436,
+        367
+      ],
+      "size": [
+        394,
+        74
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.30.0",
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            19
+          ]
+        }
+      ],
+      "title": "时长（秒）  /  Duration (s)",
+      "widgets_values": [
+        5
+      ],
+      "widgets_values_named": {
+        "value": 5
+      },
+      "color": "#3a549f",
+      "bgcolor": "#26408b"
+    },
+    {
+      "id": 20,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -436,
+        847
+      ],
+      "size": [
+        394,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 19,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 19
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            22
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      ],
+      "widgets_values_named": {
+        "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17"
+      },
+      "title": "H3 帧数 / Frames"
+    },
+    {
+      "id": 21,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -436,
+        1060
+      ],
+      "size": [
+        394,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 20,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 23
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            24
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "a * 2"
+      ],
+      "widgets_values_named": {
+        "expression": "a * 2"
+      },
+      "title": "二采宽 / Width ×2"
+    },
+    {
+      "id": 22,
+      "type": "ComfyMathExpression",
+      "pos": [
+        -436,
+        1273
+      ],
+      "size": [
+        394,
+        150
+      ],
+      "flags": {
+        "collapsed": true
+      },
+      "order": 21,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "ComfyMathExpression"
+      },
+      "inputs": [
+        {
+          "name": "values",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "a",
+          "name": "values.a",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": 25
+        },
+        {
+          "label": "b",
+          "name": "values.b",
+          "shape": 7,
+          "type": "FLOAT,INT,BOOLEAN",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "INT",
+          "type": "INT",
+          "links": [
+            26
+          ]
+        },
+        {
+          "name": "BOOL",
+          "type": "BOOLEAN",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "a * 2"
+      ],
+      "widgets_values_named": {
+        "expression": "a * 2"
+      },
+      "title": "二采高 / Height ×2"
+    },
+    {
+      "id": 23,
+      "type": "Note",
+      "pos": [
+        -436,
+        524
+      ],
+      "size": [
+        394,
+        242
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n二采宽高自动翻倍。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s).\nThe second pass doubles both dimensions."
+      ],
+      "title": "使用说明  /  Quick guide",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 22
     }
   ],
   "links": [
@@ -1721,9 +2044,85 @@
       17,
       0,
       "VIDEO"
+    ],
+    [
+      19,
+      19,
+      0,
+      20,
+      1,
+      "FLOAT"
+    ],
+    [
+      20,
+      18,
+      0,
+      1,
+      0,
+      "INT"
+    ],
+    [
+      21,
+      18,
+      1,
+      1,
+      1,
+      "INT"
+    ],
+    [
+      22,
+      20,
+      1,
+      1,
+      2,
+      "INT"
+    ],
+    [
+      23,
+      18,
+      0,
+      21,
+      1,
+      "INT"
+    ],
+    [
+      24,
+      21,
+      1,
+      12,
+      2,
+      "INT"
+    ],
+    [
+      25,
+      18,
+      1,
+      22,
+      1,
+      "INT"
+    ],
+    [
+      26,
+      22,
+      1,
+      12,
+      3,
+      "INT"
     ]
   ],
   "groups": [
+    {
+      "id": 7,
+      "title": "视频规格  /  Video Settings",
+      "bounding": [
+        -458,
+        30,
+        438,
+        1325
+      ],
+      "color": "#395994",
+      "flags": {}
+    },
     {
       "id": 1,
       "title": "Stage 1 Options",
@@ -1802,8 +2201,8 @@
     "ds": {
       "scale": 0.6,
       "offset": [
-        105,
-        92
+        523,
+        35
       ]
     },
     "linkExtensions": [

@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.20 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
 
-**Feature snapshot** · 2026-12-13
+**Feature snapshot** · 2026-12-14
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -12,43 +12,81 @@
 
 Generate MiniMax H3 images and video with audio in ComfyUI using the official Tela runtime. **New Windows and Linux installations default to Tela v0.5.20 (cu128), with cu134 also available.** Existing installs keep their selected version. Use **Update Tela** in **Tela Check Runtime** to upgrade. Saved workflows keep their wiring. [Runtime builds](runtime_release.json)
 
+### Key Features
+
+- **FL2VA** generates video with audio from text, a starting image or a pair of first and last frames.
+- **Ref2VA** combines up to nine reference images, one guide video and three independent audio references.
+- **Frame pins** guide specific moments in a Ref2VA clip with images placed at chosen frame numbers.
+- **Acceleration LoRAs** support six-step Pika sampling and stacked adapters with individual strengths.
+- **Native and two-stage upscaling** let you upscale mid-sample or pass an upscaled AV Latent to a second model.
+- **Long video generation** supports automatic or manual windows and audio-video continuation with a new prompt per segment.
+- **Custom sampling** accepts ComfyUI samplers, schedulers and custom `SIGMAS` for supported Tela solvers.
+- **Performance controls** include Spark-H3 attention, model residency and separate VRAM and system RAM budgets.
+- **Live preview** shows one frame or a sequence of frames during first-pass sampling.
+- **MiniMax H3 Image** generates images from text and edits existing images with instructions.
+
+[Full capability matrix and runtime requirements](#capability-matrix)
+
+### Changes in 0.18.2
+
+- Video examples start at 0.5 MP and 5 seconds per segment. Set the ratio and duration on the left. H3 rounds 5 seconds up to 124 frames. For native upscaling, start with Pika 4+2.
+- Audio latents now use the nearest 40 Hz tick, matching Tela and ComfyUI. A 124-frame clip reuses all 207 native audio steps without an extra Audio VAE encode. Continuation replay trims decoded audio that extends past the video.
+- Tela still reads AV latents saved with the old rounding rule. External archive tools should accept both lengths, e.g. 206 steps for a legacy 124-frame take and 207 for a new one.
+
 ### New in 0.18.0
 
 - **[Automatic LoRA mode](#connect-references-and-loras)** chooses `fold` or `branch` for each stage’s checkpoint. You can override each LoRA individually.
 - **[Preload Codecs](#host-memory-and-performance-tips)** lets Tela keep its text encoder and VAEs in system RAM between renders.
 - **[RAM Budget](#host-memory-and-performance-tips)** sets a system memory budget independently of **VRAM Budget**.
 - **[Performance diagnostics](#host-memory-and-performance-tips)** show file-backed weights, encoder evictions and tuning suggestions in the ComfyUI log.
-- **[Example workflows](#example-workflows)** now use `auto` on all 25 LoRA nodes. Your saved workflows keep their selected modes.
+- **[Example workflows](#example-workflows)** now use `auto` on all LoRA nodes. Your saved workflows keep their selected modes.
 
-[Windows results and recommendations](#windows-results-and-recommendations) · [Full capability matrix](#capability-matrix)
+[Windows results and recommendations](#windows-results-and-recommendations)
 
 ### Which workflow should I start with?
 
-**For your first video, start with FL2VA V2.** Select your local model files and LoRA, edit the prompt and run the workflow. The default produces a 512 × 320 video with 124 frames and audio. No input media is required.
+**Start with [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) for a first test.** Select your models and the Pika FL2VA LoRA, then enter a prompt. The `pika_6` preset generates a 960 × 544 video with 124 frames and audio in six steps. No input media is required. For higher resolution, use the same LoRA with **Pika 4+2 native upscaling**.
 
-**Basic generation**
+**Video Settings** on the left controls aspect ratio, megapixels and duration per segment. Keep the multiple at 32. At **0.5 MP**, landscape starts at 960 × 544 and portrait at 544 × 960. **5 seconds** at 24 fps rounds up to 124 frames (about 5.17 s) on the H3 frame grid. If a core node such as `ResolutionSelector` is missing, update ComfyUI.
+
+**Basic video generation**
 
 | Goal | Workflow | How to use it |
 | --- | --- | --- |
-| Generate video from text | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler%20%F0%9F%90%91.json) | Leave both frame inputs disconnected and enter a prompt. |
-| Animate a still or set the first and last frames | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) | Use the same text-to-video workflow. Connect an image to **First Frame** on **Tela FL2VA References**. Connect a second image to **Last Frame** to specify the ending. |
-| Generate video with multiple references | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler%20%F0%9F%90%91.json) | The example connects two images, a guide video and a soundtrack through **Keep Audio**. Replace the media, disconnect unused inputs and update the reference numbers in the prompt. |
-| Generate an image from text | [H3 Image](example_workflows/Tela%20H3%20Image.json) | Create a blue teapot with an H3 Image checkpoint and a 2D image VAE. Set `Steps = 0` for the native schedule. |
-| Edit an image with instructions | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | Load the original as `<Picture 1>`. The example turns a blue teapot bright red. |
+| Generate video from text | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler.json) | Leave both frame inputs disconnected and enter a prompt. |
+| Preview sampling and adjust VRAM usage | FL2VA preview [V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | Keep the same six-step Pika settings and adjust the VRAM budget for your GPU. |
+| Animate a still or set the first and last frames | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | Use the same text-to-video workflow. Connect an image to **First Frame** on **Tela FL2VA References**. Connect a second image to **Last Frame** to specify the ending. |
+| Generate video with multiple references | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler.json) | The example connects two images, a guide video and a soundtrack through **Keep Audio**. Replace the media, disconnect unused inputs and update the reference numbers in the prompt. |
 
-**Upscaling and continuation**
+**Upscaling a single clip**
+
+Open [Tela Pika Native Upscale V2 (recommended 4+2)](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) and switch between the first three modes below in **Tela Native Upscale Settings**. Leave the main sampler at `empty latent` and `denoise = 1`. Native upscaling requires Tela v0.5.20 and uses the same checkpoint and LoRAs for both stages.
+
+| Goal | Mode or workflow | Key settings |
+| --- | --- | --- |
+| Preview the clip at the original resolution | `off` | Run all six Pika steps at the base canvas size. |
+| **Generate a high-resolution clip quickly** | **`M+N`, default 4+2** | Run four steps at low resolution, upscale the latent 2× with LMS, then run two more steps. You can also try 5+1. |
+| Finish the first pass before upscaling and refining | `denoise` | Complete all six steps at low resolution. Adjust `refine_denoise` for the high-resolution pass, starting at `0.2`. |
+| Use the Turbo LoRA | [Tela Native Upscale V2 (Turbo 3+1)](example_workflows/Tela%20Native%20Upscale%20V2.json) | The example pairs the Turbo 8-step LoRA with Euler and runs 3+1 for four steps in total. |
+| Switch checkpoints or LoRAs, or reuse a first pass | [Separate refinement V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Replace the reference image. Run Pika Ref2VA, upscale the AV latent, then refine with TaoMate FL2VA while keeping the first-pass audio. |
+
+**Continuing across segments**
 
 | Goal | Workflow | Key settings |
 | --- | --- | --- |
-| Generate one clip from a reference and switch models for upscaling | [Separate refinement V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Replace the reference image. Run Pika Ref2VA, upscale the AV latent, then refine with TaoMate FL2VA while keeping the first-pass audio. |
-| Generate a higher-resolution clip from one prompt | [Native upscale](example_workflows/Tela%20Native%20Upscale%20V2.json) | Start at low resolution and take the final step at high resolution. The example pairs the Turbo 8-step LoRA with Euler and `M+N` set to 3 and 1 for four steps in total. |
-| Split the six Pika steps across two resolutions | [Pika native upscale](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) | Choose 4+2 or 5+1 in M+N mode. Select LMS or your H3 3D-Conv upscaler. |
 | Change prompts while continuing motion or sound | [Three-segment continuation](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6. The orange node controls both joins. By default, each join carries 39 frames of video and the corresponding audio. |
 | Upscale several segments with a different model or LoRA | [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) | Run six Pika steps, then three TaoMate steps. Keep the first-pass audio. |
 | Guide a new segment with the last few frames of a clip | [Ref2VA frame pins](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | Pin the last N images in a batch to the first N frames of the next clip. The reference video input stays available. |
-| Correct color drift or soften detail | [Color Match and H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | Choose your video and use one or both filters. No Tela runtime or weights required. |
 
 Native upscale and both three-segment examples need no external media. **Windowing** divides one long generation into shorter windows. **Continuation** lets you change the prompt between segments. Each has its own overlap setting.
+
+**Video post-processing and image generation**
+
+| Goal | Workflow | How to use it |
+| --- | --- | --- |
+| Correct color drift or soften detail | [Color Match and H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | Choose your video and use one or both filters. No Tela runtime or weights required. |
+| Generate an image from text | [H3 Image](example_workflows/Tela%20H3%20Image.json) | Create a blue teapot with an H3 Image checkpoint and a 2D image VAE. Set `Steps = 0` for the native schedule. |
+| Edit an image with instructions | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | Load the original as `<Picture 1>`. The example turns a blue teapot bright red. |
 
 ### Capability matrix
 
@@ -138,7 +176,7 @@ For direct video output, choose **Tela FL2VA Sampler** or **Tela Ref2VA Sampler*
 
 **Tela Segment Sampler** lets you select FL2VA or Ref2VA with V2 model, reference and settings nodes. It skips final video decoding and returns `video_latent`, `audio`, `av_latent` and `render_calls`. For continuation, connect `previous` from the same sampling stage and set `history_frames`. The output includes the overlap for downstream trimming, decoding and assembly.
 
-[Open the two-segment Rooftop Chase example](example_workflows/Tela%20Segment%20Sampler%20%F0%9F%90%91.json). Select your local FL2VA weights, 8-step LoRA and FP16 video VAE for decoding. No source footage is needed. Both segments run for 124 frames. A’s `av_latent` feeds B’s `previous`. One integer controls both the history in B and the trim in **Tela Join H3 Segments**. The default 22-frame overlap gives a 226-frame MP4 at 24 fps (9.42 seconds). Try 5 or 39 frames to compare.
+[Open the two-segment Rooftop Chase example](example_workflows/Tela%20Segment%20Sampler.json). Select your local FL2VA weights, 8-step LoRA and FP16 video VAE for decoding. No source footage is needed. Both segments run for 124 frames. A’s `av_latent` feeds B’s `previous`. One integer controls both the history in B and the trim in **Tela Join H3 Segments**. The default 22-frame overlap gives a 226-frame MP4 at 24 fps (9.42 seconds). Try 5 or 39 frames to compare.
 
 **Continue motion with fresh audio.** B defaults to `video_only`. Connect A’s video or AV latent to B’s `previous`. With Tela v0.5.20, shared model settings, drift control set to `off` or `anchor`, and Keep Audio disconnected, B automatically generates picture and sound in one render. The Audio VAE encodes silence for the overlap. Trim the overlap when joining and plan dialogue for the remaining frames.
 
@@ -217,7 +255,9 @@ Expand the advanced controls on **Tela Runtime Settings**. Both stages can share
 | **Preload Codecs** | For generation and native upscaling, `default` respects Tela’s configuration, including `TELA_PRELOAD_CODECS`. Select `on` to ask Tela to retain its text encoder and VAEs in system RAM. Select `off` to disable preloading. ComfyUI manages its own encoders and VAEs separately. |
 | **RAM Budget** | `auto` or an empty field respects Tela’s configuration, including `TELA_RAM_BUDGET`. Enter a value such as `48gb` or `49152mb` to set a system memory budget for Tela. Leave memory for ComfyUI and the OS. **VRAM Budget** controls GPU memory separately. |
 
-Since 0.18.1, independent refinement (`input latent`) and continuation replay use pre-encoded conditions. Replay turns off Tela codec preloading even when the environment enables it. RAM Budget still applies. If you see [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10) on 0.18.0, set Preload Codecs to `off` for refinement until you update.
+**Independent refinement (`input latent`) and replay during continuation** rely on ComfyUI for text encoding and other operations. **RAM Budget** applies only to Tela. **Preload Codecs** cannot keep the text encoder or VAEs loaded by ComfyUI resident in system RAM.
+
+Since 0.18.1, replay automatically disables Tela codec preloading even when the environment enables it. If you see [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10) on 0.18.0, set Preload Codecs to `off` for refinement until you update.
 
 **Reading the logs.** After sampling, check the ComfyUI console for `Memory summary`. It shows only the metrics Tela reported for that run.
 
@@ -310,11 +350,11 @@ Tested **Tela v0.5.20 cu128, H3 ABI 5** on native Linux x86_64 with ComfyUI V9 (
 | Three segments with audio and video continuation | Pika 6, three 90-frame segments, 39-frame overlap at each join | 384 × 224, 192 frames, 8 s |
 | Audio-only and video-only continuation (separate runs) | Pika 6, three 56-frame segments, 22-frame overlap, Release After Run | 320 × 192, 124 frames, 5.167 s video and 5.142 s audio |
 | Three segments with separate refinement | Same lengths and overlaps, `anchor` enabled, three TaoMate steps | 768 × 448, 192 frames, 8 s |
-| Native upscale | `3+1` starting at 384 × 224 | 768 × 448, 39 frames, 1.625 s |
-| Native upscale, default example | `3+1` starting at 960 × 544 | 1920 × 1088, 141 frames, 5.875 s |
+| Turbo native upscale | `3+1` starting at 384 × 224 | 768 × 448, 39 frames, 1.625 s |
+| Turbo native upscale, larger canvas | `3+1` starting at 960 × 544 | 1920 × 1088, 141 frames, 5.875 s |
 | Ref2VA frame pins | Two 39-frame segments with a three-frame overlap | 480 × 288, 75 frames, 3.125 s |
 
-ComfyUI executed the default native upscale example in about **7 min 15 s**. The highest reading for total GPU memory use was **11,399 MiB**, sampled every two seconds. These are results from one run. Speed and memory use vary by system.
+ComfyUI ran the **Turbo 3+1** example starting at 960 × 544 in about **7 min 15 s**. The highest reading for total GPU memory use was **11,399 MiB**, sampled every two seconds. These are results from one run. Speed and memory use vary by system.
 
 Audio and video continuation took one render per first-pass segment. We exported the first pass from the same `anchor` cache used for refinement. The two soundtracks matched byte for byte after decoding to 32 kHz PCM. Both three-segment workflows used one INT8 ConvRot Video VAE file. Their default canvases are larger. To reproduce the smaller test, set the shared canvas to 384 × 224 and 90 frames. For separate refinement, also set all three upscale nodes to 768 × 448.
 
@@ -365,7 +405,7 @@ Both samplers let you select registered weights under **Text Encoder**, **Video 
 | `diffusion_models` | A Tela-compatible H3 FL2VA or Ref2VA video checkpoint. The examples use Pruned INT8. |
 | `text_encoders` | `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` |
 | `vae` | `minimax_h3_video_vae_int8_convrot.safetensors` and `minimax_h3_audio_vae_fp32.safetensors`. |
-| `loras` | Match Pika to FL2VA or Ref2VA. The three-segment examples use Pika FL2VA, with TaoMate for separate refinement. The native upscale example uses FL2VA Turbo 8. |
+| `loras` | Match Pika to FL2VA or Ref2VA. The three-segment examples use Pika FL2VA, with TaoMate for separate refinement. For native upscaling, start with Pika FL2VA (4+2). The Turbo 3+1 example uses FL2VA Turbo 8. |
 | `latent_upscale_models` | `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors` for the two-stage workflow. |
 
 ### Choosing weight formats
@@ -392,7 +432,7 @@ These choices apply to **Tela v0.5.20**. The smallest option minimizes download 
 
 ## Example workflows
 
-Version 0.18.0 includes 21 workflows. The 18 workflows that use LoRAs now select `auto` on all 25 **Tela Add LoRA** nodes. Examples with **Tela Runtime Settings** inherit Tela’s codec preloading and system RAM defaults. To reproduce an earlier example, set **Apply Mode** back to `branch` on the corresponding LoRAs.
+Start with the V2 examples. One V1 starter workflow remains for each of FL2VA and Ref2VA. Saved V1 workflows still work. All **Tela Add LoRA** nodes in the examples use `auto`. To reproduce an earlier example, set **Apply Mode** back to `branch` on the corresponding LoRAs.
 
 ### Tela v0.5.20 · Bakery courier
 
@@ -400,11 +440,11 @@ Both three-segment examples use one **H3 INT8 ConvRot Video VAE** file. The mode
 
 Both three-segment examples pair the Pika FL2VA LoRA with `pika_6` for the first pass (six steps, denoise 1). Use `off` or `anchor` for drift control. To try `dynamic` or `dynamic_anchor`, select an Euler-compatible LoRA and switch all three first-pass samplers to Euler.
 
-Each 141-frame segment spans 42 video latent time steps. B and C each skip 12 steps for the 39-frame overlap and append the remaining 30 steps (102 frames). At 24 fps, each audio trim skips 1.625 seconds and keeps 4.25 seconds. The settings node on the left calculates both trims.
+Each 124-frame segment spans 37 video latent time steps. B and C each skip 12 steps for the 39-frame overlap and append the remaining 25 steps (85 frames). At 24 fps, each audio trim skips 1.625 seconds and keeps about 3.542 seconds. The settings node on the left calculates both trims.
 
-- [Three-segment continuation](example_workflows/Tela%20Segment%20Continuation.json) defaults to `audio_video`. Change **Tela Continuation Settings** once for both B and C. Use `video_only` to continue motion or `audio_only` to continue sound with fresh pictures and no drift controls. Three 141-frame segments with 39-frame overlaps yield 345 frames. Video and audio trims follow the overlap.
-- [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) starts with `anchor`. The three-step TaoMate pass keeps each segment’s original audio. Set all three upscale nodes to the same output dimensions.
-- [Single-segment native upscale](example_workflows/Tela%20Native%20Upscale%20V2.json) connects **Tela Native Upscale Settings** to the V2 sampler’s `options`. Select `M+N` to set the step counts before and after upscaling. Mode `denoise` completes the sampler’s full schedule before refining at `refine_denoise`. Set `off` to render at the original size. Use `empty latent` and leave the sampler’s denoise at 1. Both stages share the model and LoRAs.
+- [Three-segment continuation](example_workflows/Tela%20Segment%20Continuation.json) defaults to `audio_video`. Change **Tela Continuation Settings** once for both B and C. Use `video_only` to continue motion or `audio_only` to continue sound with fresh pictures and no drift controls. Three 124-frame segments with 39-frame overlaps yield 294 frames (12.25 s). Video and audio trims follow the overlap.
+- [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) starts with `anchor`. The three-step TaoMate pass keeps each segment’s original audio. All three upscale nodes automatically double the width and height selected in **Video Settings**.
+- [Pika 4+2 native upscaling](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) connects **Tela Native Upscale Settings** to the V2 sampler’s `options`. Select `M+N` to set the step counts before and after upscaling. Mode `denoise` completes the sampler’s full schedule before refining at `refine_denoise`. Set `off` to render at the original size. Use `empty latent` and leave the sampler’s denoise at 1. Both stages share the model and LoRAs.
 
 Both upscale examples need H3 3D-Conv weights under `models/latent_upscale_models`. Use separate refinement to reuse a saved AV latent or switch models between passes.
 
@@ -427,21 +467,23 @@ For your own image, describe the object, the change and what to preserve. The no
 
 [![The loaded blue teapot, Tela Image edit prompt and red teapot result in ComfyUI](assets/tela-h3-image-edit.png)](assets/tela-h3-image-edit.png)
 
-| Workflow | V1 | V2 |
-| --- | --- | --- |
-| **FL2VA generation.** Generate and save a clip from text. Connect a first or last frame if needed. | [V1 workflow](example_workflows/Tela%20FL2VA%20Sampler%20%F0%9F%90%91.json) | [V2 workflow](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) |
-| **FL2VA live preview and VRAM budget.** Try the `7230mb` custom budget. Set **Preview Frames** above 1 for an animated preview. | [V1 workflow](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget.json) | [V2 workflow](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) |
-| **Ref2VA multimodal references.** Stack two LoRAs and connect two images, a guide video and a soundtrack through **Keep Audio**. | [V1 workflow](example_workflows/Tela%20Ref2VA%20Sampler%20%F0%9F%90%91.json) | [V2 workflow](example_workflows/Tela%20Ref2VA%20Sampler%20V2%20%F0%9F%90%91.json) |
-| **Ref2VA with three audio references.** Use `res_multistep`, custom SIGMAS and the matching Ref2V four-step LoRA. | [V1 workflow](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override.json) | [V2 workflow](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) |
-| **H3 two-stage upscaling.** Run Pika Ref2VA, upscale the AV Latent with the H3 3D upscaler and refine with TaoMate FL2VA. The final video keeps the first-pass audio. | [V1 workflow](example_workflows/Tela%20H3%20Two%20Stage.json) | [V2 workflow](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) |
-| **Ref2VA first and last frames with two-stage upscaling.** Use two picture references in both passes and lock the first and last frames in Stage 1. Upscale the AV Latent from 480 × 864 to 640 × 1152 before refinement, keeping the first-pass audio. Requires Tela v0.5.8 or newer. | [V1 workflow](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage.json) | [V2 workflow](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) |
+### Video sampling examples
+
+| Workflow | What it demonstrates |
+| --- | --- |
+| [FL2VA generation V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | Generate and save a clip from text. Connect a first or last frame if needed. |
+| [FL2VA live preview and VRAM budget V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | Try the `7230mb` custom budget. Set **Preview Frames** above 1 for an animated preview. |
+| [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | Stack two LoRAs and connect two images, a guide video and a soundtrack through **Keep Audio**. |
+| [Ref2VA with three audio references V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | Use `res_multistep`, custom SIGMAS and the matching Ref2V four-step LoRA. |
+| [H3 two-stage upscaling V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Run Pika Ref2VA, upscale the AV Latent with the H3 3D upscaler and refine with TaoMate FL2VA. The final video keeps the first-pass audio. |
+| [Ref2VA first and last frames with two-stage upscaling V2](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) | Use two picture references in both passes and lock the first and last frames in Stage 1. The first and last frame crops follow the canvas. Upscale the AV Latent from 544 × 960 to 1088 × 1920 before refinement, keeping the first-pass audio. Requires Tela v0.5.8 or newer. |
 
 After importing, select the model files and reference media available on your machine. For a new video size, use dimensions divisible by 32 and a frame count of `17 × n + 5`.
 
 ### Two-stage wiring
 
-1. **Stage 1.** Connect **Empty MiniMax H3 AV Latent** to **Tela Ref2VA Sampler 🐑** and select `empty latent`. The example uses `pika_6`, denoise 1.0, and an external Pika LoRA.
-2. **Stage 2.** Connect the first sampler's **AV Latent** through **MiniMax H3 Latent Upscale With Model** to **Tela FL2VA Sampler 🐑** with `input latent`. The upscaler carries the audio latent through, and Stage 2 keeps it fixed while refining the picture. The example uses Euler with 3 steps, denoise 0.2, and an external TaoMate LoRA. In **Create Video**, connect the Stage 2 images and the first sampler's original **AUDIO** output.
+1. **Stage 1.** Connect **Empty MiniMax H3 AV Latent** to **Tela Ref2VA Sampler V2 🐑** and select `empty latent`. The example uses `pika_6`, denoise 1.0, and an external Pika LoRA.
+2. **Stage 2.** Connect the first sampler's **AV Latent** through **MiniMax H3 Latent Upscale With Model** to **Tela FL2VA Sampler V2 🐑** with `input latent`. The upscaler carries the audio latent through, and Stage 2 keeps it fixed while refining the picture. The example uses Euler with 3 steps, denoise 0.2, and an external TaoMate LoRA. In **Create Video**, connect the Stage 2 images and the first sampler's original **AUDIO** output.
 
 The first-and-last-frame example uses **Ref2VA** for both passes. Replace the two endpoint images and the two reference pictures. Leave the first and last frame inputs disconnected in Stage 2 for a smoother transition between the endpoints and adjacent frames. In V2, use a separate **Tela Ref2VA References** node for each pass.
 

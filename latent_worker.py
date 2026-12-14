@@ -768,8 +768,7 @@ def render(job, output, session=None):
                 audio = np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2)
                 audio_rate = result.audio_rate
             else:
-                steps = max(1, (result.frame_count * 5) // 3)
-                audio = np.zeros((steps * 800, 2), dtype=np.float32)
+                audio = np.zeros((round(result.frame_count * 32000 / 24), 2), dtype=np.float32)
                 audio_rate = 32000
             data = dict(latent=latent, audio=audio, audio_rate=audio_rate)
             if job.get("return_audio_steps"):

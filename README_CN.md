@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.20 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20)
 
-**功能快照** · 2026-12-13
+**功能快照** · 2026-12-14
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -12,43 +12,81 @@
 
 把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows 和 Linux 新安装默认使用 Tela v0.5.20（cu128），也可选 cu134。** 已安装的版本保留。可在 **Tela Check Runtime** 中选择 **Update Tela**，旧工作流无需重新接线。[运行时清单](runtime_release.json)
 
+### 核心功能
+
+- **FL2VA 有声视频生成** 支持文生视频、图生视频和首尾帧控制。
+- **Ref2VA 全能参考** 最多可接 9 张参考图、1 路引导视频和 3 路独立参考音频。
+- **多帧钉帧** 可在 Ref2VA 中指定帧号，用参考图控制关键时刻的画面。
+- **加速 LoRA** 支持 Pika 六步采样，也可串联多个 LoRA 并分别设置强度。
+- **原生放大与二采放大** 可在采样中途放大，也可放大 AV Latent 后换模型二采。
+- **长视频生成** 支持自动或手动分窗，也可逐段更换提示词，续接上一段的画面和声音。
+- **自定义采样** 可为 Tela 支持的采样算法接入 ComfyUI 采样器、调度器和自定义 `SIGMAS`。
+- **性能调优** 支持 Spark-H3 注意力优化、模型常驻，以及独立的显存和系统内存预算。
+- **实时预览** 可在一采过程中查看单帧画面或连续多帧动作。
+- **MiniMax H3 Image** 支持文生图和按指令编辑已有图片。
+
+[查看完整功能与运行时版本要求](#功能与版本支持)
+
+### 0.18.2 更新
+
+- 视频示例默认 0.5 MP、每段 5 秒。可在左侧改比例和秒数。按 H3 规则，5 秒生成 124 帧。推荐用 Pika 4+2 原生放大。
+- 音频 latent 步数与 Tela 和 ComfyUI 一致，按最接近的 40 Hz 时间步计算。124 帧可直接复用 207 步原生音频，避免多余的 Audio VAE 编码。续接回放解码后会裁去超出画面时长的音频。
+- Tela 可读取旧版向下取整的 AV 存档。外部存档工具需要兼容两种步数，例如 124 帧的旧存档为 206 步，新结果为 207 步。
+
 ### 0.18.0 新功能
 
 - **[LoRA 自动选择](#连接多个-lora-和参考素材)** 根据每一阶段的主模型选择 `fold` 或 `branch`，也可为每个 LoRA 单独指定模式。
 - **[Preload Codecs](#主机内存与性能提示)** 可让 Tela 把文本编码器和 VAE 保留在系统内存中，方便连续生成。
 - **[RAM Budget](#主机内存与性能提示)** 可单独设置系统内存预算，与显存预算 **VRAM Budget** 搭配使用。
 - **[性能诊断](#主机内存与性能提示)** 在 ComfyUI 日志中显示文件映射量、编码器换出次数和调优建议。
-- **[示例工作流](#示例工作流)** 中的 25 个 LoRA 节点均已改用 `auto`，你保存过的工作流仍沿用原设置。
+- **[示例工作流](#示例工作流)** 中的 LoRA 节点均已改用 `auto`，你保存过的工作流仍沿用原设置。
 
-[查看 Windows 实测与设置建议](#windows-实测与设置建议) · [完整功能与版本支持](#功能与版本支持)
+[查看 Windows 实测与设置建议](#windows-实测与设置建议)
 
 ### 从哪份工作流开始？
 
-**第一次跑视频，建议先用 FL2VA V2。** 选好本机模型和 LoRA，修改提示词即可运行。默认生成 512 × 320、124 帧的有声视频，无需准备图片、视频或音频。
+**第一次试跑，建议用 [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json)。** 选好本机模型和 Pika FL2VA LoRA，输入提示词即可用 `pika_6` 六步生成 960 × 544、124 帧的有声视频，无需外部素材。想提高分辨率，推荐用同一份 LoRA 跑 **Pika 4+2 原生放大**。
 
-**基础生成**
+在左侧 **视频规格** 里设置画面比例、百万像素和每段时长。宽高对齐倍数保持 32。默认 **0.5 MP**，横版一采为 960 × 544，竖版为 544 × 960。输入 **5 秒**，按 24 fps 和 H3 帧数规则向上对齐到 124 帧（约 5.17 秒）。如果缺少 `ResolutionSelector` 等原生节点，请更新 ComfyUI。
+
+**基础视频生成**
 
 | 目标 | 工作流 | 怎么用 |
 | --- | --- | --- |
-| 文生视频 | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler%20%F0%9F%90%91.json) | 留空首尾帧，直接输入提示词。 |
-| 图生视频、首尾帧生视频 | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) | 沿用文生视频工作流。将加载的图片接到 **Tela FL2VA References** 的 **First Frame**，需要指定结尾时再接 **Last Frame**。 |
-| 全能参考生视频 | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2%20%F0%9F%90%91.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler%20%F0%9F%90%91.json) | 示例接了两张图、一个引导视频和一条 **Keep Audio** 音轨。换成自己的素材，断开不用的输入，并同步修改提示词中的参考编号。 |
-| 文生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 生成蓝色茶壶。选择 H3 Image 主模型和 2D 图像 VAE，`Steps = 0` 使用模型内置调度。 |
-| 按指令编辑图片 | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | 加载原图，用 `<Picture 1>` 指代它。示例把蓝色茶壶改成亮红色。 |
+| 文生视频 | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler.json) | 留空首尾帧，直接输入提示词。 |
+| 查看采样预览、调整显存预算 | FL2VA 预览 [V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | 沿用基础示例的 Pika 六步设置，按显卡容量调整显存预算。 |
+| 图生视频、首尾帧生视频 | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | 沿用文生视频工作流。将加载的图片接到 **Tela FL2VA References** 的 **First Frame**，需要指定结尾时再接 **Last Frame**。 |
+| 全能参考生视频 | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler.json) | 示例接了两张图、一个引导视频和一条 **Keep Audio** 音轨。换成自己的素材，断开不用的输入，并同步修改提示词中的参考编号。 |
 
-**放大与多段续接**
+**单段视频放大**
+
+打开 [Tela Pika Native Upscale V2（推荐 4+2）](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，在 **Tela Native Upscale Settings** 切换下表前三种模式即可。主采样器保持 `empty latent` 和 `denoise = 1`。原生放大需要 Tela v0.5.20，两个阶段共用主模型和 LoRA。
+
+| 目标 | 模式或工作流 | 关键设置 |
+| --- | --- | --- |
+| 日常生成，先看原尺寸效果 | `off` | 用 Pika 跑完六步，按基础画布尺寸输出。 |
+| **快速生成高分辨率视频** | **`M+N`，默认 4+2** | 低分辨率采样 4 步，LMS 潜空间放大 2 倍，再采样 2 步。也可试 5+1。 |
+| 完整一采后再放大精修 | `denoise` | 先跑完低分辨率六步，放大后用 `refine_denoise` 控制精修强度，建议从 `0.2` 开始。 |
+| 使用 Turbo 加速 LoRA | [Tela Native Upscale V2（Turbo 3+1）](example_workflows/Tela%20Native%20Upscale%20V2.json) | Turbo 8 步 LoRA 搭配 Euler，示例用 3+1，实际采样 4 步。 |
+| 换模型或 LoRA，或复用已有的一采结果 | [独立二采 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | 替换参考图。Pika Ref2VA 一采后放大 AV Latent，再用 TaoMate FL2VA 二采，保留一采音轨。 |
+
+**多段续接**
 
 | 目标 | 工作流 | 关键设置 |
 | --- | --- | --- |
-| 用参考图生成单段视频，再换模型放大 | [单段独立二采 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | 替换一张参考图。Pika Ref2VA 一采后放大 AV Latent，再用 TaoMate FL2VA 二采，保留一采音轨。 |
-| 用一条提示词生成高分辨率视频 | [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json) | 一次采样，低分辨率起步，最后一步放大。默认 Turbo 8 步 LoRA 搭配 Euler，`M+N` 设为 3 和 1，实际运行 4 步。 |
-| Pika 六步中途放大 | [Pika 原生放大](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json) | 在 M+N 模式下设置 4+2 或 5+1，选择 LMS 或已有的 H3 3D-Conv 放大模型。 |
 | 换提示词，延续上一段的动作或声音 | [三段续接](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6 步。左侧橙色节点同时控制两处接缝。默认音画一起续接，重叠 39 帧。 |
 | 放大多段视频，独立选择二采模型和 LoRA | [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json) | Pika 6 步一采，TaoMate 3 步二采，保留一采原音。 |
 | 用上一段末尾的几张图约束下一段 | [Ref2VA 多帧钉帧](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | 从图片批次尾部取 N 帧，约束下一段开头的 N 帧。参考视频接口仍可另接素材。 |
-| 缓解颜色漂移、柔化过锐纹理 | [Color Match 与 H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | 加载自己的视频，两个节点可以单独使用。无需 Tela 运行时或模型。 |
 
 单段原生放大和两份三段续接示例都无需外部素材。**分窗**处理同一次生成里的长视频，**续接**让你按段换提示词。两种方式的重叠参数分别设置。
+
+**视频后处理与图片生成**
+
+| 目标 | 工作流 | 怎么用 |
+| --- | --- | --- |
+| 缓解颜色漂移、柔化过锐纹理 | [Color Match 与 H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | 加载自己的视频，两个节点可以单独使用。无需 Tela 运行时或模型。 |
+| 文生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 生成蓝色茶壶。选择 H3 Image 主模型和 2D 图像 VAE，`Steps = 0` 使用模型内置调度。 |
+| 按指令编辑图片 | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | 加载原图，用 `<Picture 1>` 指代它。示例把蓝色茶壶改成亮红色。 |
 
 ### 功能与版本支持
 
@@ -138,7 +176,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 **Tela Segment Sampler** 在同一个节点内选择 FL2VA 或 Ref2VA，使用 V2 的模型、参考和设置节点。它跳过成片画面解码，输出 `video_latent`、`audio`、`av_latent` 和 `render_calls`。需要分段续接时，接入同阶段上一段的 `previous` 并设置 `history_frames`。输出保留重叠区，由后续节点统一裁切、解码和组装。
 
-[打开两段续接示例「屋顶追蝶」](example_workflows/Tela%20Segment%20Sampler%20%F0%9F%90%91.json)。无需外部素材。选好本机模型和 8 步 LoRA，使用 FP16 视频 VAE 解码。两个 FL2VA 采样器各生成 124 帧，A 的 `av_latent` 接到 B 的 `previous`。左侧的整数同时控制 B 继承的帧数和 **Tela Join H3 Segments** 裁掉的帧数。默认 22 帧，输出 226 帧、24 fps 的 MP4，约 9.42 秒。可改为 5、39 等有效值。
+[打开两段续接示例「屋顶追蝶」](example_workflows/Tela%20Segment%20Sampler.json)。无需外部素材。选好本机模型和 8 步 LoRA，使用 FP16 视频 VAE 解码。两个 FL2VA 采样器各生成 124 帧，A 的 `av_latent` 接到 B 的 `previous`。左侧的整数同时控制 B 继承的帧数和 **Tela Join H3 Segments** 裁掉的帧数。默认 22 帧，输出 226 帧、24 fps 的 MP4，约 9.42 秒。可改为 5、39 等有效值。
 
 **只续画面。** B 段默认使用 `video_only`。把 A 的视频或 AV latent 接到 B 的 `previous`。使用 Tela v0.5.20、共用模型、漂移控制为 `off` 或 `anchor` 且不接 Keep Audio 时，B 自动用一次渲染续画面并生成新声音。重叠区使用 Audio VAE 编码的静音，拼接时仍需裁掉。对白按新增帧数安排。
 
@@ -217,7 +255,9 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 | **Preload Codecs** | 一采和原生放大时，`default` 沿用 Tela 配置（含 `TELA_PRELOAD_CODECS`），`on` 请求 Tela 将自己的文本编码器和 VAE 留在系统内存，`off` 关闭预加载。这个开关不控制 ComfyUI 单独加载的编码器和 VAE。 |
 | **RAM Budget** | `auto` 或留空沿用 Tela 配置（含 `TELA_RAM_BUDGET`）。也可填写 `48gb` 或 `49152mb`，为 Tela 提供系统内存预算。显存仍由 **VRAM Budget** 控制。请为 ComfyUI 和系统留出内存。 |
 
-从 0.18.1 起，独立二采（`input latent`）和续接中的 Replay 直接使用已编码的条件。即使环境变量开启了预加载，Replay 也会自动关闭 Tela 预加载，保留 RAM Budget。若仍使用 0.18.0 并遇到 [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10)，可暂时把二采的 Preload Codecs 设为 `off`。
+**独立二采（`input latent`）和续接中的采样回放（Replay）** 由 ComfyUI 负责文本编码等操作。Tela 的 **RAM Budget** 只对 Tela 自身生效，**Preload Codecs** 也无法让 ComfyUI 加载的文本编码器和 VAE 常驻内存。
+
+从 0.18.1 起，采样回放会自动关闭 Tela 的预加载，即使环境变量已开启该选项。若仍使用 0.18.0 并遇到 [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10)，可暂时把二采的 Preload Codecs 设为 `off`。
 
 **阅读日志**　采样结束后查看 ComfyUI 控制台的 `Memory summary`。只显示该次运行中 Tela 实际报告的指标。
 
@@ -310,11 +350,11 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 | 三段音画续接 | Pika 6，3 × 90 帧，每个接缝重叠 39 帧 | 384 × 224，192 帧，8 秒 |
 | 只续声音、只续画面（分别测试） | Pika 6，3 × 56 帧，重叠 22 帧，运行后释放 | 320 × 192，124 帧，视频 5.167 秒，音频 5.142 秒 |
 | 三段独立二采 | 同样的段长和重叠量，开启 `anchor`，TaoMate 3 步 | 768 × 448，192 帧，8 秒 |
-| 单段原生放大 | `3+1`，384 × 224 起步 | 768 × 448，39 帧，1.625 秒 |
-| 单段原生放大，默认示例 | `3+1`，960 × 544 起步 | 1920 × 1088，141 帧，5.875 秒 |
+| Turbo 原生放大 | `3+1`，384 × 224 起步 | 768 × 448，39 帧，1.625 秒 |
+| Turbo 原生放大，大画幅 | `3+1`，960 × 544 起步 | 1920 × 1088，141 帧，5.875 秒 |
 | Ref2VA 多帧钉帧 | 两段各 39 帧，重叠 3 帧 | 480 × 288，75 帧，3.125 秒 |
 
-默认原生放大示例的 ComfyUI 执行时间约 **7 分 15 秒**。每 2 秒采样一次，整卡显存最高读数为 **11,399 MiB**。这是单次实测，其他机器的速度和显存占用可能不同。
+上表中 960 × 544 起步的 **Turbo 3+1** 示例在 ComfyUI 中的执行时间约 **7 分 15 秒**。每 2 秒采样一次，整卡显存最高读数为 **11,399 MiB**。这是单次实测，其他机器的速度和显存占用可能不同。
 
 音画续接时每段一采只调用一次渲染。独立二采与对应的 `anchor` 一采使用同一份缓存，导出后解码为 32 kHz PCM，音轨逐字节一致。三段工作流使用同一份 INT8 ConvRot 视频 VAE。三段示例的默认尺寸更大，首次试跑可以先将共用画布设为 384 × 224、90 帧，独立二采时将三处放大节点都设为 768 × 448。
 
@@ -365,7 +405,7 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 | `diffusion_models` | Tela 兼容的 H3 FL2VA 或 Ref2VA 视频 checkpoint。示例使用 Pruned INT8。 |
 | `text_encoders` | `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` |
 | `vae` | `minimax_h3_video_vae_int8_convrot.safetensors`、`minimax_h3_audio_vae_fp32.safetensors`。 |
-| `loras` | Pika 要与 FL2VA 或 Ref2VA 匹配。三段示例用 Pika FL2VA，独立二采另用 TaoMate。原生放大示例用 FL2VA Turbo 8。 |
+| `loras` | Pika 要与 FL2VA 或 Ref2VA 匹配。三段示例用 Pika FL2VA，独立二采另用 TaoMate。原生放大首选 Pika FL2VA（4+2），Turbo 3+1 示例使用 FL2VA Turbo 8。 |
 | `latent_upscale_models` | 两阶段工作流使用 `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors`。 |
 
 ### 量化格式怎么选
@@ -392,7 +432,7 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 
 ## 示例工作流
 
-0.18.0 随附 21 份工作流，其中 18 份使用 LoRA。全部 25 个 **Tela Add LoRA** 节点都设为 `auto`。带 **Tela Runtime Settings** 的示例默认沿用 Tela 的预加载和系统内存配置。需要复现旧示例时，把对应 LoRA 的 **Apply Mode** 改回 `branch`。
+建议从 V2 示例开始。FL2VA 和 Ref2VA 各保留一份 V1 基础示例，已保存的 V1 工作流仍可使用。示例中的 **Tela Add LoRA** 默认使用 `auto`。需要复现旧示例时，将对应 LoRA 的 **Apply Mode** 改回 `branch`。
 
 ### Tela v0.5.20 · 面包店快递员
 
@@ -400,11 +440,11 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 
 两份三段示例的一采都用 Pika FL2VA LoRA 和 `pika_6`（固定 6 步，降噪 1）。画面漂移控制可选 `off` 或 `anchor`。若要试用 `dynamic` 或 `dynamic_anchor`，请先换用适配 Euler 的 LoRA，并将 A、B、C 的一采一起切换到 Euler。
 
-默认每段 141 帧对应 42 个视频 latent 时间步。B、C 分别跳过前 39 帧对应的 12 个时间步，只追加 30 个时间步（102 帧）。音频按 24 fps 换算，跳过 1.625 秒，保留 4.25 秒。左侧控制节点会自动计算这些值。
+默认每段 124 帧对应 37 个视频 latent 时间步。B、C 分别跳过前 39 帧对应的 12 个时间步，只追加 25 个时间步（85 帧）。音频按 24 fps 换算，跳过 1.625 秒，保留约 3.542 秒。左侧控制节点会自动计算这些值。
 
-- [三段续接](example_workflows/Tela%20Segment%20Continuation.json)默认使用 `audio_video`。在 **Tela Continuation Settings** 里改一次，B、C 两段一起切换。`video_only` 只续画面，`audio_only` 只续声音并忽略画面漂移控制。每段默认 141 帧，重叠 39 帧，成片 345 帧。改变重叠量时，视频和音频裁切跟随调整。
-- [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json)默认开启 `anchor`。二采使用 TaoMate 3 步，保留本段一采原音。修改放大尺寸时，请将三个放大节点设为相同的目标尺寸。
-- [单段原生放大](example_workflows/Tela%20Native%20Upscale%20V2.json)通过 **Tela Native Upscale Settings** 接到 V2 采样器的 `options`。选择 `M+N`，分别设置放大前后的步数。选择 `denoise` 时先按采样器设定完成一采，再用 `refine_denoise` 细化。`off` 按原尺寸生成。主采样器使用 `empty latent`，denoise 保持 1。两阶段共用主模型和 LoRA。
+- [三段续接](example_workflows/Tela%20Segment%20Continuation.json)默认使用 `audio_video`。在 **Tela Continuation Settings** 里改一次，B、C 两段一起切换。`video_only` 只续画面，`audio_only` 只续声音并忽略画面漂移控制。每段默认 124 帧，重叠 39 帧，成片 294 帧（12.25 秒）。改变重叠量时，视频和音频裁切跟随调整。
+- [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json)默认开启 `anchor`。二采使用 TaoMate 3 步，保留本段一采原音。三个放大节点都按左侧 **视频规格** 中的画布宽高自动放大两倍。
+- [Pika 4+2 原生放大](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)通过 **Tela Native Upscale Settings** 接到 V2 采样器的 `options`。选择 `M+N`，分别设置放大前后的步数。选择 `denoise` 时先按采样器设定完成一采，再用 `refine_denoise` 细化。`off` 按原尺寸生成。主采样器使用 `empty latent`，denoise 保持 1。两阶段共用主模型和 LoRA。
 
 两种放大示例都需要在 `models/latent_upscale_models` 中选择 H3 3D-Conv 放大权重。已有 AV Latent 或需要更换二采模型时，使用独立二采流程。
 
@@ -427,21 +467,23 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 
 [![ComfyUI 实测，左侧蓝茶壶原图、中间编辑指令、右侧红茶壶结果](assets/tela-h3-image-edit.png)](assets/tela-h3-image-edit.png)
 
-| 示例用途 | V1 | V2 |
-| --- | --- | --- |
-| **FL2VA 生成。** 输入提示词生成并保存视频，可按需接入首帧或尾帧。 | [V1 工作流](example_workflows/Tela%20FL2VA%20Sampler%20%F0%9F%90%91.json) | [V2 工作流](example_workflows/Tela%20FL2VA%20Sampler%20V2%20%F0%9F%90%91.json) |
-| **FL2VA 实时预览和显存预算。** 自定义预算为 `7230mb`，把 **Preview Frames** 设为大于 1 可预览动作。 | [V1 工作流](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget.json) | [V2 工作流](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) |
-| **Ref2VA 全能参考。** 串联两个 LoRA，接入双图、引导视频，并通过 **Keep Audio** 保留独立音轨。 | [V1 工作流](example_workflows/Tela%20Ref2VA%20Sampler%20%F0%9F%90%91.json) | [V2 工作流](example_workflows/Tela%20Ref2VA%20Sampler%20V2%20%F0%9F%90%91.json) |
-| **Ref2VA 三路参考音频。** 使用 `res_multistep`、自定义 SIGMAS 和匹配的 Ref2V 四步 LoRA。 | [V1 工作流](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override.json) | [V2 工作流](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) |
-| **H3 两阶段放大。** Pika Ref2VA 一采，用 H3 3D 放大模型放大 AV Latent，再用 TaoMate FL2VA 二采。成片保留一采音轨。 | [V1 工作流](example_workflows/Tela%20H3%20Two%20Stage.json) | [V2 工作流](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) |
-| **Ref2VA 首尾帧两阶段放大。** 两次采样都接两张参考图，首尾帧只在一采锁定。把 AV Latent 从 480 × 864 等比放大到 640 × 1152 后二采，成片保留一采音轨。需要 Tela v0.5.8 或更新版本。 | [V1 工作流](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage.json) | [V2 工作流](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) |
+### 视频采样示例
+
+| 工作流 | 示例用途 |
+| --- | --- |
+| [FL2VA 生成 V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | 输入提示词生成并保存视频，可按需接入首帧或尾帧。 |
+| [FL2VA 实时预览和显存预算 V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | 自定义预算为 `7230mb`，把 **Preview Frames** 设为大于 1 可预览动作。 |
+| [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | 串联两个 LoRA，接入双图、引导视频，并通过 **Keep Audio** 保留独立音轨。 |
+| [Ref2VA 三路参考音频 V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | 使用 `res_multistep`、自定义 SIGMAS 和匹配的 Ref2V 四步 LoRA。 |
+| [H3 两阶段放大 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Pika Ref2VA 一采，用 H3 3D 放大模型放大 AV Latent，再用 TaoMate FL2VA 二采。成片保留一采音轨。 |
+| [Ref2VA 首尾帧两阶段放大 V2](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) | 两次采样都接两张参考图，首尾帧只在一采锁定。首尾帧自动按画布尺寸裁切。默认把 AV Latent 从 544 × 960 等比放大到 1088 × 1920 后二采，成片保留一采音轨。需要 Tela v0.5.8 或更新版本。 |
 
 导入后请按本机环境选择模型文件和参考素材。修改输出规格时，宽高取 32 的倍数，帧数取 `17 × n + 5`。
 
 ### 两阶段接线
 
-1. **一采**。把 **Empty MiniMax H3 AV Latent** 接入 **Tela Ref2VA Sampler 🐑**，将起点设为 `empty latent`。示例用 `pika_6`、降噪 1.0，并用 **Tela Add LoRA 🐑** 接入 Pika。
-2. **二采**。把一采节点的 **AV Latent** 经 **MiniMax H3 Latent Upscale With Model** 接入 **Tela FL2VA Sampler 🐑**，将起点设为 `input latent`。放大节点会保留音频 latent，二采会固定这段音频来细化画面。示例用 Euler 3 步、降噪 0.2，并接入 TaoMate。将二采图像和一采原始的 **AUDIO** 接入 **Create Video** 合成。
+1. **一采**。把 **Empty MiniMax H3 AV Latent** 接入 **Tela Ref2VA Sampler V2 🐑**，将起点设为 `empty latent`。示例用 `pika_6`、降噪 1.0，并用 **Tela Add LoRA 🐑** 接入 Pika。
+2. **二采**。把一采节点的 **AV Latent** 经 **MiniMax H3 Latent Upscale With Model** 接入 **Tela FL2VA Sampler V2 🐑**，将起点设为 `input latent`。放大节点会保留音频 latent，二采会固定这段音频来细化画面。示例用 Euler 3 步、降噪 0.2，并接入 TaoMate。将二采图像和一采原始的 **AUDIO** 接入 **Create Video** 合成。
 
 首尾帧示例的两次采样都用 **Ref2VA**。导入后替换首帧、尾帧和两张参考图。二采的首尾帧插口留空，让片头、片尾与相邻帧的过渡更自然。V2 为两次采样各接一个 **Tela Ref2VA References** 节点。
 

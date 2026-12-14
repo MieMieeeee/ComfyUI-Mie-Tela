@@ -57,7 +57,7 @@ class SegmentTest(unittest.TestCase):
             notes = "\n".join(node["widgets_values"][0] for node in graph["nodes"]
                               if node["type"] == "MarkdownNote" and node["pos"][0] < nodes[7]["pos"][0])
             for label in ("continuation_mode", "drift_control", "anchor_strength", "history_frames",
-                          "30", "1.625", "4.25"):
+                          "25", "1.625", "3.542"):
                 self.assertIn(label, notes)
             for n in (21, 31):
                 self.assertEqual(inputs[n, "previous"], (n - 10, 2))
@@ -189,7 +189,7 @@ class SegmentTest(unittest.TestCase):
             records.append(self.fake(**kwargs))
             return records[-1]
         with (patch.object(segment, "audio_continuation_path", return_value="replay"),
-              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 36)),
+              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 37)),
               patch.object(segment, "sample_h3", side_effect=sample)):
             v, _, _, count = self.run_node(previous=latent(2), history_frames=22, drift_control="anchor",
                                           anchor_latent=reference, anchor_strength=.25)
@@ -297,12 +297,12 @@ class SegmentTest(unittest.TestCase):
                 sample.assert_called_once()
                 self.assertEqual(result[3], 1)
                 args = sample.call_args.kwargs
-                self.assertEqual(args["audio_history_steps"], 36)
+                self.assertEqual(args["audio_history_steps"], 37)
                 self.assertIsNone(args["preserved_audio"])
                 target = args["samples"]
                 video, audio_prefix = segment.split_latents(target)
-                self.assertTrue(torch.equal(audio_prefix[..., :36], sound[..., -36:]))
-                self.assertFalse(audio_prefix[..., 36:].any())
+                self.assertTrue(torch.equal(audio_prefix[..., :37], sound[..., -37:]))
+                self.assertFalse(audio_prefix[..., 37:].any())
                 if mode == "audio_video":
                     self.assertTrue(torch.all(video[:, :, :7] == 7))
                     self.assertEqual(target["noise_mask"].flatten().tolist(), [0]*7 + [1]*5)
@@ -339,7 +339,7 @@ class SegmentTest(unittest.TestCase):
             self.assertTrue(torch.equal(segment.split_latents(av)[1], generated))
             self.assertNotIn("generated_audio", video)
             self.assertEqual(calls, 1)
-            self.assertEqual(replay.call_args.kwargs["audio_history_steps"], 36)
+            self.assertEqual(replay.call_args.kwargs["audio_history_steps"], 37)
 
     def test_replay_voice_references_with_and_without_video_history(self):
         decoder = SimpleNamespace(decode=lambda z: torch.ones(1, 32000, 2))
@@ -348,7 +348,7 @@ class SegmentTest(unittest.TestCase):
             return {"samples": torch.zeros(1, 24, 12, 2, 4), "generated_audio": torch.ones(1, 32, 2, 65)}
 
         with (patch.object(segment, "audio_continuation_path", return_value="replay"),
-              patch.object(segment, "silent_history", return_value=torch.full((1, 32, 2, 36), .125)),
+              patch.object(segment, "silent_history", return_value=torch.full((1, 32, 2, 37), .125)),
               patch.object(sampler, "encode_conditions", return_value=([], None)) as conditions,
               patch.object(sampler, "load_vae", return_value=decoder),
               patch.object(sampler, "refine_latent", side_effect=replay) as refine):
@@ -365,9 +365,9 @@ class SegmentTest(unittest.TestCase):
                         refine.assert_called_once()
                         self.assertEqual(conditions.call_args.kwargs["audio_references"], tuple(clips))
                         self.assertEqual(refine.call_args.kwargs["video_mask"] is None, mode == "audio_only")
-                        self.assertEqual(refine.call_args.kwargs["audio_history_steps"], 36)
+                        self.assertEqual(refine.call_args.kwargs["audio_history_steps"], 37)
                         prefix = .125 if mode == "video_only" else 7
-                        self.assertTrue(torch.all(refine.call_args.args[1][..., :36] == prefix))
+                        self.assertTrue(torch.all(refine.call_args.args[1][..., :37] == prefix))
 
     def test_silent_history_uses_vae_and_the_h3_time_grid(self):
         def encode(vae, track):
@@ -379,20 +379,20 @@ class SegmentTest(unittest.TestCase):
         audio_nodes = SimpleNamespace(VAEEncodeAudio=SimpleNamespace(execute=encode))
         with (patch.dict(sys.modules, {"comfy_extras.nodes_audio": audio_nodes}),
               patch.object(segment, "load_vae", return_value=object())):
-            for frames, steps in ((5, 8), (22, 36), (39, 65)):
+            for frames, steps in ((5, 8), (22, 37), (39, 65)):
                 self.assertEqual(segment.silent_history(frames, "vae").shape[-1], steps)
 
     def test_default_video_needs_no_previous_audio_and_auto_selects_replay(self):
         previous = {"samples": segment.split_latents(latent(7))[0]}
         opts = dict(previous=previous, history_frames=22)
         with (patch.object(segment, "audio_continuation_path", return_value="replay") as path,
-              patch.object(segment, "silent_history", return_value=torch.full((1, 32, 2, 36), .125)) as silence,
+              patch.object(segment, "silent_history", return_value=torch.full((1, 32, 2, 37), .125)) as silence,
               patch.object(segment, "sample_h3", side_effect=self.fake) as sample):
             self.assertEqual(self.run_node(**opts)[3], 1)
             target = sample.call_args.kwargs["samples"]
             video, sound = segment.split_latents(target)
-            self.assertTrue(torch.all(sound[..., :36] == .125))
-            self.assertFalse(sound[..., 36:].any())
+            self.assertTrue(torch.all(sound[..., :37] == .125))
+            self.assertFalse(sound[..., 37:].any())
             self.assertTrue(torch.all(video[:, :, :7] == 7))
             self.assertFalse(video[:, :, 7:].any())
             first_cache = sample.call_args.kwargs["vae_cache"]
@@ -426,7 +426,7 @@ class SegmentTest(unittest.TestCase):
 
     def test_replay_failure_never_starts_a_second_render(self):
         with (patch.object(segment, "audio_continuation_path", return_value="replay"),
-              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 36)),
+              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 37)),
               patch.object(segment, "sample_h3", side_effect=RuntimeError("render failed")) as sample):
             with self.assertRaisesRegex(RuntimeError, "render failed"):
                 self.run_node(previous=latent(7), history_frames=22, continuation_model=dict(self.args["model"]))
@@ -480,6 +480,40 @@ class SegmentTest(unittest.TestCase):
                 self.assertIs(video["samples"], av["samples"].tensors[0])
                 self.assertEqual(calls, int(denoise > 0))
             replay.assert_called_once()
+
+    def test_archived_floor_grid_and_native_grid_preserve_track_and_latent(self):
+        video = torch.ones(1, 24, 37, 2, 4)  # 124 frames
+        with (patch.object(sampler, "encode_conditions", return_value=([], None)),
+              patch.object(sampler, "load_vae", side_effect=AssertionError("unexpected codec")),
+              patch.object(sampler, "refine_latent", return_value={"samples": video}) as replay):
+            for ticks in (206, 207):
+                sound = torch.ones(1, 32, 2, ticks)
+                saved = {"samples": nested((video, sound))}
+                self.assertIs(segment.previous_sound(saved), sound)
+                _, pcm, av, _ = self.run_node(start_from="input latent", samples=saved, original_audio=self.track,
+                                              previous=latent(7), history_frames=22, denoise=0.2)
+                self.assertIs(replay.call_args.args[1], sound)
+                self.assertIs(pcm, self.track)
+                self.assertIs(segment.split_latents(av)[1], sound)
+                target, prefix = segment.audio_history_target(saved, sound, latent(steps=42), 141, 124, True)
+                self.assertEqual(prefix, ticks)
+                audio = segment.split_latents(target)[1]
+                self.assertEqual(audio.shape[-1], 235)
+                self.assertTrue(torch.equal(audio[..., :prefix], sound))
+                self.assertFalse(audio[..., prefix:].any())
+            for ticks in (205, 208):
+                bad = {"samples": nested((video, torch.ones(1, 32, 2, ticks)))}
+                with self.assertRaises(ValueError):
+                    segment.previous_sound(bad)
+                with self.assertRaises(ValueError):
+                    self.run_node(start_from="input latent", samples=bad, original_audio=self.track)
+
+    def test_decode_crops_only_excess_pcm(self):
+        pcm = {"waveform": torch.randn(1, 2, 207 * 800), "sample_rate": 32000}
+        trimmed = sampler.trim_decoded_audio(pcm, 124)
+        self.assertTrue(torch.equal(trimmed["waveform"], pcm["waveform"][..., :165333]))
+        self.assertEqual(pcm["waveform"].shape[-1], 165600)
+        self.assertIs(sampler.trim_decoded_audio(pcm, 141), pcm)
 
     def test_invalid_requests_do_not_start_sampling(self):
         prior = latent(1)
