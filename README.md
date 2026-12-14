@@ -210,12 +210,14 @@ ComfyUI's **Unload Models and Execution Cache** also releases the plugin's worke
 
 ### Host memory and performance tips
 
-Expand the advanced controls on **Tela Runtime Settings**. Connect the same `options` chain to both stages to share the settings. When these inputs are absent, older workflows keep the runtime’s defaults and environment overrides.
+Expand the advanced controls on **Tela Runtime Settings**. Both stages can share the same `options` chain. When these inputs are absent, generation uses the runtime defaults and environment overrides.
 
 | Option | When to use it |
 |---|---|
-| **Preload Codecs** | `default` respects Tela’s configuration, including `TELA_PRELOAD_CODECS`. Select `on` to ask Tela to retain its text encoder and VAEs in system RAM. Try it with ample RAM and a series of different prompts. Select `off` to disable it. This setting does not affect encoders or VAEs loaded separately by ComfyUI. |
+| **Preload Codecs** | For generation and native upscaling, `default` respects Tela’s configuration, including `TELA_PRELOAD_CODECS`. Select `on` to ask Tela to retain its text encoder and VAEs in system RAM. Select `off` to disable preloading. ComfyUI manages its own encoders and VAEs separately. |
 | **RAM Budget** | `auto` or an empty field respects Tela’s configuration, including `TELA_RAM_BUDGET`. Enter a value such as `48gb` or `49152mb` to set a system memory budget for Tela. Leave memory for ComfyUI and the OS. **VRAM Budget** controls GPU memory separately. |
+
+Since 0.18.1, independent refinement (`input latent`) and continuation replay use pre-encoded conditions. Replay turns off Tela codec preloading even when the environment enables it. RAM Budget still applies. If you see [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10) on 0.18.0, set Preload Codecs to `off` for refinement until you update.
 
 **Reading the logs.** After sampling, check the ComfyUI console for `Memory summary`. It shows only the metrics Tela reported for that run.
 

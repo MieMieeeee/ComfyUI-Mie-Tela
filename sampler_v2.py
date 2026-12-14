@@ -66,7 +66,8 @@ class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
             io.Combo.Input("preload_codecs", display_name="Preload Codecs", options=["default", "on", "off"],
                            default="default", optional=True, socketless=True, advanced=True,
                            tooltip="Ask Tela to keep its text encoder and VAEs in system RAM when possible. "
-                                   "Default respects the runtime environment."),
+                                   "Default respects the runtime environment. Latent replay always skips "
+                                   "preloading because its conditions are already encoded."),
             io.String.Input("ram_budget", display_name="RAM Budget", default="auto",
                             optional=True, socketless=True, advanced=True,
                             tooltip="System memory budget for Tela, e.g. 48gb or 49152mb. "

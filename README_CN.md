@@ -210,14 +210,16 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ### 主机内存与性能提示
 
-在 **Tela Runtime Settings** 展开高级选项。把同一条 `options` 接到一采、二采可共用设置。旧工作流缺少这两个参数时，插件沿用 Tela 默认值和环境变量。
+在 **Tela Runtime Settings** 展开高级选项。一采、二采可共用同一条 `options`。旧工作流缺少这两个参数时，一采沿用 Tela 默认值和环境变量。
 
 | 选项 | 使用建议 |
 |---|---|
-| **Preload Codecs** | `default` 沿用 Tela 配置（含 `TELA_PRELOAD_CODECS`）。`on` 请求 Tela 将自己的文本编码器和 VAE 留在系统内存，适合内存充足、连续更换提示词生成时对照测试。`off` 关闭预加载。ComfyUI 单独加载的编码器和 VAE 不受此开关控制。 |
+| **Preload Codecs** | 一采和原生放大时，`default` 沿用 Tela 配置（含 `TELA_PRELOAD_CODECS`），`on` 请求 Tela 将自己的文本编码器和 VAE 留在系统内存，`off` 关闭预加载。这个开关不控制 ComfyUI 单独加载的编码器和 VAE。 |
 | **RAM Budget** | `auto` 或留空沿用 Tela 配置（含 `TELA_RAM_BUDGET`）。也可填写 `48gb` 或 `49152mb`，为 Tela 提供系统内存预算。显存仍由 **VRAM Budget** 控制。请为 ComfyUI 和系统留出内存。 |
 
-**怎样读日志**。采样结束后查看 ComfyUI 控制台的 `Memory summary`。只显示该次运行中 Tela 实际报告的指标。
+从 0.18.1 起，独立二采（`input latent`）和续接中的 Replay 直接使用已编码的条件。即使环境变量开启了预加载，Replay 也会自动关闭 Tela 预加载，保留 RAM Budget。若仍使用 0.18.0 并遇到 [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10)，可暂时把二采的 Preload Codecs 设为 `off`。
+
+**阅读日志**　采样结束后查看 ComfyUI 控制台的 `Memory summary`。只显示该次运行中 Tela 实际报告的指标。
 
 - `file-backed weights` 是映射到模型文件的权重量，实际读盘量取决于系统缓存。若模型盘持续繁忙且出现 `OFF(branch_lora)`，INT8 模型可将 **Tela Add LoRA** 设为 `auto` 再比较。新的示例已用 `auto`，旧工作流仍保留保存的模式。
 - `text encoder evictions` 是文本编码器从显存换出的次数。预加载到系统内存后仍可能发生换出。若看到 `preload_codecs degraded to disk`，检查可用内存和预算。若看到 `heap_host_pageable`，主机到显卡的传输可能变慢，可关闭预加载再对照。

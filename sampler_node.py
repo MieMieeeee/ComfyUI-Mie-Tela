@@ -70,8 +70,6 @@ def host_memory_options(preload_codecs, ram_budget):
         version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
         if "ram_budget" not in runtime_features(version, abi):
             raise ValueError(f"Custom RAM Budget requires Tela v0.5.16 or newer. {UPGRADE_TELA_HINT}")
-    if options:
-        logger.info("[Mie-Tela] Host memory request: %s", " ".join(f"{k}={v}" for k, v in options.items()))
     return options
 
 
@@ -489,6 +487,11 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
     host_options = host_memory_options(preload_codecs, ram_budget)
+    if start_from == "input latent":
+        logger.info("[Mie-Tela] Latent replay: preload-codecs=off (requested %s), ram-budget=%s",
+                    preload_codecs, host_options.get("ram-budget", "auto"))
+    elif host_options:
+        logger.info("[Mie-Tela] Host memory request: %s", " ".join(f"{k}={v}" for k, v in host_options.items()))
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
         if start_from != "empty latent" and video_mask is None and not audio_history_steps:

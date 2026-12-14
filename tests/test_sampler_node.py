@@ -154,7 +154,7 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual([i["id"] for i in inputs], [
             "vram_budget", "custom_vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
             "preload_codecs", "ram_budget", "options"])
-        for field, default in zip(inputs[5:7], ("default", "auto")):
+        for field, default in zip(inputs[5:7], ("default", "auto"), strict=True):
             self.assertEqual(field["default"], default)
             self.assertTrue(field["optional"] and field["advanced"] and field["socketless"])
         with patch.object(sampler_node, "find_executable") as probe:
@@ -768,7 +768,7 @@ class SamplerNodeTest(unittest.TestCase):
                  patch.object(refine_node, "load_file", return_value={"video": torch.zeros((24, 12, 32, 20))}):
                 refine_node.refine_latent(
                     torch.zeros((1, 24, 12, 32, 20)), None, [], "ckpt.safetensors", (), "euler", torch.tensor([0.2, 0.0]), 1, "auto",
-                    host_options={"preload-codecs": "off", "ram-budget": "32gb"},
+                    host_options={"preload-codecs": "on", "ram-budget": "32gb"},
                 )
             refine_logs = list(temp_dir.rglob("refined.log"))
             st_files = list(temp_dir.rglob("*.safetensors"))
@@ -778,8 +778,8 @@ class SamplerNodeTest(unittest.TestCase):
     def test_native_replay_enables_audio_only_for_joint_generation(self):
         video = torch.zeros((1, 24, 12, 2, 2))
         audio = torch.ones((1, 32, 2, 65))
-        for history in (0, 36):
-            with tempfile.TemporaryDirectory() as directory, self.subTest(history=history):
+        for history, preload in ((0, "on"), (36, "on"), (0, None), (36, "off")):
+            with tempfile.TemporaryDirectory() as directory, self.subTest(history=history, preload=preload):
                 root = pathlib.Path(directory)
                 exe = root / "tela.exe"
                 exe.touch()
@@ -788,7 +788,8 @@ class SamplerNodeTest(unittest.TestCase):
                     job = json.loads(config.read_text(encoding="utf-8"))
                     self.assertEqual(job["return_audio_steps"], 65 if history else 0)
                     self.assertIn("lora=tao:0.75:fold", job["options"])
-                    self.assertIn("preload-codecs=on", job["options"])
+                    self.assertEqual([x for x in job["options"] if x.startswith("preload-codecs=")],
+                                     ["preload-codecs=off"])
                     self.assertIn("ram-budget=40gb", job["options"])
                     self.assertIn("audio=generate" if history else "audio=none", job["options"])
                     self.assertEqual("decode=off" in job["options"], bool(history))
@@ -805,9 +806,14 @@ class SamplerNodeTest(unittest.TestCase):
                       patch.object(refine_node, "load_file", return_value={"video": video[0], "audio": audio[0]})):
                     stack = (backend.LoRA(pathlib.Path("tao"), .75, "auto"),)
                     with patch.object(load_plugin_module("lora_modes"), "_checkpoint_format", return_value="INT8"):
+                        options = {"ram-budget": "40gb"}
+                        if preload is not None:
+                            options["preload-codecs"] = preload
+                        original = options.copy()
                         result = refine_node._replay_request({}, video, audio, "base", stack, "euler", "auto",
                                                              None, refine_node.AUTOMATIC, history,
-                                                             host_options={"preload-codecs": "on", "ram-budget": "40gb"})
+                                                             host_options=options)
+                        self.assertEqual(options, original)
                 run.assert_called_once()
                 self.assertEqual("generated_audio" in result, bool(history))
 

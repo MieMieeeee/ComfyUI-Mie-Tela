@@ -159,22 +159,33 @@ class ResidentWorker:
             self.busy = True
         self._finish()
 
-    def release_for_pressure(self, has_headroom, *, close=False):
+    def release_for_pressure(self, free_bytes, required, *, close=False):
         if not self._claim(wait=False):
             return
+        started = monotonic()
         try:
-            if self.process is None or has_headroom():
+            if self.process is None:
                 return
             if close:
                 self._close()
-            else:
-                self._send("park")
-                self._wait(lambda: None, monotonic() + 15)
-                logger.info("[Mie-Tela] Parked worker pid=%s to free VRAM", self.process.pid)
-                if not has_headroom():
-                    self._close()
+                return
+            before = free_bytes()
+            if before >= required:
+                return
+            pid = self.process.pid
+            logger.info("[Mie-Tela] Parking worker pid=%s: %.0f MiB free, %.0f MiB required",
+                        pid, before / 2**20, required / 2**20)
+            self._send("park")
+            self._wait(lambda: None, monotonic() + 15)
+            after = free_bytes()
+            logger.info("[Mie-Tela] Parked worker pid=%s in %.2fs: %.0f MiB free, %s",
+                        pid, monotonic() - started, after / 2**20,
+                        "retaining worker" if after >= required else "still short, closing worker")
+            if after < required:
+                self._close()
         except (RuntimeError, OSError, ValueError):
-            logger.warning("[Mie-Tela] Could not park Tela; closing worker", exc_info=True)
+            logger.warning("[Mie-Tela] Could not park Tela after %.2fs; closing worker",
+                           monotonic() - started, exc_info=True)
             self._close()
         finally:
             self._finish()
@@ -271,10 +282,8 @@ def install_memory_hook(model_management):
         with _workers_lock:
             worker = _workers.get(device)
         if worker is not None:
-            def has_headroom():
-                return model_management.get_free_memory(device) >= memory_required
-
-            worker.release_for_pressure(has_headroom, close=memory_required >= 1e29)
+            worker.release_for_pressure(lambda: model_management.get_free_memory(device), memory_required,
+                                        close=memory_required >= 1e29)
         return result
 
     free_memory._mie_tela_memory_hook = True

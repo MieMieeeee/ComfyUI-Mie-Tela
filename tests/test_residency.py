@@ -74,7 +74,7 @@ class ResidentWorkerTest(unittest.TestCase):
         worker._close = Mock()
         worker._send = Mock()
         self.assertTrue(worker._claim(wait=False))
-        worker.release_for_pressure(lambda: False)
+        worker.release_for_pressure(lambda: 0, 1)
         worker._send.assert_not_called()
         worker.request_stop()
         worker.request_stop()
@@ -90,12 +90,38 @@ class ResidentWorkerTest(unittest.TestCase):
         worker._close = Mock()
         worker._send = Mock()
         worker._wait = Mock()
-        worker.release_for_pressure(lambda: True)
+        worker.release_for_pressure(lambda: 2, 1)
         worker._send.assert_not_called()
-        worker.release_for_pressure(Mock(side_effect=[False, True]))
+        worker.release_for_pressure(Mock(side_effect=[0, 1]), 1)
         worker._send.assert_called_once_with("park")
         worker._close.assert_not_called()
         self.assertFalse(worker.busy)
+
+    def test_pressure_logs_remaining_shortfall_and_closes_idle_worker(self):
+        worker = residency.ResidentWorker("cuda:0")
+        worker.process = Mock(pid=23)
+        worker._close = Mock()
+        worker._send = Mock()
+        worker._wait = Mock()
+        with self.assertLogs(residency.__name__, level="INFO") as logs:
+            worker.release_for_pressure(Mock(side_effect=[1 << 20, 2 << 20]), 3 << 20)
+        worker._close.assert_called_once()
+        self.assertIn("still short", logs.output[-1])
+        self.assertFalse(worker.busy)
+
+    def test_park_timeout_closes_worker_and_explicit_unload_bypasses_park(self):
+        worker = residency.ResidentWorker("cuda:0")
+        worker.process = Mock(pid=23)
+        worker._close = Mock()
+        worker._send = Mock()
+        worker._wait = Mock(side_effect=TimeoutError("park timeout"))
+        with self.assertLogs(residency.__name__, level="WARNING") as logs:
+            worker.release_for_pressure(lambda: 0, 1)
+        self.assertIn("park timeout", logs.output[-1])
+        self.assertFalse(worker.busy)
+        worker.release_for_pressure(lambda: self.fail("unexpected VRAM check"), 1, close=True)
+        worker._send.assert_called_once_with("park")
+        self.assertEqual(worker._close.call_count, 2)
 
     @unittest.skipUnless(sys.platform == "win32", "covers Windows DLL loader and stdin interaction")
     def test_worker_can_import_native_dependencies_after_receiving_a_command(self):

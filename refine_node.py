@@ -167,7 +167,11 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
         "--checkpoint", str(checkpoint_path), "--audio", "generate" if audio_history_steps else "none", "--preview", "off",
         "--vram-budget", vram_budget, "--lora", "none",
     ]
-    for key, value in (host_options or {}).items():
+    # Replay consumes packed conditions and returns latents. Opening Tela codecs
+    # here can require a tokenizer even before the request is read. Explicit off
+    # also overrides TELA_PRELOAD_CODECS on both CLI and native workers.
+    replay_options = {**(host_options or {}), "preload-codecs": "off"}
+    for key, value in replay_options.items():
         command.extend((f"--{key}", value))
     if spark is not None:
         command.extend(("--spark", spark))
