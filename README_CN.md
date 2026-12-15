@@ -27,6 +27,11 @@
 
 [查看完整功能与运行时版本要求](#功能与版本支持)
 
+### 0.19.2 更新
+
+- **Tela Check Runtime 🐑** 支持[导入官方压缩包或选择本机程序](#使用本地运行时)。选择保存在服务器上，重启后仍然生效。
+- Windows 和 Linux 的 ARM64 用户可手动指定版本和 ABI 符合清单的自编译运行时。ARM64 尚未实机验证，自动安装仍仅限 x86_64。
+
 ### 0.19.1 更新
 
 - **Tela Check Runtime 🐑** 会显示当前环境是否支持模型常驻，退回单次进程时也会说明原因。ComfyUI 显存管理接口新增可选参数时仍可使用常驻。
@@ -319,7 +324,16 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 2. 首次安装会下载并校验 **Tela v0.5.20（cu128）**。离线安装时，将 v0.5.20 的 `tela-linux-x86_64.tar.gz` 完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.5.20 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 3. 添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。确认 CUDA 初始化成功后，再运行工作流。
 
-校验和解压成功后，安装器会删除本次使用的归档。清理失败时会在日志中提示归档路径，已安装的运行时仍可使用。
+### 使用本地运行时
+
+在 **Tela Check Runtime 🐑** 中选择一种方式。选择会保存在这台 ComfyUI 服务器上，不随工作流分享。
+
+- **导入压缩包（Import archive）** 适用于 Windows x64 的 ZIP 和 Linux x86_64 的 TAR.GZ。可从局域网浏览器上传，选择与服务器系统匹配的[清单内官方包](runtime_release.json)。插件根据 SHA-256 识别版本和 CUDA 构建，验证通过后启用。浏览器选择的原文件保留。放在插件根目录供启动脚本使用的归档仍会在成功安装后清理。
+- **选择本机程序（Choose executable）** 适用于已经解压或自行编译的运行时。在服务器桌面通过 localhost 打开 ComfyUI，选取可信目录中的 `bin/tela.exe` 或 `bin/tela` 并确认。请保留原目录、动态库和 assets。插件会检查版本、ABI、资源和 CUDA。点 **取消指定（Disconnect）** 可恢复自动选择，不删除本地文件。
+
+无桌面环境或 Linux 缺少 Tk 时，在启动 ComfyUI 前设置 `TELA_EXECUTABLE` 指向可执行文件。这个环境变量优先于按钮选择。手动指定期间请自行更新运行时。
+
+**ARM64 等架构仅支持尝试手动指定**。需要 Windows 或 Linux 下与本机 Python 进程架构匹配的原生库，以及清单认可的 Tela 版本和 ABI。自动安装仅提供 x86_64 包。ARM64 尚未实机验证。Windows 版 0.5.20 只需 `tela.dll` 作为 H3 引擎库，无需另找 `h3.dll`。
 
 ## 更新 Tela
 
@@ -335,7 +349,7 @@ Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿
 
 ### 确认采样实际使用的运行时
 
-**Check Runtime** 显示采样使用的可执行文件路径。显式指定的 `TELA_EXECUTABLE` 优先，其次是共享运行时、插件托管的 `.runtime/`、旧版本地目录和系统 `PATH`。共享目录可通过 `TELA_HOME` 指定，也可放在模型库旁的 `tela-runtime/`。例如，根目录的 `active.json` 写入 `{"active":"v0.5.20"}` 时，对应子目录为 `tela-v0.5.20/bin/`。
+**Check Runtime** 显示采样使用的可执行文件路径。优先使用 `TELA_EXECUTABLE`，其次是按钮指定的本机程序。x86_64 上还会依次查找共享运行时、插件托管的 `.runtime/`、旧版本地目录和系统 `PATH`。共享目录可通过 `TELA_HOME` 指定，也可放在模型库旁的 `tela-runtime/`。例如，根目录的 `active.json` 写入 `{"active":"v0.5.20"}` 时，对应子目录为 `tela-v0.5.20/bin/`。
 
 使用外部指定或共享运行时时，节点会禁用更新和回滚。请在对应目录管理版本。命令行安装器只管理插件自己的副本。按名称查找 Persona Pack 时，插件读取 `TELA_MODELS/refmods/`，未设置该环境变量时读取 `~/.tela/models/refmods/`。
 

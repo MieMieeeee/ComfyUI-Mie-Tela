@@ -32,6 +32,8 @@
     font: inherit;
 }
 .tela-runtime-build-controls button { cursor: pointer; }
+.tela-runtime-card .tela-local { margin: 8px 0; }
+.tela-runtime-card .tela-local button:hover { border-color: var(--fg-color, #eee); }
 .tela-runtime-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .tela-runtime-links a {
     padding: 4px 9px;

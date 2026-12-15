@@ -362,7 +362,7 @@ class RuntimeInstallTest(unittest.TestCase):
     def bundle(self, *extras):
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as archive:
-            for file in install.REQUIRED_WINDOWS_FILES:
+            for file in (*install.REQUIRED_WINDOWS_FILES, "bin/h3.dll"):
                 archive.writestr(file, "fixture")
             for extra in extras:
                 archive.writestr(extra, "outside")

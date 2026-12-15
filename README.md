@@ -27,6 +27,11 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 
 [Full capability matrix and runtime requirements](#capability-matrix)
 
+### Changes in 0.19.2
+
+- **Tela Check Runtime 🐑** can [import an official archive or select a trusted local executable](#use-a-local-runtime). The selection stays on the server and survives restarts.
+- Windows and Linux users on ARM64 can try a self-built runtime with an approved version and ABI. ARM64 hardware testing is pending. Automatic installation remains x86_64 only.
+
 ### Changes in 0.19.1
 
 - **Tela Check Runtime 🐑** now shows whether the environment supports model residency and explains one-shot fallback. The memory hook accepts additional optional ComfyUI parameters.
@@ -319,7 +324,16 @@ For a manual Git installation, clone the plugin into `ComfyUI/custom_nodes` and 
 2. A fresh installation downloads and verifies **Tela v0.5.20 (cu128)**. For offline installation, place the v0.5.20 `tela-linux-x86_64.tar.gz` archive intact next to `install.py` and restart ComfyUI. Use the same offline steps if your Python environment reports a TLS certificate error. [Tela v0.5.20 official release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.20) · [Quark Drive offline packages](https://pan.quark.cn/s/bdd6b7526ce2)
 3. Add **Tela Check Runtime 🐑** and click **Check Runtime** to verify CUDA before running a workflow.
 
-The installer deletes the archive it used after successful extraction and verification. If archive cleanup fails, the installer logs its path and the installed runtime remains usable.
+### Use a local runtime
+
+Choose an option in **Tela Check Runtime 🐑**. Selections stay on the ComfyUI server and are not shared with workflows.
+
+- **Import archive** uploads an official Windows x64 ZIP or Linux x86_64 TAR.GZ from your browser, including over LAN. Choose a [listed package](runtime_release.json) for the server OS. SHA-256 identifies the version and CUDA build. The plugin verifies the runtime before activating it. The original browser file is preserved. The startup installer still removes archives it consumes from the plugin folder after a successful install.
+- **Choose executable** uses an extracted or self-built runtime in place. Open ComfyUI via localhost on the server desktop. Choose a trusted `bin/tela.exe` or `bin/tela` and confirm. Keep the directory, libraries and assets in place. The plugin checks version, ABI, assets and CUDA. **Disconnect** restores automatic selection without deleting files.
+
+For headless servers or Linux without Tk, set `TELA_EXECUTABLE` to the executable before starting ComfyUI. It takes precedence over the picker. Manage updates yourself while a manual runtime is selected.
+
+**ARM64 and other architectures are experimental and manual only.** Windows and Linux builds must match a listed version and ABI, and the native library must match the Python process architecture. Automatic installation remains x86_64 only. ARM64 hardware has not been tested. On Windows, Tela 0.5.20 uses `tela.dll` for H3 and does not require `h3.dll`.
 
 ## Update Tela
 
@@ -335,7 +349,7 @@ If you already have the newest approved archive, place it next to `install.py` a
 
 ### Which runtime does the sampler use?
 
-**Check Runtime** shows the executable used for sampling. The plugin checks `TELA_EXECUTABLE` first, followed by a shared installation, the managed `.runtime/` directory, the legacy local installation and finally `PATH`. Set `TELA_HOME` to a shared root or place `tela-runtime/` beside the model library. For example, an `active.json` containing `{"active":"v0.5.20"}` selects the `tela-v0.5.20/bin/` subdirectory.
+**Check Runtime** shows the executable used for sampling. The plugin checks `TELA_EXECUTABLE` first, then the local picker selection. On x86_64 it next checks a shared installation, the managed `.runtime/` directory, the legacy local installation and finally `PATH`. Set `TELA_HOME` to a shared root or place `tela-runtime/` beside the model library. For example, an `active.json` containing `{"active":"v0.5.20"}` selects the `tela-v0.5.20/bin/` subdirectory.
 
 The node disables update and rollback for explicit and shared installations. Manage those versions at their source. The command-line installer only manages the plugin's own copy. Named Persona Packs are read from `TELA_MODELS/refmods/`, defaulting to `~/.tela/models/refmods/` when the variable is unset.
 

@@ -30,7 +30,6 @@ REQUIRED_COMMON_FILES = (
 )
 REQUIRED_WINDOWS_FILES = (
     "bin/tela.exe",
-    "bin/h3.dll",
     "bin/tela.dll",
     "bin/cublasLt64_12.dll",
     "bin/cudart64_12.dll",
@@ -42,6 +41,7 @@ CHUNK_SIZE = 4 * 1024 * 1024
 PROGRESS_INTERVAL = 64 * 1024 * 1024
 INSTALLED_RELEASE = "mie-tela-release.json"
 ACTIVE_RELEASE = "mie-tela-active.json"
+MANUAL_RUNTIME = "mie-tela-manual.json"
 ABANDONED_STAGE = ".mie-tela-cleanup"
 
 # Feature approval is separate from ABI compatibility. Audit new releases once
@@ -62,7 +62,14 @@ def runtime_features(version, abi):
 
 
 def load_runtime_release(root):
-    if sys.platform not in {"win32", "linux"} or platform.machine().lower() not in {"amd64", "x86_64"}:
+    if platform.machine().lower() not in {"amd64", "x86_64"}:
+        return None
+    return runtime_catalog(root)
+
+
+def runtime_catalog(root):
+    """Known versions and ABIs. Only load_runtime_release authorizes binary packages."""
+    if sys.platform not in {"win32", "linux"}:
         return None
     manifest = json.loads((root / "runtime_release.json").read_text(encoding="utf-8"))
     releases = sorted(manifest.get(sys.platform, ()),
@@ -165,12 +172,31 @@ def previous_runtime(installed, selection):
 
 
 def activate_runtime(runtime_root, version, previous=None):
+    write_selection(runtime_root / ACTIVE_RELEASE, {"active": version, "previous": previous})
+
+
+def manual_executable(root):
+    try:
+        data = json.loads((root / ".runtime" / MANUAL_RUNTIME).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except ValueError as error:
+        raise RuntimeError("Invalid local Tela selection. Disconnect it and select Tela again.") from error
+    path = data.get("executable") if isinstance(data, dict) else None
+    if not isinstance(path, str) or not Path(path).is_absolute():
+        raise RuntimeError("Invalid local Tela path. Disconnect it and select Tela again.")
+    return Path(path)
+
+
+def write_selection(path, data):
+    runtime_root = path.parent
+    runtime_root.mkdir(parents=True, exist_ok=True)
     file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=runtime_root, prefix="active-", delete=False)
     temporary = Path(file.name)
     try:
         with file:
-            json.dump({"active": version, "previous": previous}, file)
-        temporary.replace(runtime_root / ACTIVE_RELEASE)
+            json.dump(data, file)
+        temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -210,9 +236,10 @@ def required_runtime_files(release):
     linux = release["name"].endswith(".tar.gz")
     files = REQUIRED_LINUX_FILES if linux else REQUIRED_WINDOWS_FILES
     library = runtime_library_path(release)
-    if library not in ("bin/h3.dll", "lib/libh3.so"):
-        files = (files[0], library, *REQUIRED_COMMON_FILES) if linux else tuple(
-            name for name in files if name != "bin/h3.dll")
+    if linux:
+        files = (files[0], library, *REQUIRED_COMMON_FILES)
+    elif library == "bin/h3.dll":
+        files = (*files, library)
     if not linux and runtime_build(release) == "cu134":
         files = tuple(name.replace("64_12.dll", "64_13.dll") for name in files)
     if release.get("abi", 0) >= 4:
@@ -383,6 +410,8 @@ def cleanup_candidates(root, catalog):
             keep.add(directory)
     overrides = [Path(os.environ[k]).expanduser().resolve() for k in ("TELA_EXECUTABLE", "TELA_HOME")
                  if os.environ.get(k)]
+    if local := manual_executable(root):
+        overrides.append(local.resolve())
     candidates = []
     for directory in runtime.iterdir():
         if (directory in keep or not directory.is_dir() or directory.resolve() != directory
@@ -590,6 +619,9 @@ def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery
 
 def main(*, offline_only=False, update=False):
     root = Path(__file__).resolve().parent
+    if not update and (os.environ.get("TELA_EXECUTABLE") or (root / ".runtime" / MANUAL_RUNTIME).is_file()):
+        print("[Mie-Tela] Manual runtime selected. Skipping automatic installation.", flush=True)
+        return 0
     release = load_runtime_release(root)
     if release is None:
         if not offline_only:

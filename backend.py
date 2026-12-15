@@ -20,7 +20,7 @@ from threading import Lock
 from time import sleep
 from uuid import uuid4
 
-from .install import approved_runtime_releases, load_runtime_release, managed_runtime
+from .install import approved_runtime_releases, load_runtime_release, managed_runtime, manual_executable, runtime_catalog
 from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
 from .lora_modes import lora_arguments
 
@@ -301,15 +301,23 @@ def _shared_executable(root: Path, name: str, approved) -> Path | None:
         return None
 
 
-def external_runtime(release):
+def external_runtime(release, root=None):
     """Only these sources take precedence over a plugin-managed installation."""
     approved = approved_runtime_releases(release) if release else ()
-    configured = os.environ.get("TELA_EXECUTABLE")
+    root = root or Path(__file__).resolve().parent
+    configured = os.environ.get("TELA_EXECUTABLE") or manual_executable(root)
     if configured:
+        source = "TELA_EXECUTABLE" if os.environ.get("TELA_EXECUTABLE") else "manual"
         executable = Path(configured).expanduser().resolve()
         if not executable.is_file():
-            raise FileNotFoundError(f"TELA_EXECUTABLE points to a missing file: {executable}")
-        return require_approved_executable(executable, approved), "TELA_EXECUTABLE"
+            raise FileNotFoundError(f"{source} points to a missing Tela executable: {executable}")
+        # Explicit builds on ARM etc. share version/ABI rules, never the x86 package installer.
+        if not approved and (catalog := runtime_catalog(root)):
+            approved = approved_runtime_releases(catalog)
+        return require_approved_executable(executable, approved), source
+
+    if not release:
+        return None
 
     name = "tela.exe" if sys.platform == "win32" else "tela"
 
@@ -324,9 +332,12 @@ def external_runtime(release):
 
 def resolve_runtime(root: Path):
     release = load_runtime_release(root)
-    external = external_runtime(release)
+    external = external_runtime(release, root)
     if external:
         return external
+    if not release:
+        raise RuntimeError("No managed build for this platform. On Windows or Linux select a trusted local "
+                           "Tela executable or set TELA_EXECUTABLE to a matching build for your CPU and Python.")
     name = "tela.exe" if sys.platform == "win32" else "tela"
     approved = approved_runtime_releases(release) if release else ()
     if release is not None:

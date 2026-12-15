@@ -14,6 +14,12 @@ function mountStatus(node) {
     card.dataset.state = "idle";
     card.innerHTML = `
         <strong data-role="title" role="status" aria-live="polite">Not checked</strong>
+        <div class="tela-runtime-build-controls tela-local" data-role="local">
+            <button type="button" data-role="archive">Import archive…</button>
+            <button type="button" data-role="pick">Choose executable…</button>
+            <button type="button" data-role="disconnect" hidden>Disconnect</button>
+            <input type="file" data-role="file" accept=".zip,.tar.gz" hidden>
+        </div>
         <progress data-role="progress" aria-label="Runtime check progress" hidden></progress>
         <p data-role="phase" hidden></p>
         <p data-role="summary" hidden></p>
@@ -42,11 +48,30 @@ function mountStatus(node) {
     panel.card = card;
     panel.diagnostic = details;
     panel.install.addEventListener("click", () => checkRuntime(node, "update", panel.build.value));
+    const zh = navigator.language.startsWith("zh");
+    if (zh) {
+        panel.archive.textContent = "导入压缩包…";
+        panel.pick.textContent = "选择本机程序…";
+        panel.disconnect.textContent = "取消指定";
+    }
+    panel.archive.title = zh ? "选择官方 ZIP 或 TAR.GZ，校验通过后安装到 ComfyUI 服务器"
+        : "Choose an official ZIP or TAR.GZ to verify and install on the ComfyUI server";
+    panel.pick.title = zh ? "在服务器本机选择已解压的 bin/tela.exe 或 bin/tela"
+        : "Choose bin/tela.exe or bin/tela from a trusted folder on the server desktop";
+    panel.disconnect.title = zh ? "恢复自动选择，保留原文件" : "Return to automatic selection without deleting any runtime";
+    panel.archive.addEventListener("click", () => panel.file.click());
+    panel.file.addEventListener("change", () => {
+        const file = panel.file.files[0];
+        panel.file.value = "";
+        if (file) checkRuntime(node, "archive", null, file);
+    });
+    panel.pick.addEventListener("click", () => checkRuntime(node, "pick"));
+    panel.disconnect.addEventListener("click", () => checkRuntime(node, "disconnect"));
     node.telaRuntimePanel = panel;
     node.addDOMWidget("Tela runtime status", "tela-runtime-status", card, {
         serialize: false,
         hideOnZoom: false,
-        getMinHeight: () => panel.download.hidden && panel.builds.hidden ? 115 : 225,
+        getMinHeight: () => panel.download.hidden && panel.builds.hidden ? 155 : 265,
     });
     const [width, height] = node.computeSize();
     node.setSize([Math.max(345, width), height]);
@@ -56,6 +81,7 @@ function mountStatus(node) {
 function setState(node, state, title, details = "") {
     const panel = mountStatus(node);
     panel.card.dataset.state = state;
+    panel.local.hidden = state === "checking";
     panel.title.textContent = title;
     panel.progress.hidden = state !== "checking";
     panel.phase.hidden = state !== "checking" && state !== "error";
@@ -73,6 +99,9 @@ function setState(node, state, title, details = "") {
 function showResult(node, result) {
     const panel = setState(node, result.runtime_ready ? "ready" : "missing",
         result.runtime_ready ? "Runtime ready" : "Runtime unavailable", result.status);
+    panel.disconnect.hidden = result.source !== "manual";
+    panel.archive.hidden = Boolean(result.external);
+    panel.pick.hidden = result.source === "TELA_EXECUTABLE";
     if (result.summary || (!result.runtime_ready && !result.download)) {
         panel.summary.hidden = false;
         panel.summary.textContent = result.summary ?? result.status;
@@ -82,8 +111,8 @@ function showResult(node, result) {
         const { official, archive, directory } = result.download;
         panel.download.hidden = false;
         panel.official.href = official;
-        panel.instruction.textContent = "Place " + archive
-            + " in this folder on the ComfyUI server, then restart ComfyUI.";
+        panel.instruction.textContent = "Import " + archive
+            + " above, or place it here on the ComfyUI server and restart ComfyUI.";
         panel.folder.textContent = directory;
     }
     if (node.telaRollbackButton) {
@@ -97,6 +126,8 @@ function showResult(node, result) {
 
 function showProgress(panel, event) {
     const messages = {
+        picker: "Select bin/tela.exe or bin/tela on the ComfyUI server desktop and confirm the trusted build…",
+        checksum: "Verifying archive SHA-256…",
         cuda: "Starting Tela and checking CUDA…",
         release: "Checking approved Tela versions…",
         extract: "Extracting the verified runtime…",
@@ -186,14 +217,15 @@ async function chooseRuntimeBuild(node) {
     node.setDirtyCanvas(true, true);
 }
 
-async function checkRuntime(node, action = "check", build) {
+async function checkRuntime(node, action = "check", build, file) {
     if (node.telaRuntimeChecking) return;
     node.telaRuntimeChecking = true;
     const controller = new AbortController();
     let timeout;
-    const limit = 95;
-    const titles = {check: "Checking runtime", update: "Updating Tela", rollback: "Restoring Tela", status: "Checking runtime update"};
-    const phases = {check: "runtime", update: "release", rollback: "rollback", status: "runtime"};
+    let limit = file ? 900 : 95;
+    const titles = {check: "Checking runtime", update: "Updating Tela", rollback: "Restoring Tela", status: "Checking runtime update",
+        pick: "Choose a trusted Tela build", disconnect: "Restoring automatic selection", archive: "Importing local archive"};
+    const phases = {check: "runtime", update: "release", rollback: "rollback", status: "runtime", pick: "picker"};
     const watch = () => {
         clearTimeout(timeout);
         timeout = setTimeout(() => controller.abort(), limit * 1000);
@@ -201,11 +233,17 @@ async function checkRuntime(node, action = "check", build) {
     try {
         const panel = setState(node, "checking", titles[action]);
         showProgress(panel, {phase: phases[action]});
+        if (file) panel.phase.textContent = `Uploading ${file.name} (${(file.size / 1048576).toFixed(1)} MiB)…`;
         watch();
         const query = new URLSearchParams({action});
         if (build) query.set("cuda", build);
         const url = `/mie/tela/check-runtime?${query}`;
-        const response = await api.fetchApi(url, {method: "POST", signal: controller.signal});
+        const options = {method: "POST", signal: controller.signal};
+        if (["archive", "pick", "disconnect"].includes(action)) options.headers = {"X-Mie-Tela-Local": "1"};
+        if (file) options.body = file;
+        const response = await api.fetchApi(url, options);
+        limit = 95;
+        watch();
         if (response.status === 404) {
             throw new Error("The check endpoint is unavailable. Restart ComfyUI after updating the plugin.");
         }
