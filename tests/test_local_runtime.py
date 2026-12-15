@@ -35,6 +35,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(os.environ, TELA_EXECUTABLE="", TELA_HOME=""))
         self.enterContext(patch.object(self.backend, "_shared_runtime_root", return_value=None))
         self.enterContext(patch.object(self.backend, "manual_runtime_identity", return_value=("0.5.20", 5)))
+        self.enterContext(patch.object(self.node, "manual_runtime_identity", self.backend.manual_runtime_identity))
         self.enterContext(patch.object(self.node, "probe_tela_runtime",
                                        return_value=dict(abi_version=5, library="tela.dll", version="0.5.20")))
         self.enterContext(patch("platform.machine", return_value="ARM64"))
@@ -82,6 +83,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.node.select_local_runtime(self.root, lambda event: None)
             self.assertEqual(self.backend.resolve_runtime(self.root), (self.exe, "manual"))
             self.assertTrue(self.node.check_runtime_status()["external"])
+            self.assertEqual(self.node.runtime_build_choices(self.root)["source"], "manual")
             pick.return_value = None
             self.node.select_local_runtime(self.root, lambda event: None)
             pick.return_value = str(self.exe)
@@ -114,6 +116,53 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 r = await client.post("/runtime?action=archive", data=b"zip", headers=headers)
                 self.assertEqual(r.status, 400)
 
+    async def read_preview(self, response):
+        while line := await response.content.readline():
+            event = json.loads(line)
+            if event.get("phase") == "confirm":
+                return event
+            self.assertEqual(event["event"], "progress", event)
+        self.fail("Missing runtime preview")
+
+    async def test_manual_confirm_requires_request_token_and_cancel_keeps_selection(self):
+        app = web.Application()
+        app.router.add_post("/runtime", self.node.check_runtime_endpoint)
+        with (patch.object(self.node, "pick_local_executable", return_value=str(self.exe)),
+              patch.object(self.node, "CONFIRM_TIMEOUT", 3)):
+            async with TestClient(TestServer(app)) as client:
+                r = await client.post("/runtime?action=pick", headers={"X-Mie-Tela-Local": "1"})
+                preview = await self.read_preview(r)
+                self.assertIsNone(preview["current"])
+                self.assertIn("Tela v0.5.20", preview["target"])
+                self.assertIn(str(self.exe), preview["target"])
+                self.assertIsNone(self.install.manual_executable(self.root))
+                denied = await client.post("/runtime?action=confirm")
+                self.assertEqual(denied.status, 409)
+                observer = await client.post("/runtime?action=check")
+                self.assertEqual(json.loads(await observer.content.readline())["phase"], "waiting")
+                headers = {"X-Mie-Tela-Token": preview["token"]}
+                self.assertEqual((await client.post("/runtime?action=cancel", headers=headers)).status, 200)
+                self.assertIn("cancelled", await r.text())
+                self.assertIn("cancelled", await observer.text())
+                self.assertIsNone(self.install.manual_executable(self.root))
+                self.node.probe_tela_runtime.assert_not_called()
+
+    async def test_update_previews_build_before_download_and_expires_safely(self):
+        app = web.Application()
+        app.router.add_post("/runtime", self.node.check_runtime_endpoint)
+        with (patch("platform.machine", return_value="x86_64"),
+              patch.object(self.install, "detect_cuda_driver_version", return_value=13000),
+              patch.object(self.install, "download_archive") as download,
+              patch.object(self.node, "CONFIRM_TIMEOUT", 0.2),
+              patch.object(self.node, "current_runtime_label", return_value="Tela v0.5.19 · cu128")):
+            async with TestClient(TestServer(app)) as client:
+                r = await client.post("/runtime?action=update&cuda=cu134")
+                preview = await self.read_preview(r)
+                self.assertEqual(preview["current"], "Tela v0.5.19 · cu128")
+                self.assertEqual(preview["target"], "Tela v0.5.20 · cu134")
+                self.assertIn("cancelled", await r.text())
+                download.assert_not_called()
+
     async def test_verified_offline_import_and_bad_upload_keep_current_runtime(self):
         release = json.loads((ROOT / "runtime_release.json").read_text())["win32"][0]
         data = io.BytesIO()
@@ -125,6 +174,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
         app = web.Application()
         app.router.add_post("/runtime", self.node.check_runtime_endpoint)
         with (patch.object(self.node, "load_runtime_release", return_value=release),
+              patch.object(self.node, "CONFIRM_TIMEOUT", 3),
               patch.object(self.node, "verify_managed_runtime", return_value=5) as verify,
               patch.object(self.node, "detect_cuda_driver_version", return_value=None),
               patch.object(self.node, "check_runtime_status", return_value={"runtime_ready": True}),
@@ -133,6 +183,13 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
             async with TestClient(TestServer(app)) as client:
                 for body, expected in [(archive, "result"), (b"tampered", "error")]:
                     r = await client.post("/runtime?action=archive", data=body, headers={"X-Mie-Tela-Local": "1"})
+                    if expected == "result":
+                        preview = await self.read_preview(r)
+                        self.assertEqual(preview["target"], "Tela v0.5.20 · cu128")
+                        verify.assert_not_called()
+                        self.assertFalse(self.install.runtime_selection(self.runtime))
+                        ack = await client.post("/runtime?action=confirm", headers={"X-Mie-Tela-Token": preview["token"]})
+                        self.assertEqual(ack.status, 200)
                     self.assertEqual(json.loads((await r.text()).splitlines()[-1])["event"], expected)
                     self.assertFalse(list(self.runtime.glob("upload-*")))
                     self.assertEqual(self.install.runtime_selection(self.runtime)["active"], release["version"])

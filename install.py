@@ -575,7 +575,8 @@ def verify_runtime(staged, release):
     return abi
 
 
-def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery=False, verify=verify_runtime):
+def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery=False, verify=verify_runtime,
+                   before_install=None):
     catalog = load_runtime_release(root)
     if catalog is None:
         raise RuntimeError("Automatic runtime setup is available on Windows and Linux x86_64.")
@@ -592,6 +593,8 @@ def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery
     if reason := cuda_build_error(build, detect_cuda_driver_version()):
         raise RuntimeError(reason)
     latest = releases[0]
+    if before_install:
+        before_install(latest)
     best = installed_versions.get(runtime_key(latest))
     if best is not None:
         if best != current:

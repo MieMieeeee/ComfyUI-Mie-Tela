@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile
@@ -16,7 +17,7 @@ from comfy_api.latest import io
 from server import PromptServer
 
 from .backend import (
-    external_runtime, find_h3_library, probe_tela_runtime, require_approved_executable,
+    external_runtime, find_h3_library, manual_runtime_identity, probe_tela_runtime, require_approved_executable,
     resolve_runtime, runtime_cache_key, runtime_root,
 )
 from .install import (
@@ -34,6 +35,7 @@ _registered_servers: set[int] = set()
 _runtime_update_lock = Lock()
 _runtime_job = None
 UPDATE_HEARTBEAT = 15
+CONFIRM_TIMEOUT = 180
 MAX_ARCHIVE_BYTES = 2 * 1024**3
 _receiving_archive = False
 
@@ -68,13 +70,17 @@ def external_notice(source):
     return ""
 
 
-def management_blocker(release):
+def external_source(root, release):
     if os.environ.get("TELA_EXECUTABLE"):
-        return external_notice("TELA_EXECUTABLE")
-    if (Path(__file__).resolve().parent / ".runtime" / MANUAL_RUNTIME).exists():
-        return external_notice("manual")
-    external = external_runtime(release)
-    return external_notice(external[1]) if external else ""
+        return "TELA_EXECUTABLE"
+    if (root / ".runtime" / MANUAL_RUNTIME).exists():
+        return "manual"
+    external = external_runtime(release, root)
+    return external[1] if external else None
+
+
+def management_blocker(release):
+    return external_notice(external_source(Path(__file__).resolve().parent, release))
 
 
 def check_runtime_status(on_progress=None):
@@ -158,10 +164,11 @@ def check_runtime_status(on_progress=None):
 
 def runtime_build_choices(root):
     release = load_runtime_release(root)
+    source = external_source(root, release)
+    if source:
+        return {"choices": [], "external": True, "source": source, "reason": external_notice(source)}
     if release is None:
         return {"choices": [], "reason": "No managed runtime is available for this platform."}
-    if reason := management_blocker(release):
-        return {"choices": [], "external": True, "reason": reason}
     releases = {}
     for candidate in approved_runtime_releases(release):
         releases.setdefault(runtime_build(candidate), candidate)
@@ -170,9 +177,37 @@ def runtime_build_choices(root):
     choices = []
     for build, target in releases.items():
         error = cuda_build_error(build, driver)
-        choices.append({"build": build, "version": target["version"], "enabled": error is None, "reason": error})
+        choices.append({"build": build, "version": target["version"], "enabled": error is None,
+                        "reason": error, "url": target.get("url")})
     return {"choices": choices, "active_build": runtime_build(current[1] if current else release),
             "driver_cuda": format_cuda_driver_version(driver) if driver is not None else None}
+
+
+def executable_version(executable):
+    stat = executable.stat()
+    version, _ = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
+    return "v" + version.lstrip("v")
+
+
+def current_runtime_label(root):
+    try:
+        executable, source = resolve_runtime(root)
+        if source == "managed":
+            current = managed_runtime(root / ".runtime", load_runtime_release(root))
+            if current:
+                return release_label(current[1])
+        return f"Tela {executable_version(executable)} · {executable}"
+    except (OSError, RuntimeError):
+        return None
+
+
+def release_label(release):
+    return f"Tela {release['version']} · {runtime_build(release)}"
+
+
+def preview_change(root, on_progress, target):
+    on_progress({"event": "progress", "phase": "confirm", "current": current_runtime_label(root),
+                 "target": target})
 
 
 def verify_managed_runtime(directory, release, on_progress):
@@ -190,7 +225,9 @@ def update_runtime_status(on_progress, *, build=None):
         if reason := management_blocker(load_runtime_release(Path(__file__).resolve().parent)):
             raise RuntimeError(reason)
         previous = runtime_cache_key()
-        update_runtime(Path(__file__).resolve().parent, build=build, on_progress=on_progress,
+        root = Path(__file__).resolve().parent
+        update_runtime(root, build=build, on_progress=on_progress,
+                       before_install=lambda item: preview_change(root, on_progress, release_label(item)),
                        verify=lambda directory, release: verify_managed_runtime(directory, release, on_progress))
         if runtime_cache_key() != previous:
             release_all_workers()
@@ -206,8 +243,13 @@ def rollback_runtime_status(on_progress):
         if reason := management_blocker(load_runtime_release(Path(__file__).resolve().parent)):
             raise RuntimeError(reason)
         previous = runtime_cache_key()
-        rollback_runtime(Path(__file__).resolve().parent,
-                         verify=lambda directory, release: verify_managed_runtime(directory, release, on_progress))
+        root = Path(__file__).resolve().parent
+
+        def confirm_and_verify(directory, release):
+            preview_change(root, on_progress, release_label(release))
+            return verify_managed_runtime(directory, release, on_progress)
+
+        rollback_runtime(root, verify=confirm_and_verify)
         if runtime_cache_key() != previous:
             release_all_workers()
         return check_runtime_status(on_progress)
@@ -243,8 +285,12 @@ def select_local_runtime(root, on_progress):
     executable = executable.resolve()
     _verify_runtime_files(executable, None)
     require_approved_executable(executable, approved_runtime_releases(catalog))
+    version = executable_version(executable)
+    preview_change(root, on_progress, f"Tela {version} · {executable}")
     on_progress({"event": "progress", "phase": "cuda"})
     gpu = probe_tela_runtime(executable)
+    if gpu.get("version", "").lstrip("v") != version.lstrip("v"):
+        raise RuntimeError("The selected Tela version changed during verification. Select it again.")
     _verify_runtime_files(executable, None, abi=gpu["abi_version"])
     write_selection(root / ".runtime" / MANUAL_RUNTIME, {"executable": str(executable)})
 
@@ -263,6 +309,7 @@ def import_official_archive(root, archive, on_progress):
                            "the server OS. For a custom build, select the extracted executable locally.")
     if reason := cuda_build_error(runtime_build(release), detect_cuda_driver_version()):
         raise RuntimeError(reason)
+    preview_change(root, on_progress, release_label(release))
     runtime = root / ".runtime"
     current = managed_runtime(runtime, catalog)
     key = runtime_key(release)
@@ -300,10 +347,17 @@ def local_runtime_status(on_progress, *, action, archive=None):
             archive.unlink(missing_ok=True)
 
 
+class ChangeCancelled(Exception):
+    pass
+
+
 class RuntimeJob:
     def __init__(self, action, operation, build=None):
         self.action = action
         self.build = build
+        self.token = secrets.token_urlsafe(24)
+        self.decision = Event()
+        self.accepted = False
         self.event = {"event": "progress", "phase": {"rollback": "rollback", "pick": "picker",
                       "archive": "checksum"}.get(action, "release")}
         self.changed = asyncio.Event()
@@ -323,10 +377,15 @@ class RuntimeJob:
 
         def report(event):
             loop.call_soon_threadsafe(self.publish, event)
+            if event.get("phase") == "confirm":
+                if not self.decision.wait(CONFIRM_TIMEOUT) or not self.accepted:
+                    raise ChangeCancelled
 
         logger.info("Tela runtime %s started", self.action)
         try:
             result = await asyncio.to_thread(operation, report)
+        except ChangeCancelled:
+            self.publish({"event": "cancelled"})
         except (RuntimeError, OSError) as error:
             logger.warning("Tela runtime %s failed: %s", self.action, error)
             self.publish({"event": "error", "status": str(error)})
@@ -337,11 +396,16 @@ class RuntimeJob:
             logger.info("Tela runtime %s completed (ready=%s)", self.action, result["runtime_ready"])
             self.publish({"event": "result", **result})
 
-    async def stream(self, request):
+    async def stream(self, request, *, owner=False):
         response = await runtime_stream(request)
         try:
             while True:
                 event, changed = self.event, self.changed
+                if event.get("phase") == "confirm":
+                    if owner:
+                        event = {**event, "token": self.token, "action": self.action}
+                    else:
+                        event = {"event": "progress", "phase": "waiting"}
                 await response.write((json.dumps(event) + "\n").encode("utf-8"))
                 if event["event"] != "progress":
                     break
@@ -352,6 +416,9 @@ class RuntimeJob:
                         await response.write(b'{"event":"heartbeat"}\n')
         except ConnectionResetError:
             logger.info("Tela runtime %s client disconnected", self.action)
+        finally:
+            if owner and not self.decision.is_set():
+                self.decision.set()
         return response
 
 
@@ -398,12 +465,21 @@ async def receive_archive(request):
         _receiving_archive = False
         if archive is not None:
             archive.unlink(missing_ok=True)
-    return await _runtime_job.stream(request)
+    return await _runtime_job.stream(request, owner=True)
 
 
 async def check_runtime_endpoint(request):
     global _runtime_job
     action = request.query.get("action")
+    local = request.remote in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+    if action in ("confirm", "cancel"):
+        job = _runtime_job
+        if (not job or not job.running or job.event.get("phase") != "confirm" or job.decision.is_set()
+                or request.headers.get("X-Mie-Tela-Token") != job.token):
+            return web.json_response({"status": "This runtime change is no longer pending."}, status=409)
+        job.accepted = action == "confirm"
+        job.decision.set()
+        return web.json_response({"accepted": job.accepted})
     if _receiving_archive:
         return web.json_response({"status": "A Tela archive is being uploaded."}, status=409)
     if action in ("archive", "pick", "disconnect"):
@@ -413,16 +489,17 @@ async def check_runtime_endpoint(request):
             return web.json_response({"status": "Wait for the current Tela operation to finish."}, status=409)
         if action == "archive":
             return await receive_archive(request)
-        if request.remote not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+        if not local:
             return web.json_response({"status": "Open ComfyUI on localhost at the server or set TELA_EXECUTABLE "
                                      "there. Remote clients can import official archives."}, status=403)
         _runtime_job = RuntimeJob(action, partial(local_runtime_status, action=action))
-        return await _runtime_job.stream(request)
+        return await _runtime_job.stream(request, owner=True)
     build = request.query.get("cuda") if action == "update" else None
     if action == "builds":
         if _runtime_job is not None and _runtime_job.running:
             return web.json_response({"busy": True})
-        return web.json_response(await asyncio.to_thread(runtime_build_choices, Path(__file__).resolve().parent))
+        options = await asyncio.to_thread(runtime_build_choices, Path(__file__).resolve().parent)
+        return web.json_response({**options, "local": local, "executable": "tela.exe" if sys.platform == "win32" else "tela"})
     if action == "status" and _runtime_job is not None:
         return await _runtime_job.stream(request)
     if _runtime_job is not None and _runtime_job.running:
@@ -435,7 +512,7 @@ async def check_runtime_endpoint(request):
         if build is not None:
             operation = partial(operation, build=build)
         _runtime_job = RuntimeJob(action, operation, build)
-        return await _runtime_job.stream(request)
+        return await _runtime_job.stream(request, owner=True)
 
     response = await runtime_stream(request)
     label = "check"
