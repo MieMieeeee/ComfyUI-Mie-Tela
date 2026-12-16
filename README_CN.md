@@ -36,7 +36,7 @@
 
 ### 0.20.1 更新 · 多模型与独立超分
 
-本版新增 10 份示例，共 [28 份工作流](example_workflows)。升级后请重启 ComfyUI 并刷新浏览器。已有 H3 工作流无需重新接线。
+本版新增 10 份[示例工作流](example_workflows)。升级后请重启 ComfyUI 并刷新浏览器。已有 H3 工作流无需重新接线。
 
 - **Ideogram 4.6**　从文字海报、单图编辑或[三图合成](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)开始。三图示例把空房间、沙发和茶几分别接入，按图号描述物体位置。
 - **RelayVSR 和 SeedVR2**　每个模型各有一份图片放大和一份视频放大示例，默认 2 倍。图片先等比缩放到 1 MP。若要从原始尺寸放大，请旁路 Resize Image/Mask。
@@ -127,6 +127,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | 目标 | 工作流 | 关键设置 |
 | --- | --- | --- |
 | 换提示词，延续上一段的动作或声音 | [三段续接](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6 步。左侧橙色节点同时控制两处接缝。默认音画一起续接，重叠 39 帧。 |
+| 先看片，再从磁盘续接下一段 | [保存与续接](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) | 先运行 A，确认后加载两份 latent，只运行 B。可重启后继续。[操作步骤](#保存后再续接) |
 | 放大多段视频，独立选择二采模型和 LoRA | [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json) | Pika 6 步一采，TaoMate 3 步二采，保留一采原音。 |
 | 用上一段末尾的几张图约束下一段 | [Ref2VA 多帧钉帧](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | 从图片批次尾部取 N 帧，约束下一段开头的 N 帧。参考视频接口仍可另接素材。 |
 
@@ -282,6 +283,16 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 `dynamic` 按 Euler 的每一步调整历史遮罩，`dynamic_anchor` 再叠加上述约束。两者均可能改变背景内容，8 步续接在两个版本均需 9 次原生调用。首段和二采保持 `off`。详见[适用范围与代价](SEGMENT_API.md#drift_control)。
 
 **多段共用设置**。三段示例使用 **Tela Continuation Settings 🐑**，接入共用画布后同时控制 B、C 两段的模式、重叠帧数、漂移校正和裁切。各段的 `previous` 接紧邻的上一段，`anchor_latent` 可一直连接 A 段。一采漂移校正只接 B、C。独立二采沿用相同的续接模式和重叠帧数。只需要共享漂移模式和强度时，也可以使用 **Tela Drift Control 🐑**。
+
+### 保存后再续接
+
+[保存与续接](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) 使用 ComfyUI 原生节点。**左侧共用设置保持开启，每次只开 A、B 中的一组**。示例使用 Pika 6 步，每段 124 帧。
+
+1. **运行 A 并看片。** B 默认静音。选好本机模型与解码器后运行，检查 A 的 MP4。工作流用 Separate AV Latent 拆分画面和声音，分别交给 Save Latent 保存。
+2. **选择满意的一次。** 从输出目录的 `latents/Tela/` 将同一次运行的 `A_video_*.latent` 和 `A_audio_*.latent` 复制到 ComfyUI 的 **input 根目录**，按 `R` 刷新列表。多次试跑时请核对两份文件的生成时间。
+3. **只运行 B。** 框选 A 组内全部节点按 `Ctrl+M` 静音，再框选 B 组内全部节点按 `Ctrl+M` 启用。在两个 Load Latent 中分别选择画面和声音文件。保持画布尺寸不变，修改 B 的提示词后运行。Concat AV Latent 将恢复的音画传给 B 的 `previous`。
+
+默认重叠 39 帧，拼接预览共 209 帧。B 同样会保存两份 latent。继续下一段时，换成这对文件并更新提示词，保持 A 静音。每次只拼接相邻两段。原生文件只保留两路张量，上一段的声音由音频 VAE 重新解码。如需原始 PCM，请另存音轨。
 
 ## 两阶段采样的注意力对比
 

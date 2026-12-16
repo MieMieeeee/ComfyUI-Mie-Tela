@@ -70,6 +70,41 @@ for (const file of graphs) {
     const graph = JSON.parse(read("../example_workflows/" + file));
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
+    if (file === "Tela Segment Save and Resume.json") {
+        const byType = (type, mode) => graph.nodes.filter(n => n.type === type && n.mode === mode);
+        const upstream = (n, input, slot = 0) => {
+            const link = n.inputs.find(i => i.name === input)?.link;
+            const edge = graph.links.find(e => e[0] === link);
+            assert.equal(edge?.[2], slot, n.type + "." + input);
+            return nodes.get(edge[1]);
+        };
+        for (const mode of [0, 2]) {
+            const samplers = byType("MieTelaSegmentSamplerV1", mode);
+            assert.equal(samplers.length, 1);
+            assert.equal(byType("SaveVideo", mode).length, 1);
+            const saves = byType("SaveLatent", mode);
+            assert.equal(saves.length, 2);
+            for (const [slot, stream] of ["video", "audio"].entries()) {
+                const save = saves.find(n => n.widgets_values[0].endsWith("_" + stream));
+                const split = upstream(save, "samples", slot);
+                assert.equal(split.type, "LTXVSeparateAVLatent");
+                assert.equal(upstream(split, "av_latent", 2), samplers[0]);
+            }
+        }
+        const [resume] = byType("MieTelaSegmentSamplerV1", 2);
+        const pair = upstream(resume, "previous");
+        assert.equal(pair.type, "LTXVConcatAVLatent");
+        for (const stream of ["video", "audio"]) {
+            const load = upstream(pair, stream + "_latent");
+            assert.equal(load.type, "LoadLatent");
+            assert.equal(load.mode, 2);
+            assert.ok(load.widgets_values[0].startsWith("A_" + stream + "_"));
+        }
+        const overlap = upstream(resume, "history_frames");
+        assert.equal(overlap.widgets_values[0], 39);
+        assert.equal(upstream(byType("MieTelaJoinH3Segments", 2)[0], "overlap_frames"), overlap);
+        assert.equal(resume.widgets_values_named.continuation_mode, "audio_video");
+    }
     for (const image of graph.nodes.filter(n => n.type === "LoadImage")) {
         const outgoing = graph.links.filter(([, from, slot]) => from === image.id && slot === 0);
         assert.equal(outgoing.length, 1, file + " share one resize per image");

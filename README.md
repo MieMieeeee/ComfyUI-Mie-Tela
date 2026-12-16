@@ -36,7 +36,7 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ### Changes in 0.20.1 · More models and standalone upscaling
 
-This release adds 10 examples for a total of [28 workflows](example_workflows). Restart ComfyUI and refresh your browser after updating. Existing H3 workflows keep their wiring.
+This release adds 10 [example workflows](example_workflows). Restart ComfyUI and refresh your browser after updating. Existing H3 workflows keep their wiring.
 
 - **Ideogram 4.6**　Start with a poster, a single-image edit or [three-image composition](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json). The composition example takes separate images of a room, sofa and coffee table. The prompt refers to each by number to place the furniture.
 - **RelayVSR and SeedVR2**　Each model has separate image and video workflows set to 2×. The image workflows resize to 1 MP first. Bypass Resize Image/Mask to upscale from the original dimensions.
@@ -127,6 +127,7 @@ Open [Tela Pika Native Upscale V2 (recommended 4+2)](example_workflows/Tela%20Pi
 | Goal | Workflow | Key settings |
 | --- | --- | --- |
 | Change prompts while continuing motion or sound | [Three-segment continuation](example_workflows/Tela%20Segment%20Continuation.json) | Pika 6. The orange node controls both joins. By default, each join carries 39 frames of video and the corresponding audio. |
+| Review a segment before continuing from disk | [Save and resume](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) | Run A, review the preview, then load both latents and run only B. This works across restarts. [Instructions](#save-and-resume) |
 | Upscale several segments with a different model or LoRA | [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) | Run six Pika steps, then three TaoMate steps. Keep the first-pass audio. |
 | Guide a new segment with the last few frames of a clip | [Ref2VA frame pins](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | Pin the last N images in a batch to the first N frames of the next clip. The reference video input stays available. |
 
@@ -282,6 +283,16 @@ To review a first pass and upscale later, use H3 Engine or a separate storage no
 `dynamic` varies the history mask at each Euler step. `dynamic_anchor` also matches the first segment’s statistics. Both can change background details and cost nine native calls for an eight-step continuation on either version. Leave the opening segment and refinement on `off`. See [segment settings and cost](SEGMENT_API.md#drift_control).
 
 **Share settings across segments.** The three-segment examples connect the shared canvas to **Tela Continuation Settings 🐑**. This controls the continuation mode, overlap, drift correction and trims for B and C. Each `previous` receives the immediately preceding segment. Both `anchor_latent` inputs can stay wired to A. Apply drift correction only to the first pass of B and C. Separate refinement uses the same continuation mode and overlap. To share only drift mode and strength, use **Tela Drift Control 🐑**.
+
+### Save and resume
+
+[Save and resume](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) uses built-in ComfyUI nodes. **Keep the shared settings on the left enabled and run only one group at a time.** The example uses six Pika steps and 124 frames per segment.
+
+1. **Run A and review the MP4.** B starts muted. Choose your local weights and matching decoders. Separate AV Latent splits the result into video and audio, then two Save Latent nodes write the files.
+2. **Choose a take.** Copy the matching `A_video_*.latent` and `A_audio_*.latent` files from `latents/Tela/` under your output directory directly into the **ComfyUI input folder**. Press `R` to refresh the lists. Check the timestamps if you ran several takes.
+3. **Run only B.** Box-select all nodes in A and press `Ctrl+M` to mute them. Do the same in B to enable them. Select the video and audio files in their respective Load Latent nodes. Keep the canvas dimensions unchanged, edit B’s prompt and run. Concat AV Latent feeds the restored pair into B’s `previous` input.
+
+The default 39-frame overlap gives a 209-frame preview. B saves its own pair of latents. To continue again, select that pair, update the prompt and leave A muted. Each preview joins only the last two segments. The files store the two tensors. The audio VAE decodes the previous soundtrack again, so save the original audio separately if you need the exact PCM.
 
 ## Attention in two-stage workflows
 
