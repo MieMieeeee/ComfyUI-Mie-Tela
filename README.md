@@ -27,6 +27,12 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 
 [Full capability matrix and runtime requirements](#capability-matrix)
 
+### Changes in 0.19.5 · Linux runtime recovery
+
+Linux x86_64 now keeps Tela 0.5.20 and 0.5.22 in separate directories for both cu128 and cu134. After updating the plugin, restart ComfyUI. If 0.19.4 placed an official 0.5.22 package in the 0.5.20 directory, the plugin checks both binaries and recovers the installation when the destination is free. Existing copies are preserved. Do not delete the old directory manually.
+
+Open **Tela Check Runtime** to verify the active version. If it is still 0.5.20 and you want 0.5.22, choose **Update Tela**. The recommended runtime remains 0.5.22. Windows and manually selected runtimes need no changes.
+
 ### Changes in 0.19.4 · Tela 0.5.22 support
 
 - **Tela Runtime Settings → Advanced** lets you set GPU Limit to 10–100 as an integer or percentage. Leave it blank to inherit the runtime default. Use 100 to request full speed. Text Refiner Residency set to host places the text refiner and conditioning projection in system RAM.

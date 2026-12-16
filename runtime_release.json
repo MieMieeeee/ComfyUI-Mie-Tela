@@ -96,7 +96,7 @@
       "name": "tela-linux-x86_64.tar.gz",
       "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.22/tela-linux-x86_64.tar.gz",
       "sha256": "b3bcdfdaec08f4148c8a8e7e1228def7788dd4d0a893421bc4e14ba1d374ecc9",
-      "directory": "tela-v0.5.20-linux-x86_64"
+      "directory": "tela-v0.5.22-linux-x86_64"
     },
     {
       "version": "v0.5.22",
@@ -105,7 +105,7 @@
       "name": "tela-linux-x86_64-cu134.tar.gz",
       "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.22/tela-linux-x86_64-cu134.tar.gz",
       "sha256": "fbcdf164e011e9f9678e4fa904cd99042be86e6e94039c58c97a2872a6727886",
-      "directory": "tela-v0.5.20-linux-x86_64-cu134"
+      "directory": "tela-v0.5.22-linux-x86_64-cu134"
     },
     {
       "version": "v0.5.20",

@@ -214,6 +214,89 @@ class RuntimeInstallTest(unittest.TestCase):
                 self.assertEqual(install.rollback_runtime(root), old)
                 self.assertEqual(install.rollback_runtime(root), new)
 
+    def test_catalog_has_distinct_runtime_paths_and_keys(self):
+        for platform in ("linux", "win32"):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform):
+                root = pathlib.Path(install.__file__).parent
+                releases = install.approved_runtime_releases(install.runtime_catalog(root))
+                paths = {install.runtime_directory(root, r) for r in releases}
+                self.assertEqual(len(paths), len(releases))
+                self.assertEqual(len({install.runtime_key(r) for r in releases}), len(releases))
+                for release in releases:
+                    self.assertIn(release["version"], install.runtime_directory(root, release).name)
+
+    def test_catalog_rejects_directory_collision(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sys, "platform", "linux"):
+            root = pathlib.Path(tmp)
+            releases = [{"version": version, "directory": "same"} for version in ("v0.5.22", "v0.5.20")]
+            (root / "runtime_release.json").write_text(json.dumps({"linux": releases}))
+            with self.assertRaisesRegex(RuntimeError, "duplicate"):
+                install.runtime_catalog(root)
+
+    def test_linux_0194_recovery_and_switching(self):
+        cli, lib = b"test-0.5.22", b"test-library"
+        signature = (len(cli), hashlib.sha256(cli).hexdigest(), hashlib.sha256(lib).hexdigest())
+        with (patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"),
+              patch.dict(install.os.environ, {"TELA_EXECUTABLE": "", "TELA_HOME": ""}),
+              patch.object(install, "_LINUX_0522_FILES", dict.fromkeys(("cu128", "cu134"), signature))):
+            for build in ("cu128", "cu134"):
+                for case in ("record", "offline", "duplicate", "external", "conflict", "old", "wrong_lib",
+                             "unreadable", "stale_selection"):
+                    with self.subTest(build=build, case=case), tempfile.TemporaryDirectory() as tmp:
+                        root = pathlib.Path(tmp).resolve()
+                        shutil.copy(pathlib.Path(install.__file__).with_name("runtime_release.json"), root)
+                        catalog = install.load_runtime_release(root)
+                        versions = {r["version"]: r for r in install.approved_runtime_releases(catalog)
+                                    if install.runtime_build(r) == build}
+                        old, new = versions["v0.5.20"], versions["v0.5.22"]
+                        rt = root / ".runtime"
+                        src, dst = (install.runtime_directory(rt, r) for r in (old, new))
+                        for name in install.required_runtime_files(old):
+                            (src / name).parent.mkdir(parents=True, exist_ok=True)
+                            (src / name).touch()
+                        (src / "bin/tela").write_bytes(b"test-0.5.20" if case == "old" else cli)
+                        (src / "lib/libtela.so").write_bytes(b"other" if case == "wrong_lib" else lib)
+                        if case == "record":
+                            data = dict(new, directory=src.name)
+                            (src / install.INSTALLED_RELEASE).write_text(json.dumps(data))
+                            install.activate_runtime(rt, install.runtime_key(new))
+                        if case == "duplicate":
+                            shutil.copytree(src, dst)
+                        if case == "external":
+                            (rt / install.MANUAL_RUNTIME).write_text("{}")
+                        if case == "conflict":
+                            (src / install.INSTALLED_RELEASE).write_text(json.dumps(old))
+                        if case == "unreadable":
+                            with patch.object(install, "_matches_linux_0522", side_effect=PermissionError("denied")):
+                                install.repair_linux_layout(root, catalog)
+                                self.assertEqual(install.installed_runtimes(rt, catalog), {})
+                                self.assertTrue(src.is_dir())
+                                self.assertFalse(dst.exists())
+                            continue
+                        if case == "stale_selection":
+                            install.activate_runtime(rt, install.runtime_key(old), install.runtime_key(new))
+                        for _ in range(2):
+                            install.repair_linux_layout(root, catalog)
+                        if case in ("old", "wrong_lib"):
+                            self.assertTrue(src.is_dir())
+                            self.assertFalse(dst.exists())
+                            self.assertEqual(list(install.installed_runtimes(rt, catalog)), [install.runtime_key(old)])
+                            continue
+                        if case == "stale_selection":
+                            self.assertEqual(install.runtime_selection(rt)["active"], install.runtime_key(new))
+                        moved = case in ("record", "offline", "stale_selection")
+                        self.assertEqual(src.exists(), not moved)
+                        path = dst if moved or case == "duplicate" else src
+                        self.assertEqual((path / "bin/tela").read_bytes(), cli)
+                        installed = install.installed_runtimes(rt, catalog)
+                        self.assertEqual(list(installed), [install.runtime_key(new)])
+                        self.assertEqual(install.managed_runtime(rt, catalog)[0], path)
+                        with self.assertRaisesRegex(RuntimeError, "No previous"):
+                            install.rollback_runtime(root)
+                        if not moved:
+                            with self.assertRaisesRegex(RuntimeError, "Cannot install"):
+                                install.install_runtime(rt, old)
+
     def test_linux_uses_its_approved_archives(self):
         with patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
