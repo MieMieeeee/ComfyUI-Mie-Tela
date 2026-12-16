@@ -182,14 +182,8 @@ class TelaImage(TelaRuntimeNode):
                     "a rendered still",
                     env=tela_subprocess_env(executable), cwd=task,
                 )
-            except BaseException as error:
+            except BaseException:
                 output.unlink(missing_ok=True)
-                if references and "video vae encoder not found" in str(error).lower():
-                    raise RuntimeError(
-                        "Select a full H3 Video VAE (INT8 ConvRot or FP16) to encode reference images. "
-                        "Keep the 2D Image VAE for decoding. 编辑图片需要选择完整的视频 VAE 来编码参考图。"
-                        f"\n{error}"
-                    ) from error
                 raise
             image = load_still(output)
         output.unlink(missing_ok=True)

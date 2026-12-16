@@ -24,6 +24,7 @@ SUPPORTED_H3_ABIS = (2, 4, 5)
 SUPPORTED_ABI_TEXT = ", ".join(map(str, SUPPORTED_H3_ABIS))
 PREVIEW_DEFAULTS = {"interval": 1.0, "size": 256, "frames": 1, "fps": 12, "decoder": "Latent2RGB"}
 TAEH3_NAME = "taeh3.safetensors"
+NATIVE_TAEH3 = "TAEH3 Native"
 UPGRADE_TELA_HINT = "Open Tela Check Runtime and click Update Tela to install an approved runtime."
 
 
@@ -177,8 +178,26 @@ def encode_preview(images, fps=12):
     return b64encode(buffer.getvalue()).decode("ascii")
 
 
+def preview_option(job):
+    settings = job.get("live_preview") or {}
+    if not isinstance(settings, dict) or not settings.get("native_path"):
+        return "preview=off"
+    density = min(24, max(1, settings["frames"] * 24 / job["frames"]))
+    return f"preview={settings['native_path']}:fps={density:.6g}"
+
+
+def preview_reader(library):
+    reader = getattr(library, "tela_get_preview_frames", None)
+    if reader is None:
+        raise RuntimeError("The selected Tela library lacks tela_get_preview_frames.")
+    reader.argtypes = [c.c_void_p, c.POINTER(RGB), c.POINTER(c.c_int), c.POINTER(c.c_int),
+                       c.POINTER(c.c_int), c.POINTER(c.c_float)]
+    reader.restype = c.c_int
+    return reader
+
+
 class LivePreview:
-    def __init__(self, settings, library_path: Path):
+    def __init__(self, settings, library_path: Path, library=None, engine=None):
         import numpy as np
 
         self.library_path = library_path
@@ -191,6 +210,9 @@ class LivePreview:
         self.frames = settings.get("frames", PREVIEW_DEFAULTS["frames"])
         self.fps = settings.get("fps", PREVIEW_DEFAULTS["fps"])
         self.tiny_vae = settings.get("tiny_vae", False)
+        self.native = bool(settings.get("native_path"))
+        self.engine = engine
+        self.reader = preview_reader(library) if self.native and self.frames > 1 else None
         self.next_frame = 0
         self.sequence = 0
         self.cuda = None
@@ -203,6 +225,12 @@ class LivePreview:
         if now < self.next_frame or (event.is_device and self.gpu_failed):
             return
         self.next_frame = now + self.interval
+        if self.native:
+            try:
+                self.submit_native(event, progress)
+            except (OSError, ValueError, RuntimeError) as error:
+                self.warn(error)
+            return
         try:
             if event.is_device and self.cuda is None:
                 self.cuda = open_preview_cuda(self.library_path)
@@ -230,14 +258,45 @@ class LivePreview:
                     packet["webp"] = encode_preview([self.rgb_image(planes[index]) for index in indices[1:]], self.fps)
                 except (OSError, ValueError) as error:
                     self.warn(error)
-            self.staging.write_text(json.dumps(packet), encoding="ascii")
-            self.staging.replace(self.path)
-            if self.sequence == 0:
-                source = "GPU" if event.is_device else "CPU"
-                print(f"[tela:perf] STEP_X0 preview source={source} preview=off", file=sys.stderr, flush=True)
-            self.sequence += 1
+            self.publish(packet, "GPU" if event.is_device else "CPU")
         except (OSError, ValueError) as error:
             self.warn(error)
+
+    def publish(self, packet, source):
+        self.staging.write_text(json.dumps(packet), encoding="ascii")
+        self.staging.replace(self.path)
+        if self.sequence == 0:
+            mode = "native" if self.native else "off"
+            print(f"[tela:perf] STEP_X0 preview source={source} preview={mode} "
+                  f"animation={'webp' in packet}", file=sys.stderr, flush=True)
+        self.sequence += 1
+
+    def submit_native(self, event, progress):
+        from PIL import Image
+        import numpy as np
+
+        # Tela owns both RGB buffers until this callback returns. Resize here
+        # so only selected, compressed previews cross the process boundary.
+        if not event.decoded_rgb or event.decoded_w <= 0 or event.decoded_h <= 0:
+            return
+
+        def resize(ptr, width, height, index=0):
+            stride = width * height * 3
+            pixels = c.string_at(c.addressof(ptr.contents) + index * stride, stride)
+            image = Image.frombytes("RGB", (width, height), pixels)
+            image.thumbnail((self.size, self.size), Image.Resampling.BILINEAR)
+            return image
+
+        packet = {"sequence": self.sequence + 1, "value": progress[0], "max": progress[1],
+                  "jpeg": encode_preview([resize(event.decoded_rgb, event.decoded_w, event.decoded_h)])}
+        if self.reader is not None:
+            ptr, count, w, h, fps = RGB(), c.c_int(), c.c_int(), c.c_int(), c.c_float()
+            if self.reader(self.engine, c.byref(ptr), c.byref(count), c.byref(w), c.byref(h), c.byref(fps)):
+                raise RuntimeError("tela_get_preview_frames failed")
+            if ptr and count.value > 1 and w.value > 0 and h.value > 0:
+                indices = np.linspace(0, count.value - 1, min(count.value, self.frames)).round().astype(int)
+                packet["webp"] = encode_preview([resize(ptr, w.value, h.value, int(i)) for i in indices], self.fps)
+        self.publish(packet, "TAEH3")
 
     def rgb_image(self, planes):
         import numpy as np
@@ -379,7 +438,7 @@ def generation_options(job, abi=2):
         options.append(spec)
     options.extend((
         f"shift={job.get('shift', '12/3')}", f"audio={job.get('audio_mode', 'generate')}",
-        "preview=off", "lora=none",
+        preview_option(job), "lora=none",
     ))
     if job.get("vae_tileshare"):
         if abi == 2:
@@ -387,8 +446,6 @@ def generation_options(job, abi=2):
         else:
             # The quant option also assigns a preset filename. The explicit selection must win.
             options.insert(0, "quant=vae-video-dec=int8")
-            print(f"[tela:perf:warn] VAE TileShare is unavailable in ABI {abi}. Using the standard INT8 decoder.",
-                  file=sys.stderr, flush=True)
     options.extend(generation_window_options(job, abi))
     if job.get("spark") is not None:
         options.append(f"spark={job['spark']}")
@@ -502,13 +559,19 @@ def audio_reader(library):
     return None
 
 
-def copy_audio_latent(reader, engine, steps):
+def copy_audio_latent(reader, engine, steps, *, library=None, allow_empty=False):
     import numpy as np
 
     ptr, count = c.POINTER(c.c_float)(), c.c_size_t()
     shape, ndim = (c.c_int * 4)(), c.c_int()
-    if reader(engine, c.byref(ptr), c.byref(count), shape, c.byref(ndim)):
-        raise RuntimeError("Tela could not return the audio latent.")
+    status = reader(engine, c.byref(ptr), c.byref(count), shape, c.byref(ndim))
+    if status:
+        error = getattr(library, "h3_error", None)
+        detail = (error(None) or error(engine)) if error else None
+        message = native_error(detail) if detail else f"get_audio_latent returned {status}"
+        raise RuntimeError(message)
+    if allow_empty and not ptr and not count.value and not ndim.value and not any(shape):
+        return None
     expected = (32, 2, steps)
     if not ptr or ndim.value != 3 or tuple(shape[:3]) != expected or count.value != math.prod(expected):
         raise RuntimeError(f"Tela returned missing or invalid audio latent, expected {expected}.")
@@ -522,13 +585,14 @@ def copy_audio_latent(reader, engine, steps):
 def generated_audio_latent(library, engine, steps):
     # Unlike joint replay, generation also provides PCM for older runtimes.
     reader = audio_reader(library)
-    if reader is None:
-        return None
-    try:
-        return copy_audio_latent(reader, engine, steps)
-    except RuntimeError as error:
-        print(f"audio_latent source=pcm fallback: {error}", file=sys.stderr, flush=True)
-        return None
+    if reader is not None:
+        latent = copy_audio_latent(reader, engine, steps, library=library, allow_empty=True)
+        if latent is not None:
+            return latent
+    reason = "getter_unavailable" if reader is None else "empty_result"
+    print(f"audio_latent source=pcm fallback={reason} steps={steps} "
+          "Re-encoding PCM with the ComfyUI Audio VAE for AV Latent.", file=sys.stderr, flush=True)
+    return None
 
 
 def render_replay(library, engine, abi, inputs, job, output):
@@ -557,7 +621,7 @@ def render_replay(library, engine, abi, inputs, job, output):
     latent = np.ctypeslib.as_array(result.latent, shape=(result.latent_floats,)).reshape(shape)
     tensors = {"video": latent.copy()}
     if steps:
-        tensors["audio"] = copy_audio_latent(reader, engine, steps)
+        tensors["audio"] = copy_audio_latent(reader, engine, steps, library=library)
     save_file(tensors, output)
 
 
@@ -733,7 +797,8 @@ def render(job, output, session=None):
         inputs = input_type(
             prompt=job["prompt"].encode("utf-8"), width=job["width"], height=job["height"],
             frames=job["frames"], seed=job["seed"], sheets=pictures, sheet_count=len(pictures),
-            cfg_scale=1.0,
+            cfg_scale=job.get("cfg", 1.0),
+            prompt_neg=job.get("negative_prompt", "").encode("utf-8") or None,
         )
         guide = mapped_input(job["guide"], resources) if job.get("guide") else None
         guide_sound, guide_rate = load_pcm(job, "guide_sound", resources)
@@ -754,8 +819,10 @@ def render(job, output, session=None):
                     measure = library.h3_progress_event_bytes
                     measure.restype = c.c_size_t
                     if measure() == c.sizeof(ProgressEvent):
-                        live_preview = LivePreview(job["live_preview"], path)
+                        live_preview = LivePreview(job["live_preview"], path, library, engine)
                 if live_preview is None:
+                    if job["live_preview"].get("native_path"):
+                        raise RuntimeError("Incompatible Tela preview event layout.")
                     print("[tela:perf:warn] This Tela runtime cannot provide live previews.", file=sys.stderr, flush=True)
 
             def _on_progress(_ctx, event_ptr):

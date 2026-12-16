@@ -119,8 +119,16 @@ for (const file of graphs) {
         }
         if (node.type === "MieTelaRuntimeSettings") {
             assert.deepEqual(node.widgets_values, Object.values(node.widgets_values_named), file);
-            assert.deepEqual(node.widgets_values.slice(4), ["Automatic", "default", "auto"], file);
+            assert.deepEqual(node.widgets_values.slice(4, 7), ["Automatic", "default", "auto"], file);
+            if (node.widgets_values.length > 7) assert.deepEqual(node.widgets_values.slice(7), ["", "auto"], file);
         }
+    }
+    if (file === "Tela Guidance Settings V2.json") {
+        const guidance = graph.nodes.find(n => n.type === "MieTelaGuidanceSettings");
+        assert.deepEqual(guidance.widgets_values, Object.values(guidance.widgets_values_named));
+        assert.ok(guidance.widgets_values_named.cfg > 1);
+        assert.equal(graph.nodes.some(n => n.type === "MieTelaWindowSettings"), false);
+        assert.equal(graph.nodes.some(n => n.type === "MieTelaAddLoRA"), false);
     }
     if (file.startsWith("Tela FL2VA Sampler") || file.startsWith("Tela FL2VA Preview and VRAM Budget")) {
         const lora = graph.nodes.find(n => n.type === "MieTelaAddLoRA");

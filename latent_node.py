@@ -17,7 +17,7 @@ from .backend import (
     temporary_inputs, validate_guide_frames, validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_worker import PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME
+from .latent_worker import NATIVE_TAEH3, PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME
 from .lora_modes import lora_arguments
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, VIDEO_VAE, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
@@ -93,13 +93,14 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     vae_tileshare=False, force_single_pass=False, spark=None, explicit_schedule=False,
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
-                    residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None):
+                    residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
+                    cfg=1.0, negative_prompt=""):
     executable = find_executable()
     if native_upscale:
         stat = executable.stat()
         version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
         if "native_upscale" not in runtime_features(version, abi):
-            raise ValueError("Native upscale requires Tela v0.5.20. Use Update Tela in Tela Check Runtime.")
+            raise ValueError("Native upscale requires a compatible Tela runtime (v0.5.20 or newer).")
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
     if not (tokenizer / "vocab.json").is_file():
@@ -112,6 +113,10 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             for index, image in enumerate(images, start=1)
         ]
         media = {}
+        if cfg != 1.0:
+            media["cfg"] = cfg
+        if negative_prompt:
+            media["negative_prompt"] = negative_prompt
         guide_audio = None
         if reference_video is not None:
             components = reference_video.get_components()
@@ -140,6 +145,17 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         preview_file = work / "preview.json" if live_preview else None
         preview_media = None
         settings = {**PREVIEW_DEFAULTS, **(preview_settings or {})}
+        if preview_file is not None and settings["decoder"] == NATIVE_TAEH3:
+            stat = executable.stat()
+            identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
+            if "native_preview" not in runtime_features(*identity):
+                raise ValueError("TAEH3 Native needs the Tela 0.5.22 preview interface.")
+            path = next((p for name in ("taeh3_decoder_int8.safetensors", TAEH3_NAME)
+                         if (p := folder_paths.get_full_path("vae_approx", name))), None)
+            if not path:
+                raise FileNotFoundError("TAEH3 Native needs taeh3_decoder_int8.safetensors or "
+                                        "taeh3.safetensors in models/vae_approx.")
+            settings["native_path"] = Path(path).as_posix()
         if preview_file is not None:
             try:
                 from comfy.latent_formats import MiniMaxH3Video
@@ -199,9 +215,6 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         worker = Path(__file__).resolve().with_name("latent_worker.py")
         try:
             description = "a native H3 latent with Force Single Pass enabled" if force_single_pass else "a native H3 latent"
-            if (sampler == "res_multistep" and reference_video is not None and not force_single_pass
-                    and (window_settings or {}).get("window_blend", "auto") == "auto"):
-                description += " (res_multistep needs single-pass or pin windowing; guided auto windowing can choose average)"
             progress = dict(progress_file=progress_file, preview_file=preview_file,
                             on_progress=make_comfy_progress_callback(settings["size"] != PREVIEW_DEFAULTS["size"]),
                             on_media=preview_media.show if preview_media else None)

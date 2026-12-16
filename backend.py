@@ -518,7 +518,7 @@ def read_doctor_text(command, env, flags):
     title = re.search(r"tela doctor\s+v(\S+) \(abi v(\d+)\)", result.stdout)
     if not title:
         raise RuntimeError("Tela did not return a diagnostic report.")
-    gpu_line = re.search(r"\bgpu\s+(.+?) \(sm_\d+\) \| ([\d.]+) GB / ([\d.]+) GB free \| (\S+)", result.stdout)
+    gpu_line = re.search(r"\bgpu\s+(.+?) \(sm_\d+\) \| (\d+(?:\.\d+)?) Gi?B / (\d+(?:\.\d+)?) Gi?B free \| (\S+)", result.stdout)
     gpu = {"ok": gpu_line is not None}
     if gpu_line:
         name, free, total, support = gpu_line.groups()
@@ -693,8 +693,7 @@ def run_output_process(
 def _emit_tela_summary(log_path: Path) -> None:
     mapped = evictions = None
     branch_lora = False
-    degraded = False
-    pageable = False
+    warnings_seen = set()
     try:
         with log_path.open(encoding="utf-8", errors="replace") as log:
             for raw_line in log:
@@ -708,13 +707,11 @@ def _emit_tela_summary(log_path: Path) -> None:
                     if match:
                         evictions = int(match[1])
                     branch_lora |= "OFF(branch_lora)" in line
-                elif "preload_codecs degraded to disk" in line:
-                    degraded = True
-                    logger.warning("[Mie-Tela] %s", line)
-                if line.startswith(("[tela:perf:warn]", "tela: context windowing enabled")):
-                    pageable |= "heap_host_pageable" in line
-                    logger.warning("[Mie-Tela] %s", line)
-                elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ")):
+                if line.startswith(("tela: warning:", "[tela:perf:warn]", "tela: context windowing enabled")):
+                    if line not in warnings_seen:
+                        warnings_seen.add(line)
+                        logger.warning("[Mie-Tela] %s", line)
+                elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ", "preview ", "audio_latent ")) or "preload_codecs degraded to disk" in line:
                     logger.info("[Mie-Tela] %s", line)
                 elif line.startswith("window_step "):
                     logger.debug("[Mie-Tela] %s", line)
@@ -730,12 +727,4 @@ def _emit_tela_summary(log_path: Path) -> None:
         fields.append("fused kernels disabled by branch LoRA")
     if fields:
         logger.info("[Mie-Tela] Memory summary: %s", ", ".join(fields))
-    if branch_lora:
-        logger.warning("[Mie-Tela] For INT8, try Auto or Fold in Tela Add LoRA to enable fused kernels. "
-                       "Keep Branch for prequantized 4-bit models.")
-    if degraded:
-        logger.warning("[Mie-Tela] Tela could not keep codecs in system RAM. Check free memory and RAM Budget.")
-    if pageable:
-        logger.warning("[Mie-Tela] Tela used pageable host memory. GPU transfers may slow down. "
-                       "If Preload Codecs is on, try off and compare render times.")
     logger.debug("[Mie-Tela] Process log retained at %s", log_path)

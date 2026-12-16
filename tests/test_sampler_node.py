@@ -35,7 +35,8 @@ class SamplerNodeTest(unittest.TestCase):
         with (patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as run,
               patch.object(sampler_node, "sampler_outputs")):
             for m in range(1, 6):
-                sample(m, 6-m)
+                sample(m, 6-m, gpu_limit="60%")
+                self.assertEqual(run.call_args.kwargs["host_options"]["gpu-limit"], "60")
                 self.assertEqual(run.call_args.args[5], "lcm")
                 self.assertEqual(run.call_args.kwargs["native_upscale"]["mode"], f"{m}+{6-m}")
                 self.assertTrue(run.call_args.kwargs["explicit_schedule"])
@@ -153,7 +154,7 @@ class SamplerNodeTest(unittest.TestCase):
         inputs = v2.TelaRuntimeSettings.define_schema().inputs
         self.assertEqual([i["id"] for i in inputs], [
             "vram_budget", "custom_vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
-            "preload_codecs", "ram_budget", "options"])
+            "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "options"])
         for field, default in zip(inputs[5:7], ("default", "auto"), strict=True):
             self.assertEqual(field["default"], default)
             self.assertTrue(field["optional"] and field["advanced"] and field["socketless"])
@@ -737,6 +738,13 @@ class SamplerNodeTest(unittest.TestCase):
                     [], None, None, preview=True, vae_tileshare=True, force_single_pass=True, return_audio_latent=True,
                 )
                 self.assertEqual(tuple(latent["generated_audio"].shape), (1, 32, 2, 65))
+                with (patch.object(latent_node, "manual_runtime_identity", return_value=("0.5.22", 5)),
+                      patch.object(latent_node.folder_paths, "get_full_path", return_value=None, create=True),
+                      self.assertRaisesRegex(FileNotFoundError, "TAEH3 Native needs")):
+                    latent_node.generate_latent(
+                        "ckpt.safetensors", "prompt", (320, 512, 39), 1, "auto", "euler", "1,0", (),
+                        [], None, None, live_preview=True, preview_settings={"decoder": "TAEH3 Native"},
+                    )
                 track = {"waveform": torch.ones(1, 2, 52000), "sample_rate": 32000}
                 for mode in ("forced", "forced:0ms-500ms"):
                     locked, _, _ = latent_node.generate_latent(
@@ -755,6 +763,7 @@ class SamplerNodeTest(unittest.TestCase):
                                  ["none", "tao:0.75:fold", "style=-2:-2:branch"])
                 self.assertEqual(_cmd[_cmd.index("--preload-codecs") + 1], "off")
                 self.assertEqual(_cmd[_cmd.index("--ram-budget") + 1], "32gb")
+                self.assertEqual(_cmd[_cmd.index("--gpu-limit") + 1], "60")
                 self.assertEqual(_cmd[_cmd.index("--request") + 1], "request.safetensors")
                 self.assertEqual(_kwargs["cwd"], output.parent)
                 output.with_suffix(".log").write_text("stages sample_ms=5.0\n", encoding="utf-8")
@@ -772,7 +781,7 @@ class SamplerNodeTest(unittest.TestCase):
                     torch.zeros((1, 24, 12, 32, 20)), None, [], "ckpt.safetensors",
                     (backend.LoRA(pathlib.Path("tao"), .75, "fold"), backend.LoRA(pathlib.Path("style=-2"), -2, "branch")),
                     "euler", torch.tensor([0.2, 0.0]), 1, "auto",
-                    host_options={"preload-codecs": "on", "ram-budget": "32gb"},
+                    host_options={"preload-codecs": "on", "ram-budget": "32gb", "gpu-limit": "60"},
                 )
             refine_logs = list(temp_dir.rglob("refined.log"))
             st_files = list(temp_dir.rglob("*.safetensors"))
@@ -796,6 +805,7 @@ class SamplerNodeTest(unittest.TestCase):
                     self.assertEqual([x for x in job["options"] if x.startswith("preload-codecs=")],
                                      ["preload-codecs=off"])
                     self.assertIn("ram-budget=40gb", job["options"])
+                    self.assertIn("gpu-limit=70", job["options"])
                     self.assertIn("audio=generate" if history else "audio=none", job["options"])
                     self.assertEqual("decode=off" in job["options"], bool(history))
                     return True
@@ -812,7 +822,7 @@ class SamplerNodeTest(unittest.TestCase):
                     stack = (backend.LoRA(pathlib.Path("tao"), .75, "auto"),
                              backend.LoRA(pathlib.Path("style=-2"), -2, "branch"))
                     with patch.object(load_plugin_module("lora_modes"), "_checkpoint_format", return_value="INT8"):
-                        options = {"ram-budget": "40gb"}
+                        options = {"ram-budget": "40gb", "gpu-limit": "70"}
                         if preload is not None:
                             options["preload-codecs"] = preload
                         original = options.copy()

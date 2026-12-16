@@ -5,7 +5,7 @@ import torch
 import torch.nn.functional as F
 from comfy_api.latest import io
 
-from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME
+from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME
 from .nodes import TelaLoRAStack, TelaRuntimeNode, ref2va_inputs
 from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_latents, video_geometry
 from .residency import normalize_residency
@@ -72,6 +72,12 @@ class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
                             optional=True, socketless=True, advanced=True,
                             tooltip="System memory budget for Tela, e.g. 48gb or 49152mb. "
                                     "Auto respects runtime defaults. Custom values require Tela v0.5.16 or newer."),
+            io.String.Input("gpu_limit", display_name="GPU Limit (%)", default="", optional=True,
+                            socketless=True, advanced=True,
+                            tooltip="10–100, e.g. 60 or 60%. Leave blank for the runtime default."),
+            io.Combo.Input("refiner_residency", display_name="Text Refiner Residency", options=["auto", "host"],
+                           default="auto", optional=True, socketless=True, advanced=True,
+                           tooltip="Host places the H3 text refiner and conditioning projection in system RAM."),
         ])
 
     @classmethod
@@ -175,6 +181,24 @@ class TelaWindowSettings(io.ComfyNode):
         return io.NodeOutput({**(options or {}), "force_single_pass": force_single_pass, "window_settings": windows})
 
 
+class TelaGuidanceSettings(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return settings_schema("MieTelaGuidanceSettings", "Tela Guidance Settings", [
+            io.Float.Input("cfg", display_name="CFG", default=1.0, min=0.0, max=20.0, step=0.1),
+            io.String.Input("negative_prompt", display_name="Negative Prompt", default="", multiline=True),
+            io.String.Input("guidance", display_name="Guidance", default="linear",
+                            tooltip="Tela guidance stages, e.g. zero-star,tcfg,norm=1.0"),
+            io.String.Input("slg", display_name="Skip-Layer Guidance", default="off",
+                            tooltip="Tela SLG expression, e.g. 7,8,9:scale=2.5:range=0.1..0.5"),
+        ])
+
+    @classmethod
+    def execute(cls, cfg=1.0, negative_prompt="", guidance="linear", slg="off", options=None):
+        return io.NodeOutput({**(options or {}), "cfg": cfg, "negative_prompt": negative_prompt,
+                              "guidance": guidance, "slg": slg})
+
+
 class TelaPreviewSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -186,7 +210,7 @@ class TelaPreviewSettings(io.ComfyNode):
             io.Int.Input("preview_size", display_name="Long Edge", default=PREVIEW_DEFAULTS["size"], min=64, max=1024, step=8),
             io.Int.Input("preview_frames", display_name="Frames", default=PREVIEW_DEFAULTS["frames"], min=1, max=16),
             io.Int.Input("preview_fps", display_name="Playback FPS", default=PREVIEW_DEFAULTS["fps"], min=1, max=30),
-            io.Combo.Input("preview_decoder", display_name="Decoder", options=[PREVIEW_DEFAULTS["decoder"], TAEH3_NAME],
+            io.Combo.Input("preview_decoder", display_name="Decoder", options=[PREVIEW_DEFAULTS["decoder"], TAEH3_NAME, NATIVE_TAEH3],
                            default=PREVIEW_DEFAULTS["decoder"]),
         ])
 

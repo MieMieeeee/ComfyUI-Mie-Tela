@@ -98,12 +98,13 @@ class TelaSummaryTest(unittest.TestCase):
         self.assertNotIn("WARNING", mapped)
         warm = summary("tela_worker engine=reused\n[tela:perf] quant_norm=OFF(branch_lora) text_evictions=0")
         self.assertNotIn("file-backed weights", warm)
-        self.assertIn("try Auto or Fold", warm)
+        self.assertNotIn("try Auto or Fold", warm)
         fallback = summary("codecs preload_codecs degraded to disk (reason=host_ram_insufficient)")
         self.assertIn("host_ram_insufficient", fallback)
-        self.assertIn("RAM Budget", fallback)
+        self.assertNotIn("RAM Budget", fallback)
         pageable = summary("[tela:perf:warn] heap_host_pageable(x1: cudaHostRegister_fallback)")
-        self.assertIn("pageable host memory", pageable)
+        self.assertIn("heap_host_pageable", pageable)
+        self.assertNotIn("pageable host memory", pageable)
 
     def test_window_plan_prompt_and_warning_survive_long_worker_logs(self):
         with tempfile.TemporaryDirectory() as directory:

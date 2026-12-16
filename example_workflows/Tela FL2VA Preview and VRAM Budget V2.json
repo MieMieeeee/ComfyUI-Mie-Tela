@@ -1,7 +1,7 @@
 {
   "id": "d78a5656-6c1d-460c-89f9-b7abadbd8a17",
   "revision": 0,
-  "last_node_id": 18,
+  "last_node_id": 19,
   "last_link_id": 23,
   "nodes": [
     {
@@ -1182,16 +1182,16 @@
       "type": "MieTelaRuntimeSettings",
       "pos": [
         65,
-        102
+        32
       ],
       "size": [
-        235,
-        135
+        315,
+        270
       ],
       "flags": {},
       "order": 7,
       "mode": 0,
-      "showAdvanced": null,
+      "showAdvanced": true,
       "properties": {
         "Node name for S&R": "MieTelaRuntimeSettings"
       },
@@ -1307,6 +1307,8 @@
         false,
         "Automatic",
         "default",
+        "auto",
+        "",
         "auto"
       ],
       "widgets_values_named": {
@@ -1316,19 +1318,21 @@
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
-        "ram_budget": "auto"
+        "ram_budget": "auto",
+        "gpu_limit": "",
+        "refiner_residency": "auto"
       }
     },
     {
       "id": 13,
       "type": "MieTelaWindowSettings",
       "pos": [
-        335,
-        102
+        405,
+        32
       ],
       "size": [
-        240,
-        205
+        198,
+        244
       ],
       "flags": {},
       "order": 8,
@@ -1516,12 +1520,12 @@
       "id": 14,
       "type": "MieTelaPreviewSettings",
       "pos": [
-        610,
-        102
+        632,
+        32
       ],
       "size": [
-        230,
-        178
+        219,
+        214
       ],
       "flags": {},
       "order": 9,
@@ -1867,6 +1871,30 @@
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 14
+    },
+    {
+      "id": 19,
+      "type": "Note",
+      "pos": [
+        910,
+        32
+      ],
+      "size": [
+        705,
+        258
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "打开 Runtime Settings 高级选项。GPU Limit 留空沿用运行时设置，填 60 限制计算占比。7230mb 是显存预算。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\nOpen Runtime Settings → Advanced. Leave GPU Limit blank for the runtime default or enter 60 for a 60% compute target. The 7230mb VRAM budget is separate. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
+      ],
+      "title": "运行与预览  /  Runtime and preview",
+      "color": "#374351",
+      "bgcolor": "#252f39",
+      "order": 15
     }
   ],
   "links": [
@@ -2000,7 +2028,7 @@
         -458,
         40,
         438,
-        860
+        966
       ],
       "color": "#395994",
       "flags": {}
@@ -2010,9 +2038,9 @@
       "title": "Sampler Options",
       "bounding": [
         40,
-        40,
+        -42,
         835,
-        270
+        365
       ],
       "color": "#586574",
       "flags": {}
@@ -2238,10 +2266,10 @@
       }
     ],
     "ds": {
-      "scale": 0.72,
+      "scale": 0.66,
       "offset": [
-        523,
-        25
+        559,
+        153
       ]
     }
   },

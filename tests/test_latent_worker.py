@@ -76,9 +76,11 @@ class TelaLatentTest(unittest.TestCase):
             self.assertTrue(np.all(sound == 1))
             with self.assertRaisesRegex(RuntimeError, "invalid audio"):
                 latent_worker.copy_audio_latent(reader, None, 64)
-            self.assertIsNone(latent_worker.generated_audio_latent(lib, None, 93))
+            with self.assertRaisesRegex(RuntimeError, "invalid audio"):
+                latent_worker.generated_audio_latent(lib, None, 93)
             buf.fill(np.nan)
-            self.assertIsNone(latent_worker.generated_audio_latent(lib, None, 65))
+            with self.assertRaisesRegex(RuntimeError, "non-finite"):
+                latent_worker.generated_audio_latent(lib, None, 65)
             buf.fill(1)
             self.assertTrue(np.array_equal(latent_worker.generated_audio_latent(lib, None, 65), buf))
         self.assertIsNone(latent_worker.generated_audio_latent(object(), None, 65))

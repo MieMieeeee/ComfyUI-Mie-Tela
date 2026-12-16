@@ -22,7 +22,7 @@ from .nodes import (
 from .persona_pack import named_pack
 from .refine_node import refine_latent
 from .residency import AUTOMATIC, POLICIES, normalize_residency
-from .latent_worker import PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
+from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
     matches_audio_grid, require_h3, split_latents, temporal_noise_mask, video_geometry,
@@ -53,6 +53,18 @@ def _memory_size(custom, label):
         if 0 < amount <= (1024 * 1024 if unit == "mb" else 1024):
             return f"{amount}{unit}"
     raise ValueError(f"Enter a positive custom Tela {label} budget such as 7230mb or 24gb, up to 1024 GiB.")
+
+
+def parse_gpu_limit(value):
+    if type(value) is int:
+        value = str(value)
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+        if re.fullmatch(r"(?:[1-9][0-9]|100)%?", value):
+            return int(value.removesuffix("%"))
+    raise ValueError("GPU Limit must be blank or an integer from 10 to 100, e.g. 60 or 60%.")
 
 
 def host_memory_options(preload_codecs, ram_budget):
@@ -133,6 +145,8 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
         from comfy_extras.nodes_audio import VAEEncodeAudio
 
         wave = audio if audio is not None and audio["waveform"].numel() else silent_audio(frames)
+        logger.info("[Mie-Tela] Encoding %s for AV Latent with ComfyUI Audio VAE %s",
+                    "PCM" if wave is audio else "silence", audio_vae or AUDIO_VAE)
         vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache)
         audio_latent = VAEEncodeAudio.execute(vae, fit_audio_to_frames(wave, frames)).args[0]["samples"]
         if audio_latent.ndim != 4 or audio_latent.shape[:3] != (1, 32, 2):
@@ -334,7 +348,7 @@ def sampler_schema(node_id, display_name, model_type=None):
             io.Int.Input("preview_fps", display_name="Preview Playback FPS",
                          default=PREVIEW_DEFAULTS["fps"], min=1, max=30, **preview_widget),
             io.Combo.Input("preview_decoder", display_name="Preview Decoder",
-                           options=[PREVIEW_DEFAULTS["decoder"], TAEH3_NAME], default=PREVIEW_DEFAULTS["decoder"],
+                           options=[PREVIEW_DEFAULTS["decoder"], TAEH3_NAME, NATIVE_TAEH3], default=PREVIEW_DEFAULTS["decoder"],
                            tooltip="TAEH3 uses a CPU Tiny VAE from models/vae_approx to decode a short preview.",
                            **preview_widget),
         ))
@@ -445,7 +459,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
               frame_locks=None, persona_pack="", residency_policy=AUTOMATIC, frame_pins=(), decode_images=True,
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
-              vae_cache=None, preload_codecs="default", ram_budget="auto"):
+              vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
+              cfg=1.0, negative_prompt="", guidance="linear", slg="off"):
     split_steps = None
     if native_upscale:
         if start_from != "empty latent" or denoise != 1.:
@@ -500,11 +515,24 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
     host_options = host_memory_options(preload_codecs, ram_budget)
+    limit = parse_gpu_limit(gpu_limit)
+    if limit is not None:
+        host_options["gpu-limit"] = str(limit)
+    if start_from == "empty latent" and refiner_residency != "auto":
+        host_options["refiner-residency"] = refiner_residency
+    if start_from == "input latent" and (cfg != 1.0 or negative_prompt or
+                                         guidance not in ("", "off", "linear") or slg not in ("", "off")):
+        raise ValueError("Tela Guidance Settings cannot be encoded in Mie-Tela's input latent replay request.")
+    if start_from == "empty latent":
+        if guidance and guidance != "linear":
+            host_options["guidance"] = guidance
+        if slg and slg != "off":
+            host_options["slg"] = slg
     if start_from == "input latent":
         logger.info("[Mie-Tela] Latent replay: preload-codecs=off (requested %s), ram-budget=%s",
                     preload_codecs, host_options.get("ram-budget", "auto"))
     elif host_options:
-        logger.info("[Mie-Tela] Host memory request: %s", " ".join(f"{k}={v}" for k, v in host_options.items()))
+        logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in host_options.items()))
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
         if start_from != "empty latent" and video_mask is None and not audio_history_steps:
@@ -576,7 +604,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
             audio_refs=audio_references if len(audio_references) > 1 else (),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
-            host_options=host_options,
+            host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
             return_audio_latent=return_images,
         )

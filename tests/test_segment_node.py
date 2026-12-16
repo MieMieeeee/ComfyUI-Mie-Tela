@@ -293,10 +293,12 @@ class SegmentTest(unittest.TestCase):
               patch.object(segment, "sample_h3", side_effect=self.fake) as sample):
             for mode in ("audio_video", "audio_only"):
                 sample.reset_mock()
-                result = self.run_node(previous=prior, history_frames=22, continuation_mode=mode)
+                result = self.run_node(previous=prior, history_frames=22, continuation_mode=mode,
+                                       options={"gpu_limit": "60%"})
                 sample.assert_called_once()
                 self.assertEqual(result[3], 1)
                 args = sample.call_args.kwargs
+                self.assertEqual(args["gpu_limit"], "60%")
                 self.assertEqual(args["audio_history_steps"], 37)
                 self.assertIsNone(args["preserved_audio"])
                 target = args["samples"]

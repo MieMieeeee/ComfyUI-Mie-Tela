@@ -48,7 +48,7 @@ class TelaImageTest(unittest.TestCase):
             self.assertEqual(cmd[cmd.index("--video-vae") + 1], str(Path(chosen).resolve()))
             self.assertEqual(cmd[cmd.index("--image-vae") + 1], str(Path("image vae").resolve()))
             run.side_effect = RuntimeError("video VAE encoder not found: missing.safetensors")
-            with self.assertRaisesRegex(RuntimeError, "Video VAE .*reference images"):
+            with self.assertRaisesRegex(RuntimeError, "^video VAE encoder not found: missing.safetensors$"):
                 image_node.TelaImage.execute(*args, reference_images=refs, video_vae="auto")
 
     def test_missing_text_encoder_has_selectable_placeholder(self):
