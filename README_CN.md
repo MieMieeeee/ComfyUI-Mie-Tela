@@ -4,16 +4,23 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.22 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22)
 
-**功能快照** · 2026-12-14
+**插件版本 0.20.1** · 2026-12-16
 
 [English](README.md) | [简体中文](README_CN.md)
 
 ## 插件实现了什么
 
-把 Tela 官方运行时接入 ComfyUI，用 MiniMax H3 Image 生成图片，用 MiniMax H3 生成有声视频。**Windows 和 Linux 新安装默认使用 Tela v0.5.22（cu128），也可选 cu134。** 已安装的版本保留。可在 **Tela Check Runtime** 中选择 **Update Tela**，旧工作流无需重新接线。[运行时清单](runtime_release.json)
+在 ComfyUI 中使用 Tela 官方运行时生成有声视频、编辑图片、替换视频角色，或放大已有图片和视频。
+
+[H3 工作流入门](#从哪份工作流开始) · [多模型与独立超分](#更多模型与独立超分) · [Windows 安装](#windows-安装) · [Linux 安装](#linux-安装)
+
+**Windows 和 Linux 新安装默认使用 Tela v0.5.22（cu128），也可选 cu134。** 更新插件会保留当前运行时。需要升级时，打开 **Tela Check Runtime → Update Tela**。[运行时清单](runtime_release.json)
 
 ### 核心功能
 
+- **Ideogram 4.6** 支持文字海报、单图编辑和多图合成。
+- **RelayVSR 与 SeedVR2** 可独立放大图片和视频。
+- **FastH3 Omni 与 Viggle Remake** 支持参考图生成有声视频、视频换角和视频编辑。
 - **FL2VA 有声视频生成** 支持文生视频、图生视频和首尾帧控制。
 - **Ref2VA 全能参考** 最多可接 9 张参考图、1 路引导视频和 3 路独立参考音频。
 - **多帧钉帧** 可在 Ref2VA 中指定帧号，用参考图控制关键时刻的画面。
@@ -26,6 +33,15 @@
 - **MiniMax H3 Image** 支持文生图和按指令编辑已有图片。
 
 [查看完整功能与运行时版本要求](#功能与版本支持)
+
+### 0.20.1 更新 · 多模型与独立超分
+
+本版新增 10 份示例，共 [28 份工作流](example_workflows)。升级后请重启 ComfyUI 并刷新浏览器。已有 H3 工作流无需重新接线。
+
+- **Ideogram 4.6**　从文字海报、单图编辑或[三图合成](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)开始。三图示例把空房间、沙发和茶几分别接入，按图号描述物体位置。
+- **RelayVSR 和 SeedVR2**　每个模型各有一份图片放大和一份视频放大示例，默认 2 倍。图片先等比缩放到 1 MP。若要从原始尺寸放大，请旁路 Resize Image/Mask。
+- **FastH3 Omni 和 Viggle Remake**　用 Ref2VA V2 跑 FastH3 Omni 八步生成。用 Viggle Swap 替换视频角色，或用 Viggle Edit 将首帧的修改应用到后续画面。
+- **V2 接线**　将 Tela Runtime Settings 和模型专用选项节点通过 `options` 串联，再接入执行节点。模型权重需另行下载，运行前请替换示例中的占位素材。
 
 ### 0.19.5 更新 · Linux 运行时修复
 
@@ -82,6 +98,8 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 在左侧 **视频规格** 里设置画面比例、百万像素和每段时长。宽高对齐倍数保持 32。默认 **0.5 MP**，横版一采为 960 × 544，竖版为 544 × 960。输入 **5 秒**，按 24 fps 和 H3 帧数规则向上对齐到 124 帧（约 5.17 秒）。如果缺少 `ResolutionSelector` 等原生节点，请更新 ComfyUI。
 
+示例中的外部图片先经过 **Resize Image/Mask**，默认用 `area` 等比缩放到 **1 MP**。小图也会放大。要保留原始输入尺寸，可旁路该节点。图片超分的倍率以缩放后的尺寸为准。
+
 **基础视频生成**
 
 | 目标 | 工作流 | 怎么用 |
@@ -122,12 +140,49 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | 文生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 生成蓝色茶壶。选择 H3 Image 主模型和 2D 图像 VAE，`Steps = 0` 使用模型内置调度。 |
 | 按指令编辑图片 | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | 加载原图，用 `<Picture 1>` 指代它。示例把蓝色茶壶改成亮红色。 |
 
+### 更多模型与独立超分
+
+**V2 接线**　以文生图为例，连接 **Tela Runtime Settings → Tela Ideogram Options → Tela Ideogram Image V2 → Save Image**。前两段线都是 `options`，最后一段是 `IMAGE`。Runtime Settings 可省略，也可以放在模型选项后面。同一套运行设置可以分给多个分支，每个分支使用一种模型选项。串联多个模型选项时，最后一个生效。
+
+| 模型选项节点 | 执行节点 | 用途 |
+| --- | --- | --- |
+| Tela Ideogram Options | Tela Ideogram Image V2 | 主模型、编码器、VAE、Snapback 和可选 LoRA。提示词、尺寸和步数在执行节点。 |
+| Tela H3 Image Options | Tela H3 Image V2 | 选择 H3 图片模型、编码器、图片和视频 VAE，按需接入 LoRA。 |
+| Tela Upscaler Options | Tela Image Upscaler V2 / Tela Video Upscaler V2 | 按家族显示倍率、校色、分块或细节参数。图片、视频分支可以共用一份配置。 |
+| Tela Viggle Options | Tela Viggle Remake V2 | 选择模型、Swap 或 Edit、钉帧和时间表。视频及图片接执行节点。 |
+
+这五个执行节点都可通过 Runtime Settings 传递显存预算、内存预算、GPU Limit 和 Preload Codecs。H3 Image 与 Viggle 还可传入 Attention、Text Refiner Residency 和 Guidance Settings。Viggle 可接 Window Settings，强制单窗时要指定帧数。各参数的实际效果取决于 Tela。FastH3 继续使用原来的 Ref2VA V2 接线。
+
+这些节点每次单独启动 Tela 命令行进程，不使用 H3 的常驻策略、TileShare、采样预览或原生潜空间放大。V9 上切换到此类任务会释放空闲的 H3 常驻进程。视频输出文件保留给下游和缓存使用，临时输入会清理。旧单节点工作流可继续加载。
+
+下面的示例使用 Tela **v0.5.22**。升级插件后重启 ComfyUI，旧 H3 工作流保留原有接线。使用旧运行时的用户可以在 **Tela Check Runtime → Update Tela** 更新。模型需要单独下载，请遵循各模型的访问和许可条件。示例中的图片、视频文件名是占位符，运行前用加载节点选择自己的素材。
+
+| 目标 | 示例 | 设置 |
+| --- | --- | --- |
+| 生成文字海报 | [Ideogram 文生图](example_workflows/Tela%20Ideogram%20Text%20to%20Image.json) | 选主模型、文本编码器、VAE。示例使用 12 步，填 0 沿用模型默认值。 |
+| 编辑单张图片 | [Ideogram 4.6 单图编辑](example_workflows/Tela%20Ideogram%20Image%20Edit.json) | 使用 match first picture 和 Snapback on。修改提示词即可替换海报标题。 |
+| 多图合成一张图 | [Ideogram 4.6 多图生成](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json) | 依次加载空房间、沙发、茶几，每路独立缩放到 1 MP。示例使用 custom 1344 × 768 和 Snapback off。更换图片时，按输入顺序改写提示词。 |
+| 放大单张或一批图片 | [RelayVSR 图片放大](example_workflows/Tela%20RelayVSR%20Image%20Upscaler.json) · [SeedVR2 图片放大](example_workflows/Tela%20SeedVR2%20Image%20Upscaler.json) | 两份示例都先缩放到 1 MP，再放大 2 倍。要按原图尺寸放大，请旁路 Resize Image/Mask。IMAGE 批次按顺序逐张处理。 |
+| 放大已有视频 | [RelayVSR 视频放大](example_workflows/Tela%20RelayVSR%20Video%20Upscaler.json) · [SeedVR2 视频放大](example_workflows/Tela%20SeedVR2%20Video%20Upscaler.json) | 两份示例都对整段视频做 2 倍放大。使用 H3 或 VHS 帧序列时，先接 Create Video，填写实际帧率并按需接入音轨。 |
+| 参考图生成有声视频 | [FastH3 Omni V2](example_workflows/Tela%20FastH3%20Omni%20V2.json) | 使用 Ref2VA V2 一采，Euler 8 步、视频偏移 6、音频偏移 3。无需加速 LoRA。 |
+| 视频换角或编辑 | [Viggle Swap](example_workflows/Tela%20Viggle%20Remake%20Swap.json) · [Viggle Edit](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | 选择对应的完整模型和任务。先接视频，再接图片。pins 按图片顺序填写，例如 none,0 表示仅把第二张图钉在第 0 帧。示例为 22 帧小样，按素材调整尺寸和帧数。 |
+
+**模型放置**　以下路径相对于 ComfyUI 的 models 目录。支持子目录和额外模型目录，名称不同可在下拉框中重新选择。
+
+- [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy) 使用 `diffusion_models/Ideogram-4.6/ideogram_4.6_int8_convrot.safetensors`、`text_encoders/qwen3vl_8b_int8_convrot.safetensors` 和 `vae/Ideogram-4.6/flux2-vae.safetensors`。官方标注非商业许可。参考图按插口顺序传入，每个批次内再按帧序展开。LoRA 的 auto 省略应用模式，由 Tela 决定。编辑时 match first picture 忽略节点宽高。
+- [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) 选内嵌正负条件的主模型，如 `diffusion_models/SeedVR2/seedvr2_3b_int8_convrot.safetensors`，配 `vae/seedvr2_ema_vae_fp16.safetensors` 或已有的 `SEEDVR2/ema_vae_fp16.safetensors`。旧插件把条件分开放在两个 .pt 文件里的模型无法直接使用。旧文件请保留给原工作流。
+- [RelayVSR](https://huggingface.co/Comfy-Org/RelayVSR) 的主模型放在 `diffusion_models/RelayVSR`，Flash 解码器放在 `vae/RelayVSR`。x2 用 `relayvsr_x2_lightx2v_int8_convrot` 和 `relayvsr_flash_vae_x2_fp32`，x4 用 `relayvsr_x4_int8_convrot` 和 `relayvsr_flash_vae_x4_fp32`。
+- FastH3 使用 `fasth3_omniref_8step_pruned_int8_convrot.safetensors`。[Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) 使用 `viggle_remake_swap_pruned_int8_convrot` 或 `viggle_remake_edit_pruned_int8_convrot`。主模型放在 `diffusion_models/MiniMax-H3`，复用 H3 的 32B 编码器与视频、音频 VAE。Edit 默认使用官方六步时间表，填写 knots 可覆盖。
+
+**超分设置**　切换 family 时请同时选择匹配的主模型、解码器和倍率。支持从 upscale_models、diffusion_models、vae 与 SEEDVR2 选取对应文件。空白字段省略，0 会传给 Tela。SeedVR2 的 batch 和 tile 填 0 表示自动，color_fix 选 off 关闭校色。RelayVSR 的 detail 可以为 0。视频节点按整段调用，未裁切的文件直接传入，来自组件的帧和音频会写入临时文件。视频文件直传时，Tela 0.5.22 可能重编码音频，改变变帧率素材的帧数和时长。经 Create Video 组装时，组件只提供一个帧率，无法还原原片的逐帧时间戳。即使是恒帧率视频，也建议在需要精确对齐时核对输出音轨的起止时间。H3 的 M+N 原生放大仍在采样过程中执行。
+
 ### 功能与版本支持
 
 <!-- 更新运行时验收范围或采样功能时，同步更新两份 README 的快照日期和能力表。 -->
 
 | 插件功能 | 适用流程 | Tela 运行时要求 |
 | --- | --- | --- |
+| **Ideogram、像素超分、FastH3 Omni 和 Viggle Remake** | 独立 CLI 节点，FastH3 沿用 Ref2VA V2 | Windows cu128 已实测 v0.5.22 |
 | **MiniMax H3 Image 图片生成与编辑** | 支持文生图和参考图指令编辑。`Steps = 0` 使用模型内置调度。 | Windows 已实测 v0.5.20 和 v0.5.22 的文生图与编辑 |
 | **FL2VA 文生视频和首尾帧生视频，Ref2VA 全能参考** | 一采。Ref2VA 可接参考图、一路参考视频或图片序列，以及一路独立参考音频。 | 所有已验收版本 |
 | **Ref2VA 首尾帧锁定** | 一采和二采均可锁定任一端，并保留最多 9 张普通参考图。 | 一采单独锁帧需要 v0.5.1 或更新版本。与普通参考图混用需要 v0.5.8 或更新版本。 |
@@ -414,7 +469,11 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 | 节点 | 用途 |
 | --- | --- |
 | **Tela Check Runtime 🐑** | 点击 **Check Runtime** 检查运行时文件、Tela 启动和 CUDA 初始化。 |
-| **Tela Image 🐑** | 使用 MiniMax H3 Image 生成单张图片。选择 2D 图像 VAE 后，将 `IMAGE` 输出接入 **保存图像**。 |
+| **Tela H3 Image V2 🐑** | 连接 Tela H3 Image Options，将 `IMAGE` 输出接入 **保存图像**。旧版 Tela Image 仍可使用。 |
+| **Tela Ideogram Image V2 🐑** | 连接 Tela Ideogram Options，按提示词生成图片、编辑单张图片或组合多张参考图。 |
+| **Tela Image Upscaler V2 🐑** | 连接 Tela Upscaler Options，使用 RelayVSR 或 SeedVR2 放大 `IMAGE`，批次按顺序逐张处理。 |
+| **Tela Video Upscaler V2 🐑** | 连接 Tela Upscaler Options，输入整段 `VIDEO`，输出接 **保存视频**。 |
+| **Tela Viggle Remake V2 🐑** | 在 Tela Viggle Options 中选择 Swap 或 Edit，接入源视频和角色图或编辑后的首帧。 |
 | **Tela FL2VA Sampler 🐑** | 文生视频及首尾帧生成。可按需接 `First Frame` 和 `Last Frame`。 |
 | **Tela Ref2VA Sampler 🐑** | 全能参考。接入有序参考图、参考视频和参考音频。 |
 | **Tela Segment Sampler 🐑** | 逐段采样，返回视频 latent、音频、AV latent 和渲染调用次数。保留重叠区，方便统一裁切和解码。 |
@@ -502,9 +561,9 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 - 高级参数 `split_sigma` 默认为 0，沿用原时间表。手动指定切换噪声会改写分界点并重新计算后半段，建议 Pika 和自定义时间表保留 0。
 - `upscale_only` 完成原采样后只放大，不做高分辨率采样。`denoise` 完成原采样后放大并细化。`off` 关闭放大。
 
-**图片生成。** 在 **Tela Image 🐑** 中选择 H3 Image 主模型、Qwen3-VL 文本编码器和 H3 2D 图像 VAE。示例使用 `minimax_h3_image_pruned_int8_convrot.safetensors`、`qwen3vl_32b_minimax_h3_int8_convrot.safetensors` 和 `minimax_h3_image_vae_fp16.safetensors`，输出 2048 × 2048，显存预算为 `8gb`，步数为 Auto。 [Tela H3 Image 工作流](example_workflows/Tela%20H3%20Image.json)
+**图片生成。** 在 **Tela H3 Image Options** 中选择 H3 Image 主模型、Qwen3-VL 文本编码器和 H3 2D 图像 VAE。示例使用 `minimax_h3_image_pruned_int8_convrot.safetensors`、`qwen3vl_32b_minimax_h3_int8_convrot.safetensors` 和 `minimax_h3_image_vae_fp16.safetensors`，输出 2048 × 2048，显存预算为 `8gb`，步数为 Auto。 [Tela H3 Image 工作流](example_workflows/Tela%20H3%20Image.json)
 
-**[图像编辑工作流](example_workflows/Tela%20H3%20Image%20Edit.json)** 在文生图的三份模型之外，还需要完整的 H3 视频 VAE 编码参考图。请在 **Tela Image** 的 **Image VAE** 下方，用 **Video VAE** 选择 INT8 ConvRot 或 FP16 文件，保留 **Image VAE** 的 2D 图片模型用于解码。纯文生图忽略 Video VAE。旧工作流缺少此选项时沿用 `auto`，由 Tela 在自己的模型目录查找。外置目录、子目录或改过文件名时建议手动选择。
+**[图像编辑工作流](example_workflows/Tela%20H3%20Image%20Edit.json)** 在文生图的三份模型之外，还需要完整的 H3 视频 VAE 编码参考图。请在 **Tela H3 Image Options** 的 **Image VAE** 下方，用 **Video VAE** 选择 INT8 ConvRot 或 FP16 文件，保留 **Image VAE** 的 2D 图片模型用于解码。纯文生图忽略 Video VAE。旧工作流缺少此选项时沿用 `auto`，由 Tela 在自己的模型目录查找。外置目录、子目录或改过文件名时建议手动选择。
 
 在左侧 **加载图像** 中上传上个示例保存的蓝茶壶，或换成自己的图片。按原图比例设置宽高，两个数都取 32 的倍数。示例使用 2048 × 2048，固定种子 314159。
 

@@ -47,7 +47,7 @@ def image_checkpoint_names() -> list[str]:
 
 def image_command(*, executable, checkpoint, text_encoder, image_vae, prompt_file, output,
                   width, height, steps, seed, sampler, vram_budget, extra_loras=(),
-                  reference_images=(), video_vae=None) -> list[str]:
+                  reference_images=(), video_vae=None, runtime_args=()) -> list[str]:
     if width <= 0 or height <= 0 or width % 32 or height % 32:
         raise ValueError("Width and height must be positive multiples of 32.")
     command = [
@@ -58,9 +58,9 @@ def image_command(*, executable, checkpoint, text_encoder, image_vae, prompt_fil
         "--prompt", f"@{prompt_file}",
         "--width", str(width), "--height", str(height),
         "--seed", str(seed), "--sampler", sampler,
-        "--cfg", "1.0", "--audio", "none",
+        *([] if "--cfg" in runtime_args else ["--cfg", "1.0"]), "--audio", "none",
         "--vram-budget", vram_budget, "--preview", "off", "--lora", "none",
-        "-o", str(output),
+        *runtime_args, "-o", str(output),
     ]
     if steps != 0:
         command.extend(["--steps", str(steps)])
@@ -136,7 +136,7 @@ class TelaImage(TelaRuntimeNode):
     @classmethod
     def execute(cls, checkpoint, text_encoder, image_vae, prompt, width, height,
                 steps, seed, sampler, vram_budget, lora_stack=None,
-                reference_images=None, video_vae="auto") -> io.NodeOutput:
+                reference_images=None, video_vae="auto", runtime_options=None) -> io.NodeOutput:
         if checkpoint == MISSING_IMAGE_CHECKPOINT:
             raise ValueError(MISSING_IMAGE_CHECKPOINT)
         if text_encoder in (SELECT_ENCODER, "auto", ""):
@@ -161,6 +161,7 @@ class TelaImage(TelaRuntimeNode):
             prompt_file.write_text(prompt, encoding="utf-8")
             pictures = [save_reference(image, work / (f"ref-{index}.png"))
                         for index, image in enumerate(references, start=1)]
+            from .cli_media import runtime_args
             command = image_command(
                 executable=executable,
                 checkpoint=checkpoint_path,
@@ -173,6 +174,7 @@ class TelaImage(TelaRuntimeNode):
                 sampler=sampler, vram_budget=vram_budget,
                 extra_loras=tuple(lora_stack or ()),
                 reference_images=[picture.relative_to(task) for picture in pictures],
+                runtime_args=runtime_args(runtime_options, h3=True, work=work),
             )
             prepare_vram_for_subprocess(model_management)
             try:

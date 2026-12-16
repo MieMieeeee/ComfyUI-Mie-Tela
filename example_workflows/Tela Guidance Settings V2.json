@@ -1366,7 +1366,7 @@
     },
     {
       "id": 18,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         534
@@ -1381,23 +1381,23 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
       "order": 14
     },
     {
       "id": 19,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         910,
         32
       ],
       "size": [
         705,
-        258
+        275
       ],
       "flags": {},
       "mode": 0,
@@ -1405,9 +1405,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "这份示例使用 FL2VA 基础模型与 Euler 20 步。CFG 为 3，开启 zero-star。修改 Negative Prompt 描述希望避免的内容。\n\nGuidance 也可填 linear 或 zero-star,tcfg,norm=1.0。SLG 默认为 off，可尝试 7,8,9:scale=2.5:range=0.1..0.5。\n\nThis example uses the FL2VA base model with 20 Euler steps, CFG 3 and zero-star guidance. Edit Negative Prompt to describe what to avoid.\n\nTry linear or zero-star,tcfg,norm=1.0 for Guidance. SLG is off by default. To try it, enter 7,8,9:scale=2.5:range=0.1..0.5."
+        "**中文**　这份示例使用 FL2VA 基础模型与 Euler 20 步。CFG 为 3，开启 zero-star。修改 Negative Prompt 描述希望避免的内容。\n\nGuidance 也可填 linear 或 zero-star,tcfg,norm=1.0。SLG 默认为 off，可尝试 7,8,9:scale=2.5:range=0.1..0.5。\n\n**English**　This example uses the FL2VA base model with 20 Euler steps, CFG 3 and zero-star guidance. Edit Negative Prompt to describe what to avoid.\n\nTry linear or zero-star,tcfg,norm=1.0 for Guidance. SLG is off by default. To try it, enter 7,8,9:scale=2.5:range=0.1..0.5."
       ],
-      "title": "引导设置  /  Guidance",
+      "title": "引导设置 / Guidance",
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 15

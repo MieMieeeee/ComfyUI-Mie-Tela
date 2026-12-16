@@ -4,16 +4,23 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.22 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22)
 
-**Feature snapshot** · 2026-12-14
+**Plugin version 0.20.1** · 2026-12-16
 
 [English](README.md) | [简体中文](README_CN.md)
 
 ## What this plugin implements
 
-Generate MiniMax H3 images and video with audio in ComfyUI using the official Tela runtime. **New Windows and Linux installations default to Tela v0.5.22 (cu128), with cu134 also available.** Existing installs keep their selected version. Use **Update Tela** in **Tela Check Runtime** to upgrade. Saved workflows keep their wiring. [Runtime builds](runtime_release.json)
+Use the official Tela runtime in ComfyUI to generate videos with audio, edit images, replace a subject in a clip, or upscale existing images and videos.
+
+[H3 starter workflows](#which-workflow-should-i-start-with) · [More models and standalone upscaling](#more-models-and-standalone-upscaling) · [Windows installation](#install-on-windows) · [Linux installation](#install-on-linux)
+
+**New Windows and Linux installations default to Tela v0.5.22 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
 
 ### Key Features
 
+- **Ideogram 4.6** for typography, single-picture edits and multi-picture composition.
+- **RelayVSR and SeedVR2** for standalone image and video upscaling.
+- **FastH3 Omni and Viggle Remake** for reference video generation, subject replacement and video edits.
 - **FL2VA** generates video with audio from text, a starting image or a pair of first and last frames.
 - **Ref2VA** combines up to nine reference images, one guide video and three independent audio references.
 - **Frame pins** guide specific moments in a Ref2VA clip with images placed at chosen frame numbers.
@@ -26,6 +33,15 @@ Generate MiniMax H3 images and video with audio in ComfyUI using the official Te
 - **MiniMax H3 Image** generates images from text and edits existing images with instructions.
 
 [Full capability matrix and runtime requirements](#capability-matrix)
+
+### Changes in 0.20.1 · More models and standalone upscaling
+
+This release adds 10 examples for a total of [28 workflows](example_workflows). Restart ComfyUI and refresh your browser after updating. Existing H3 workflows keep their wiring.
+
+- **Ideogram 4.6**　Start with a poster, a single-image edit or [three-image composition](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json). The composition example takes separate images of a room, sofa and coffee table. The prompt refers to each by number to place the furniture.
+- **RelayVSR and SeedVR2**　Each model has separate image and video workflows set to 2×. The image workflows resize to 1 MP first. Bypass Resize Image/Mask to upscale from the original dimensions.
+- **FastH3 Omni and Viggle Remake**　Run FastH3 Omni in eight steps with Ref2VA V2. Use Viggle Swap to replace a subject or Viggle Edit to carry a first-frame edit through a clip.
+- **V2 wiring**　Chain Tela Runtime Settings and the model options through `options`, then connect the render node. Download the weights separately and replace placeholder media before running.
 
 ### Changes in 0.19.5 · Linux runtime recovery
 
@@ -80,7 +96,9 @@ Open **Tela Check Runtime** to verify the active version. If it is still 0.5.20 
 
 **Start with [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) for a first test.** Select your models and the Pika FL2VA LoRA, then enter a prompt. The `pika_6` preset generates a 960 × 544 video with 124 frames and audio in six steps. No input media is required. For higher resolution, use the same LoRA with **Pika 4+2 native upscaling**.
 
-**Video Settings** on the left controls aspect ratio, megapixels and duration per segment. Keep the multiple at 32. At **0.5 MP**, landscape starts at 960 × 544 and portrait at 544 × 960. **5 seconds** at 24 fps rounds up to 124 frames (about 5.17 s) on the H3 frame grid. If a core node such as `ResolutionSelector` is missing, update ComfyUI.
+In H3 sampler examples, **Video Settings** on the left controls aspect ratio, megapixels and duration per segment. Keep the multiple at 32. At **0.5 MP**, landscape starts at 960 × 544 and portrait at 544 × 960. **5 seconds** at 24 fps rounds up to 124 frames (about 5.17 s) on the H3 frame grid. If a core node such as `ResolutionSelector` is missing, update ComfyUI.
+
+Each image loaded in the examples passes through **Resize Image/Mask**. By default it uses `area` to scale the image to **1 MP** while preserving its aspect ratio. This also enlarges smaller images. Bypass the node to keep the original input dimensions. Image upscaling factors apply to the resized input.
 
 **Basic video generation**
 
@@ -122,12 +140,49 @@ Native upscale and both three-segment examples need no external media. **Windowi
 | Generate an image from text | [H3 Image](example_workflows/Tela%20H3%20Image.json) | Create a blue teapot with an H3 Image checkpoint and a 2D image VAE. Set `Steps = 0` for the native schedule. |
 | Edit an image with instructions | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | Load the original as `<Picture 1>`. The example turns a blue teapot bright red. |
 
+### More models and standalone upscaling
+
+**V2 wiring**　For text to image, connect **Tela Runtime Settings → Tela Ideogram Options → Tela Ideogram Image V2 → Save Image**. The first two links carry `options`. The last carries `IMAGE`. Runtime Settings is optional and can also follow the model options. Share runtime settings across branches and choose one model configuration per branch. Chaining two model configurations selects the last one.
+
+| Model options | Render node | Controls |
+| --- | --- | --- |
+| Tela Ideogram Options | Tela Ideogram Image V2 | Checkpoint, encoder, VAE, Snapback and optional LoRAs. Set prompt, size and steps on the render node. |
+| Tela H3 Image Options | Tela H3 Image V2 | H3 image checkpoint, encoder, image and video VAEs, optional LoRAs. |
+| Tela Upscaler Options | Tela Image Upscaler V2 / Tela Video Upscaler V2 | Family-specific scale, color, tiling or detail settings. Share the same configuration between stills and clips. |
+| Tela Viggle Options | Tela Viggle Remake V2 | Weights, Swap or Edit, pins and schedule. Connect media to the render node. |
+
+All five render nodes can forward VRAM and RAM budgets, GPU Limit and Preload Codecs from Runtime Settings. H3 Image and Viggle can also forward Attention, Text Refiner Residency and Guidance Settings. Viggle accepts Window Settings. Set Frames explicitly for Force Single Pass. Tela determines the effect of each flag. FastH3 keeps the existing Ref2VA V2 wiring.
+
+These renders launch separate CLI processes. H3 model residency, TileShare, live previews and native latent upscaling do not apply. On V9, switching to these tasks releases idle H3 workers. Video output files remain available to downstream nodes and the cache. Temporary inputs are cleaned up. Existing single-node workflows still load.
+
+These examples use **Tela v0.5.22**. Restart ComfyUI after upgrading the plugin. Existing H3 graphs keep their connections. Use **Tela Check Runtime → Update Tela** for an older managed runtime. Download the weights separately under each model's access and license terms. Replace example image and video filenames with your own inputs before running.
+
+| Goal | Workflow | Settings |
+| --- | --- | --- |
+| Make a typography poster | [Ideogram text to image](example_workflows/Tela%20Ideogram%20Text%20to%20Image.json) | Select the model, text encoder and VAE. The example uses 12 steps. Set 0 to use the model default. |
+| Edit one picture | [Ideogram 4.6 image edit](example_workflows/Tela%20Ideogram%20Image%20Edit.json) | Use match first picture with Snapback on. Edit the prompt to replace the poster title. |
+| Combine multiple pictures | [Ideogram 4.6 multi-image composition](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json) | Load an empty room, sofa and coffee table in order. Each input is resized to 1 MP. The example uses custom size at 1344 × 768 with Snapback off. Describe replacement images in input order. |
+| Upscale pictures | [RelayVSR image upscaler](example_workflows/Tela%20RelayVSR%20Image%20Upscaler.json) · [SeedVR2 image upscaler](example_workflows/Tela%20SeedVR2%20Image%20Upscaler.json) | Both examples resize to 1 MP before 2× upscaling. Bypass Resize Image/Mask to start from the original dimensions. IMAGE batches run one picture at a time. |
+| Upscale videos | [RelayVSR video upscaler](example_workflows/Tela%20RelayVSR%20Video%20Upscaler.json) · [SeedVR2 video upscaler](example_workflows/Tela%20SeedVR2%20Video%20Upscaler.json) | Both examples upscale the full clip by 2×. For H3 or VHS frames, first use Create Video with the actual frame rate and optional audio. |
+| Animate a reference with sound | [FastH3 Omni V2](example_workflows/Tela%20FastH3%20Omni%20V2.json) | Ref2VA V2 first pass, Euler, 8 steps, video shift 6, audio shift 3. No acceleration LoRA needed. |
+| Replace a subject or edit a clip | [Viggle Swap](example_workflows/Tela%20Viggle%20Remake%20Swap.json) · [Viggle Edit](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | Match the full checkpoint to the task. Connect video first, then pictures. Pins follow picture order. For example, none,0 pins only picture two to frame zero. Adjust the 22-frame sample and size for your footage. |
+
+**Where to put weights**　Paths below are relative to ComfyUI's models directory. Subfolders and extra model roots work. Select your own names in the dropdowns.
+
+- [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy) uses `diffusion_models/Ideogram-4.6/ideogram_4.6_int8_convrot.safetensors`, `text_encoders/qwen3vl_8b_int8_convrot.safetensors` and `vae/Ideogram-4.6/flux2-vae.safetensors`. The publisher lists a non-commercial license. References follow socket order, then batch order. LoRA auto delegates the mode to Tela. Match first picture ignores the width and height fields.
+- [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) requires embedded positive and negative conditioning. Try `diffusion_models/SeedVR2/seedvr2_3b_int8_convrot.safetensors` with `vae/seedvr2_ema_vae_fp16.safetensors` or an existing `SEEDVR2/ema_vae_fp16.safetensors`. Older checkpoints with separate .pt embeddings cannot be used directly. Keep those files for existing workflows.
+- [RelayVSR](https://huggingface.co/Comfy-Org/RelayVSR) uses `diffusion_models/RelayVSR` for weights and `vae/RelayVSR` for Flash decoders. Pair `relayvsr_x2_lightx2v_int8_convrot` with `relayvsr_flash_vae_x2_fp32`, or `relayvsr_x4_int8_convrot` with `relayvsr_flash_vae_x4_fp32`.
+- FastH3 uses `fasth3_omniref_8step_pruned_int8_convrot.safetensors`. [Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) uses `viggle_remake_swap_pruned_int8_convrot` or `viggle_remake_edit_pruned_int8_convrot`. Put these in `diffusion_models/MiniMax-H3` and reuse the H3 32B encoder and video and audio VAEs. Edit uses the official six-step schedule unless you supply knots.
+
+**Upscaler settings**　When changing family, select the matching weights, decoder and scale. Pick files from upscale_models, diffusion_models, vae and SEEDVR2. Blank fields are omitted. Zero is explicit. SeedVR2 uses 0 for automatic batch and tile, and off disables color correction. RelayVSR accepts detail 0. The video node sends a whole clip, passing unedited local files directly and writing temporary files for components. With direct file input, Tela 0.5.22 may re-encode audio and change frame counts and duration on variable-frame-rate clips. Create Video supplies a single frame rate, so it cannot restore the original per-frame timestamps. For precise sync, check audio start and end times even on constant-frame-rate clips. Native H3 M+N upscaling still runs during sampling.
+
 ### Capability matrix
 
 <!-- Update the snapshot date and capability table in both README files when runtime approvals or sampler support change. -->
 
 | Plugin capability | Where it applies | Tela runtime requirement |
 | --- | --- | --- |
+| **Ideogram, pixel upscaling, FastH3 Omni and Viggle Remake** | Standalone CLI nodes and existing Ref2VA V2 for FastH3 | Tested on Windows cu128 with v0.5.22 |
 | **MiniMax H3 Image** | Generate images from text or edit a reference by prompt. `Steps = 0` uses the checkpoint's native schedule. | Both tested on Windows with v0.5.20 and v0.5.22 |
 | **FL2VA text-to-video and first/last-frame animation, Ref2VA multimodal references** | First pass. Ref2VA accepts reference images, one reference video or image sequence, and one standalone audio track with all approved runtimes. | All approved runtimes |
 | **Ref2VA first- and last-frame locks** | First pass and refinement. Lock either end while keeping up to nine ordinary reference pictures. | First-pass locks require v0.5.1 or newer. Combining locks with ordinary references in the first pass requires v0.5.8 or newer. |
@@ -414,7 +469,11 @@ The test machine stored weights on local disk and used `H3_HOST_RAM_MB=18432` an
 | Node | Use |
 | --- | --- |
 | **Tela Check Runtime 🐑** | Click **Check Runtime** to check the installed files, launch Tela, and verify CUDA. |
-| **Tela Image 🐑** | Generate a still with MiniMax H3 Image. Select a 2D Image VAE and connect the `IMAGE` output to **Save Image**. |
+| **Tela H3 Image V2 🐑** | Connect Tela H3 Image Options and send the `IMAGE` output to **Save Image**. The original Tela Image node remains available. |
+| **Tela Ideogram Image V2 🐑** | Connect Tela Ideogram Options to generate an image, edit one picture or combine several references. |
+| **Tela Image Upscaler V2 🐑** | Connect Tela Upscaler Options to upscale `IMAGE` inputs with RelayVSR or SeedVR2. Batches run one image at a time. |
+| **Tela Video Upscaler V2 🐑** | Connect Tela Upscaler Options and a full `VIDEO` clip, then send the output to **Save Video**. |
+| **Tela Viggle Remake V2 🐑** | Choose Swap or Edit in Tela Viggle Options. Connect a source clip and a character picture or edited first frame. |
 | **Tela FL2VA Sampler 🐑** | Text-to-video and keyframe generation. Connect an optional `First Frame` or `Last Frame`. |
 | **Tela Ref2VA Sampler 🐑** | Multimodal reference-to-video. Connect ordered reference images, a guide video, and reference audio. |
 | **Tela Segment Sampler 🐑** | Returns video latent, audio, AV latent and the render call count. The output retains the overlap for trimming and decoding after assembly. |
@@ -502,9 +561,9 @@ Both upscale examples need H3 3D-Conv weights under `models/latent_upscale_model
 - The advanced `split_sigma` setting defaults to 0, preserving the schedule. A manual value changes the transition and rebuilds the remaining schedule. Leave it at 0 for Pika or custom sigmas.
 - `upscale_only` finishes sampling and upscales without further sampling. `denoise` adds refinement after the full schedule and upscale. `off` disables upscaling.
 
-**Images.** Choose the H3 Image diffusion model, the Qwen3-VL text encoder and the H3 2D Image VAE. The example uses `minimax_h3_image_pruned_int8_convrot.safetensors`, `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` and `minimax_h3_image_vae_fp16.safetensors`. It renders at 2048 × 2048 with an `8gb` VRAM budget and Auto steps. [Tela H3 Image workflow](example_workflows/Tela%20H3%20Image.json)
+**Images.** In **Tela H3 Image Options**, choose the H3 Image diffusion model, the Qwen3-VL text encoder and the H3 2D Image VAE. The example uses `minimax_h3_image_pruned_int8_convrot.safetensors`, `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` and `minimax_h3_image_vae_fp16.safetensors`. It renders at 2048 × 2048 with an `8gb` VRAM budget and Auto steps. [Tela H3 Image workflow](example_workflows/Tela%20H3%20Image.json)
 
-**[Image editing workflow](example_workflows/Tela%20H3%20Image%20Edit.json)** also needs a full H3 video VAE to encode references. In **Tela Image**, set **Video VAE** directly below **Image VAE** to INT8 ConvRot or FP16. Keep the 2D **Image VAE** for decoding. Text-only generation ignores Video VAE. Older workflows default to `auto`, which uses Tela's own model lookup. Select the file explicitly for custom folders or renamed files.
+**[Image editing workflow](example_workflows/Tela%20H3%20Image%20Edit.json)** also needs a full H3 video VAE to encode references. In **Tela H3 Image Options**, set **Video VAE** directly below **Image VAE** to INT8 ConvRot or FP16. Keep the 2D **Image VAE** for decoding. Text-only generation ignores Video VAE. Older workflows default to `auto`, which uses Tela's own model lookup. Select the file explicitly for custom folders or renamed files.
 
 In **Load Image** on the left, upload the blue teapot saved by the previous example or choose your own photo. Match its aspect ratio using multiples of 32 for both dimensions. The example uses 2048 × 2048 and a fixed seed of 314159.
 

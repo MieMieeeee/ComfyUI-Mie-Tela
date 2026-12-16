@@ -167,6 +167,8 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
         raise ValueError("Unknown continuation_mode.")
     if continuation_mode != "video_only" and previous is None:
         raise ValueError("Connect previous and set history_frames for continuation.")
+    if options and "media" in options:
+        raise ValueError("Connect Runtime Settings before the image, upscaler or Viggle options branch to Segment Sampler.")
     settings = {**(options or {}), **sampling}
     if settings.get("native_upscale"):
         raise ValueError("Native upscale needs a V2 FL2VA or Ref2VA sampler. For segments, upscale AV latents separately.")

@@ -1850,7 +1850,7 @@
     },
     {
       "id": 18,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         534
@@ -1865,23 +1865,23 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
       "order": 14
     },
     {
       "id": 19,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         910,
         32
       ],
       "size": [
         705,
-        258
+        300
       ],
       "flags": {},
       "mode": 0,
@@ -1889,9 +1889,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "打开 Runtime Settings 高级选项。GPU Limit 留空沿用运行时设置，填 60 限制计算占比。7230mb 是显存预算。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\nOpen Runtime Settings → Advanced. Leave GPU Limit blank for the runtime default or enter 60 for a 60% compute target. The 7230mb VRAM budget is separate. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
+        "**中文**　打开 Runtime Settings 高级选项。GPU Limit 留空沿用运行时设置，填 60 限制计算占比。7230mb 是显存预算。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\n**English**　Open Runtime Settings → Advanced. Leave GPU Limit blank for the runtime default or enter 60 for a 60% compute target. The 7230mb VRAM budget is separate. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
       ],
-      "title": "运行与预览  /  Runtime and preview",
+      "title": "运行与预览 / Runtime and Preview",
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 15

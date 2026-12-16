@@ -25,6 +25,8 @@ SAMPLER_MODEL_FIELDS = {
     "video_vae": "vae", "audio_vae": "vae",
 }
 TELA_MODEL_FIELDS = {
+    "MieTelaIdeogramImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders", "vae": "vae"},
+    "MieTelaViggleRemake": SAMPLER_MODEL_FIELDS,
     "MieTelaFL2VASampler": SAMPLER_MODEL_FIELDS,
     "MieTelaRef2VASampler": SAMPLER_MODEL_FIELDS,
     "MieTelaH3Models": SAMPLER_MODEL_FIELDS,
@@ -36,6 +38,13 @@ TELA_MODEL_FIELDS = {
     "MieTelaImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders",
                      "image_vae": "vae", "video_vae": "vae"},
 }
+
+
+TELA_MODEL_FIELDS.update({
+    "MieTelaIdeogramOptions": TELA_MODEL_FIELDS["MieTelaIdeogramImage"],
+    "MieTelaViggleOptions": SAMPLER_MODEL_FIELDS,
+    "MieTelaH3ImageOptions": TELA_MODEL_FIELDS["MieTelaImage"],
+})
 
 
 def normalize_prompt_model_paths(data):

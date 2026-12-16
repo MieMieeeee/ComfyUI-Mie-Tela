@@ -1087,7 +1087,7 @@
     },
     {
       "id": 80,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         540,
         398
@@ -1102,9 +1102,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "M+N 默认先跑 3 步，放大后再跑 1 步。改为 2 和 1 即可用三步完成。两阶段共用模型和 LoRA。\n\ndenoise 跑完 8 步再放大细化。upscale_only 仅放大，off 保持原尺寸。\n\nM+N uses 3 steps before upscaling and 1 after. Set 2 and 1 for three steps total. Both stages share the model and LoRA. Use denoise for full sampling plus refinement, upscale_only to skip refinement, or off to keep the original size."
+        "**中文**　M+N 默认先跑 3 步，放大后再跑 1 步。改为 2 和 1 即可用三步完成。两阶段共用模型和 LoRA。\n\ndenoise 跑完 8 步再放大细化。upscale_only 仅放大，off 保持原尺寸。\n\n**English**　M+N uses 3 steps before upscaling and 1 after. Set 2 and 1 for three steps total. Both stages share the model and LoRA. Use denoise for full sampling plus refinement, upscale_only to skip refinement, or off to keep the original size."
       ],
-      "title": "Turbo 3+1  ·  备选 / Alternative",
+      "title": "备选方案 / Turbo 3+1",
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 9
@@ -1269,7 +1269,7 @@
     },
     {
       "id": 84,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         494
@@ -1284,11 +1284,11 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
       "order": 13
     }
   ],

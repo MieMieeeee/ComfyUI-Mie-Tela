@@ -1,6 +1,9 @@
 import { app } from "../../scripts/app.js";
 
-const REFERENCE_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaImage"]);
+const BATCH_REFERENCES = new Set(["MieTelaIdeogramImage", "MieTelaViggleRemake",
+    "MieTelaIdeogramImageV2", "MieTelaViggleRemakeV2"]);
+const REFERENCE_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaImage",
+    "MieTelaImageV2", ...BATCH_REFERENCES]);
 const PICTURE_SOCKET = /^reference_images[.]ref_image_(\d+)$/;
 const AUDIO_SOCKET = /^additional_reference_audio[.]audio_(\d+)$/;
 
@@ -33,8 +36,9 @@ function presentReferences(node) {
     }
     pictureSlots.sort((a, b) => a.index - b.index);
     let connectedIndex = 0;
+    const prefix = BATCH_REFERENCES.has(node.type) ? "Image Input " : "Picture ";
     for (const { input } of pictureSlots) {
-        input.label = input.link == null ? "Add Reference Picture" : "Picture " + (++connectedIndex);
+        input.label = input.link == null ? "Add Reference Picture" : prefix + (++connectedIndex);
     }
     audioSlots.sort((a, b) => a.index - b.index);
     let nextAudio = 1;

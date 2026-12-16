@@ -142,6 +142,9 @@ class RuntimeNodeTest(unittest.TestCase):
             nodes = done2.value
         core_names = [
             "TelaColorMatch", "TelaH3Soft",
+            "TelaIdeogramImage", "TelaImageUpscaler", "TelaVideoUpscaler", "TelaViggleRemake",
+            "TelaIdeogramOptions", "TelaH3ImageOptions", "TelaViggleOptions", "TelaUpscalerOptions",
+            "TelaIdeogramImageV2", "TelaH3ImageV2", "TelaViggleRemakeV2", "TelaImageUpscalerV2", "TelaVideoUpscalerV2",
             "TelaFL2VASampler", "TelaRef2VASampler", "TelaCheckRuntime", "TelaAddLoRA",
             "TelaRender", "TelaH3Sampler", "TelaPikaLatent", "TelaRefineLatent", "TelaImage",
             "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models",

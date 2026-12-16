@@ -1,8 +1,8 @@
 {
   "id": "925992a8-cb95-4447-9301-f32f09a70a7a",
   "revision": 0,
-  "last_node_id": 17,
-  "last_link_id": 18,
+  "last_node_id": 19,
+  "last_link_id": 20,
   "nodes": [
     {
       "id": 1,
@@ -57,7 +57,7 @@
           "pos": null,
           "slot_index": null,
           "links": [
-            6
+            19
           ]
         },
         {
@@ -98,7 +98,7 @@
         310
       ],
       "flags": {},
-      "order": 1,
+      "order": 2,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -139,7 +139,7 @@
           "pos": null,
           "slot_index": null,
           "links": [
-            7
+            20
           ]
         },
         {
@@ -180,7 +180,7 @@
         330
       ],
       "flags": {},
-      "order": 2,
+      "order": 4,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -246,7 +246,7 @@
         148
       ],
       "flags": {},
-      "order": 3,
+      "order": 5,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -329,7 +329,7 @@
         115
       ],
       "flags": {},
-      "order": 4,
+      "order": 6,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -446,7 +446,7 @@
         115
       ],
       "flags": {},
-      "order": 7,
+      "order": 9,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -555,7 +555,7 @@
       "id": 7,
       "type": "MieTelaRef2VASampler",
       "pos": [
-        815,
+        1180,
         405
       ],
       "size": [
@@ -563,7 +563,7 @@
         568
       ],
       "flags": {},
-      "order": 8,
+      "order": 10,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -948,7 +948,7 @@
       "id": 12,
       "type": "CreateVideo",
       "pos": [
-        1380,
+        1745,
         405
       ],
       "size": [
@@ -956,7 +956,7 @@
         185
       ],
       "flags": {},
-      "order": 10,
+      "order": 12,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1118,7 +1118,7 @@
       "id": 8,
       "type": "SaveVideo",
       "pos": [
-        1380,
+        1745,
         667
       ],
       "size": [
@@ -1126,7 +1126,7 @@
         115
       ],
       "flags": {},
-      "order": 11,
+      "order": 13,
       "mode": 0,
       "showAdvanced": null,
       "properties": {},
@@ -1258,7 +1258,7 @@
         112
       ],
       "flags": {},
-      "order": 5,
+      "order": 7,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1351,14 +1351,14 @@
     },
     {
       "id": 13,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         975,
         113
       ],
       "size": [
         680,
-        135
+        164
       ],
       "flags": {},
       "order": 0,
@@ -1367,8 +1367,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "Before queueing, upload or select your two pictures, guide video, and soundtrack in the loader nodes. For VideoHelperSuite IMAGE frames, set the VideoHelperSuite loader's force_rate to 24 and connect audio separately if needed.\n运行前请在加载节点里换成自己的两张参考图、参考视频和音轨。接入 VHS 的 IMAGE 帧批次时，请将 VHS 加载节点的 force_rate 设为 24，音轨按需单独连接。"
-      ]
+        "**中文**　选择两张参考图、参考视频和音轨。使用 VideoHelperSuite 的 IMAGE 帧批次时，将 force_rate 设为 24，音频按需单独接入。\n\n**English**　Choose two pictures, a guide video and a soundtrack. For VideoHelperSuite IMAGE batches, set force_rate to 24 and connect audio separately if needed."
+      ],
+      "title": "参考素材 / Reference Inputs"
     },
     {
       "id": 14,
@@ -1382,7 +1383,7 @@
         160
       ],
       "flags": {},
-      "order": 11,
+      "order": 13,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1432,7 +1433,7 @@
         74
       ],
       "flags": {},
-      "order": 12,
+      "order": 14,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1473,7 +1474,7 @@
       "flags": {
         "collapsed": true
       },
-      "order": 13,
+      "order": 15,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -1530,7 +1531,7 @@
     },
     {
       "id": 17,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         534
@@ -1545,12 +1546,144 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
-      "order": 14
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
+      "order": 16
+    },
+    {
+      "id": 18,
+      "type": "ResizeImageMaskNode",
+      "pos": [
+        780,
+        510
+      ],
+      "size": [
+        300,
+        112
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "ResizeImageMaskNode"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "input",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE,MASK",
+          "pos": null,
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "resized",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "slot_index": null,
+          "links": [
+            6
+          ]
+        }
+      ],
+      "widgets_values": [
+        "scale total pixels",
+        1,
+        "area"
+      ],
+      "widgets_values_named": {
+        "resize_type": "scale total pixels",
+        "resize_type.megapixels": 1,
+        "scale_method": "area"
+      }
+    },
+    {
+      "id": 19,
+      "type": "ResizeImageMaskNode",
+      "pos": [
+        780,
+        881
+      ],
+      "size": [
+        300,
+        112
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "ResizeImageMaskNode"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "input",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE,MASK",
+          "pos": null,
+          "link": 20
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "resized",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "slot_index": null,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        "scale total pixels",
+        1,
+        "area"
+      ],
+      "widgets_values_named": {
+        "resize_type": "scale total pixels",
+        "resize_type.megapixels": 1,
+        "scale_method": "area"
+      }
     }
   ],
   "links": [
@@ -1580,7 +1713,7 @@
     ],
     [
       6,
-      1,
+      18,
       0,
       7,
       12,
@@ -1604,7 +1737,7 @@
     ],
     [
       7,
-      2,
+      19,
       0,
       7,
       13,
@@ -1665,6 +1798,22 @@
       9,
       2,
       "INT"
+    ],
+    [
+      19,
+      1,
+      0,
+      18,
+      0,
+      "IMAGE"
+    ],
+    [
+      20,
+      2,
+      0,
+      19,
+      0,
+      "IMAGE"
     ]
   ],
   "floatingLinks": null,
@@ -1699,7 +1848,7 @@
       "bounding": [
         40,
         334,
-        700,
+        1065,
         905
       ],
       "color": "#52677f",
@@ -1709,7 +1858,7 @@
       "id": 3,
       "title": "Ref2VA Sampling",
       "bounding": [
-        790,
+        1155,
         334,
         540,
         905
@@ -1721,7 +1870,7 @@
       "id": 4,
       "title": "Save Video",
       "bounding": [
-        1355,
+        1720,
         334,
         345,
         470
@@ -1734,7 +1883,7 @@
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.65,
+      "scale": 0.58,
       "offset": [
         523,
         25
@@ -1757,7 +1906,7 @@
         "id": 2,
         "parentId": 1,
         "pos": [
-          925,
+          1290,
           315
         ],
         "linkIds": [
@@ -1769,7 +1918,7 @@
         "id": 3,
         "parentId": 2,
         "pos": [
-          775,
+          1140,
           315
         ],
         "linkIds": [
@@ -1781,7 +1930,7 @@
         "id": 4,
         "parentId": null,
         "pos": [
-          1689,
+          2054,
           428
         ],
         "linkIds": [
@@ -1793,7 +1942,7 @@
         "id": 5,
         "parentId": 4,
         "pos": [
-          1689,
+          2054,
           639
         ],
         "linkIds": [
@@ -1805,7 +1954,7 @@
         "id": 6,
         "parentId": 5,
         "pos": [
-          1366,
+          1731,
           639
         ],
         "linkIds": [
@@ -1841,7 +1990,7 @@
         "id": 9,
         "parentId": 8,
         "pos": [
-          760,
+          1125,
           285
         ],
         "linkIds": [
@@ -1865,7 +2014,7 @@
         "id": 11,
         "parentId": 10,
         "pos": [
-          760,
+          1125,
           369
         ],
         "linkIds": [
@@ -1889,7 +2038,7 @@
         "id": 13,
         "parentId": 12,
         "pos": [
-          761,
+          1126,
           1112
         ],
         "linkIds": [

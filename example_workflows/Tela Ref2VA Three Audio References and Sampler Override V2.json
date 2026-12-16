@@ -1,8 +1,8 @@
 {
   "id": "1a18af70-648d-45b9-b53c-8dcaf80733ce",
   "revision": 0,
-  "last_node_id": 28,
-  "last_link_id": 41,
+  "last_node_id": 30,
+  "last_link_id": 43,
   "nodes": [
     {
       "id": 1,
@@ -64,7 +64,7 @@
           "pos": null,
           "slot_index": null,
           "links": [
-            30
+            42
           ]
         },
         {
@@ -105,7 +105,7 @@
         310
       ],
       "flags": {},
-      "order": 1,
+      "order": 2,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -153,7 +153,7 @@
           "pos": null,
           "slot_index": null,
           "links": [
-            31
+            43
           ]
         },
         {
@@ -194,7 +194,7 @@
         148
       ],
       "flags": {},
-      "order": 2,
+      "order": 4,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -272,7 +272,7 @@
       "id": 5,
       "type": "MieTelaAddLoRA",
       "pos": [
-        810,
+        1175,
         410
       ],
       "size": [
@@ -280,7 +280,7 @@
         130
       ],
       "flags": {},
-      "order": 3,
+      "order": 5,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -389,7 +389,7 @@
       "id": 12,
       "type": "CreateVideo",
       "pos": [
-        1960,
+        2325,
         555
       ],
       "size": [
@@ -397,7 +397,7 @@
         185
       ],
       "flags": {},
-      "order": 4,
+      "order": 6,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -561,7 +561,7 @@
       "id": 8,
       "type": "SaveVideo",
       "pos": [
-        1960,
+        2325,
         815
       ],
       "size": [
@@ -569,7 +569,7 @@
         106
       ],
       "flags": {},
-      "order": 17,
+      "order": 19,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -696,7 +696,7 @@
       "id": 9,
       "type": "EmptyMiniMaxH3LatentAV",
       "pos": [
-        1190,
+        1555,
         812
       ],
       "size": [
@@ -704,7 +704,7 @@
         112
       ],
       "flags": {},
-      "order": 5,
+      "order": 7,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -809,7 +809,7 @@
         148
       ],
       "flags": {},
-      "order": 6,
+      "order": 8,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -895,7 +895,7 @@
         148
       ],
       "flags": {},
-      "order": 7,
+      "order": 9,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -981,7 +981,7 @@
         65
       ],
       "flags": {},
-      "order": 8,
+      "order": 10,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1048,7 +1048,7 @@
         65
       ],
       "flags": {},
-      "order": 9,
+      "order": 11,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1107,7 +1107,7 @@
       "id": 18,
       "type": "MieTelaH3Models",
       "pos": [
-        1190,
+        1555,
         573
       ],
       "size": [
@@ -1115,7 +1115,7 @@
         150
       ],
       "flags": {},
-      "order": 10,
+      "order": 12,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1244,7 +1244,7 @@
       "id": 19,
       "type": "MieTelaRef2VASamplerV2",
       "pos": [
-        1560,
+        1925,
         555
       ],
       "size": [
@@ -1252,7 +1252,7 @@
         380
       ],
       "flags": {},
-      "order": 11,
+      "order": 13,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1598,7 +1598,7 @@
       "id": 20,
       "type": "PrimitiveStringMultiline",
       "pos": [
-        810,
+        1175,
         610
       ],
       "size": [
@@ -1606,7 +1606,7 @@
         196
       ],
       "flags": {},
-      "order": 12,
+      "order": 14,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1665,7 +1665,7 @@
       "id": 21,
       "type": "MieTelaRef2VAReferences",
       "pos": [
-        810,
+        1175,
         865
       ],
       "size": [
@@ -1673,7 +1673,7 @@
         220
       ],
       "flags": {},
-      "order": 13,
+      "order": 15,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -1864,7 +1864,7 @@
         135
       ],
       "flags": {},
-      "order": 14,
+      "order": 16,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -2006,7 +2006,7 @@
         205
       ],
       "flags": {},
-      "order": 15,
+      "order": 17,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -2199,7 +2199,7 @@
         140
       ],
       "flags": {},
-      "order": 16,
+      "order": 18,
       "mode": 0,
       "showAdvanced": null,
       "properties": {
@@ -2373,7 +2373,7 @@
         160
       ],
       "flags": {},
-      "order": 18,
+      "order": 20,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -2423,7 +2423,7 @@
         74
       ],
       "flags": {},
-      "order": 19,
+      "order": 21,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -2464,7 +2464,7 @@
       "flags": {
         "collapsed": true
       },
-      "order": 20,
+      "order": 22,
       "mode": 0,
       "properties": {
         "cnr_id": "comfy-core",
@@ -2521,7 +2521,7 @@
     },
     {
       "id": 28,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         534
@@ -2536,12 +2536,144 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
-      "order": 21
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
+      "order": 23
+    },
+    {
+      "id": 29,
+      "type": "ResizeImageMaskNode",
+      "pos": [
+        780,
+        515
+      ],
+      "size": [
+        300,
+        112
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "ResizeImageMaskNode"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "input",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE,MASK",
+          "pos": null,
+          "link": 42
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "resized",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "slot_index": null,
+          "links": [
+            30
+          ]
+        }
+      ],
+      "widgets_values": [
+        "scale total pixels",
+        1,
+        "area"
+      ],
+      "widgets_values_named": {
+        "resize_type": "scale total pixels",
+        "resize_type.megapixels": 1,
+        "scale_method": "area"
+      }
+    },
+    {
+      "id": 30,
+      "type": "ResizeImageMaskNode",
+      "pos": [
+        780,
+        893
+      ],
+      "size": [
+        300,
+        112
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.47.0",
+        "Node name for S&R": "ResizeImageMaskNode"
+      },
+      "inputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "input",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE,MASK",
+          "pos": null,
+          "link": 43
+        }
+      ],
+      "outputs": [
+        {
+          "color_off": null,
+          "color_on": null,
+          "dir": null,
+          "label": null,
+          "locked": null,
+          "name": "resized",
+          "nameLocked": null,
+          "removable": null,
+          "shape": null,
+          "type": "IMAGE",
+          "pos": null,
+          "slot_index": null,
+          "links": [
+            31
+          ]
+        }
+      ],
+      "widgets_values": [
+        "scale total pixels",
+        1,
+        "area"
+      ],
+      "widgets_values_named": {
+        "resize_type": "scale total pixels",
+        "resize_type.megapixels": 1,
+        "scale_method": "area"
+      }
     }
   ],
   "links": [
@@ -2627,7 +2759,7 @@
     ],
     [
       30,
-      1,
+      29,
       0,
       21,
       1,
@@ -2635,7 +2767,7 @@
     ],
     [
       31,
-      2,
+      30,
       0,
       21,
       2,
@@ -2720,6 +2852,22 @@
       9,
       2,
       "INT"
+    ],
+    [
+      42,
+      1,
+      0,
+      29,
+      0,
+      "IMAGE"
+    ],
+    [
+      43,
+      2,
+      0,
+      30,
+      0,
+      "IMAGE"
     ]
   ],
   "floatingLinks": null,
@@ -2766,7 +2914,7 @@
       "bounding": [
         40,
         345,
-        715,
+        1080,
         810
       ],
       "color": "#52677f",
@@ -2776,7 +2924,7 @@
       "id": 4,
       "title": "Prompt, Model & Reference Inputs",
       "bounding": [
-        785,
+        1150,
         345,
         735,
         810
@@ -2788,7 +2936,7 @@
       "id": 5,
       "title": "Ref2VA Sampling",
       "bounding": [
-        1535,
+        1900,
         345,
         375,
         810
@@ -2800,7 +2948,7 @@
       "id": 6,
       "title": "Save Video",
       "bounding": [
-        1935,
+        2300,
         345,
         355,
         810
@@ -2829,7 +2977,7 @@
         "id": 23,
         "parentId": 22,
         "pos": [
-          1518,
+          1883,
           320
         ],
         "linkIds": [
@@ -2841,7 +2989,7 @@
         "id": 24,
         "parentId": 23,
         "pos": [
-          1528,
+          1893,
           648
         ],
         "linkIds": [
@@ -2853,7 +3001,7 @@
         "id": 25,
         "parentId": null,
         "pos": [
-          1155,
+          1520,
           761
         ],
         "linkIds": [
@@ -2865,7 +3013,7 @@
         "id": 26,
         "parentId": 25,
         "pos": [
-          1528,
+          1893,
           761
         ],
         "linkIds": [
@@ -2877,7 +3025,7 @@
         "id": 27,
         "parentId": null,
         "pos": [
-          1155,
+          1520,
           786
         ],
         "linkIds": [
@@ -2889,7 +3037,7 @@
         "id": 28,
         "parentId": 27,
         "pos": [
-          1534,
+          1899,
           786
         ],
         "linkIds": [
@@ -2901,7 +3049,7 @@
         "id": 29,
         "parentId": null,
         "pos": [
-          1130,
+          1495,
           435
         ],
         "linkIds": [
@@ -2913,7 +3061,7 @@
         "id": 30,
         "parentId": 29,
         "pos": [
-          1130,
+          1495,
           545
         ],
         "linkIds": [
@@ -2925,7 +3073,7 @@
         "id": 31,
         "parentId": 30,
         "pos": [
-          1177,
+          1542,
           545
         ],
         "linkIds": [
@@ -2937,7 +3085,7 @@
         "id": 32,
         "parentId": null,
         "pos": [
-          2276,
+          2641,
           578
         ],
         "linkIds": [
@@ -2949,7 +3097,7 @@
         "id": 33,
         "parentId": 32,
         "pos": [
-          2276,
+          2641,
           786
         ],
         "linkIds": [
@@ -2961,7 +3109,7 @@
         "id": 34,
         "parentId": 33,
         "pos": [
-          1947,
+          2312,
           786
         ],
         "linkIds": [
@@ -2985,7 +3133,7 @@
         "id": 36,
         "parentId": 35,
         "pos": [
-          761,
+          1126,
           373
         ],
         "linkIds": [
@@ -2997,7 +3145,7 @@
         "id": 37,
         "parentId": 36,
         "pos": [
-          761,
+          1126,
           928
         ],
         "linkIds": [
@@ -3021,7 +3169,7 @@
         "id": 39,
         "parentId": 38,
         "pos": [
-          764,
+          1129,
           751
         ],
         "linkIds": [
@@ -3045,7 +3193,7 @@
         "id": 41,
         "parentId": 40,
         "pos": [
-          771,
+          1136,
           1132
         ],
         "linkIds": [
@@ -3093,7 +3241,7 @@
         "id": 45,
         "parentId": 44,
         "pos": [
-          1546,
+          1911,
           315
         ],
         "linkIds": [
@@ -3145,7 +3293,7 @@
       }
     ],
     "ds": {
-      "scale": 0.66,
+      "scale": 0.59,
       "offset": [
         523,
         25

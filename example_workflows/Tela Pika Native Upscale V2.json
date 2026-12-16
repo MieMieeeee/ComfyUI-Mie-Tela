@@ -1087,7 +1087,7 @@
     },
     {
       "id": 80,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         540,
         399
@@ -1102,9 +1102,9 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "先采 4 步，放大 2 倍，再采 2 步。可改 5+1，总步数保持 6。split_sigma 设为 0 沿用 Pika 时间表。两段共用同一 LoRA。\n\n将 LMS 或 H3 3D-Conv 放大模型放在 models/latent_upscale_models。\n\n4 steps → 2× latent upscale → 2 steps. Try 5+1 with the same Pika LoRA. Keep M+N = 6 and split_sigma = 0. Choose LMS or another compatible H3 3D-Conv model."
+        "**中文**　先采 4 步，放大 2 倍，再采 2 步。可改 5+1，总步数保持 6。split_sigma 设为 0 沿用 Pika 时间表。两段共用同一 LoRA。\n\n将 LMS 或 H3 3D-Conv 放大模型放在 models/latent_upscale_models。\n\n**English**　4 steps → 2× latent upscale → 2 steps. Try 5+1 with the same Pika LoRA. Keep M+N = 6 and split_sigma = 0. Choose LMS or another compatible H3 3D-Conv model."
       ],
-      "title": "Pika 4+2  ·  推荐 / Recommended",
+      "title": "推荐方案 / Pika 4+2",
       "color": "#374351",
       "bgcolor": "#252f39",
       "order": 9
@@ -1269,7 +1269,7 @@
     },
     {
       "id": 84,
-      "type": "Note",
+      "type": "MarkdownNote",
       "pos": [
         -436,
         494
@@ -1284,11 +1284,11 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\nChoose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
+        "**中文**　选择比例、百万像素和时长。宽高按 32 对齐。24 fps 下，5 秒向上对齐到 124 帧（约 5.17 秒）。\n\n**English**　Choose a ratio, megapixels and duration. Keep the multiple at 32. At 24 fps, 5 s rounds up to 124 frames (≈5.17 s)."
       ],
-      "title": "使用说明  /  Quick guide",
-      "color": "#374351",
-      "bgcolor": "#252f39",
+      "title": "使用说明 / Quick Guide",
+      "color": "#253a47",
+      "bgcolor": "#192a35",
       "order": 13
     }
   ],

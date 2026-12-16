@@ -426,6 +426,8 @@ class TelaSamplerV2(TelaRuntimeNode):
 
     @classmethod
     def execute(cls, model, prompt, samples, references=None, options=None, **sampling):
+        if options and "media" in options:
+            raise ValueError("Connect Runtime Settings before the image, upscaler or Viggle options branch to this H3 sampler.")
         settings = {**(options or {}), **DEFAULT_SAMPLING, **sampling}
         return sample_h3(model_type=cls.mode, prompt=prompt, samples=samples,
                          strict_runtime_options=True,

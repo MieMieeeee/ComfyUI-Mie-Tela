@@ -100,7 +100,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         stat = executable.stat()
         version, abi = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
         if "native_upscale" not in runtime_features(version, abi):
-            raise ValueError("Native upscale requires a compatible Tela runtime (v0.5.20 or newer).")
+            raise ValueError("Native upscale requires a compatible Tela runtime (v0.5.20 or newer). "
+                             "Use Update Tela in Tela Check Runtime, or update your external runtime.")
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
     if not (tokenizer / "vocab.json").is_file():

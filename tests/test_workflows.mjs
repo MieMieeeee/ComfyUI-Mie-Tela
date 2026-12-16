@@ -9,6 +9,8 @@ const app = { registerExtension(ext) { extension = ext; } };
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
 const graphs = readdirSync(new URL("../example_workflows/", import.meta.url)).filter(s => s.endsWith(".json"));
 for (const file of graphs) assert(!file.endsWith("🐑.json"), file);
+const workflowIds = graphs.map(file => JSON.parse(read("../example_workflows/" + file)).id);
+assert(workflowIds.every(Boolean) && new Set(workflowIds).size === graphs.length, "Unique workflow IDs");
 for (const doc of ["README.md", "README_CN.md"]) {
     const links = [...read("../" + doc).matchAll(/\]\(example_workflows\/([^)]+\.json)\)/g)];
     const files = new Set(links.map(match => decodeURIComponent(match[1])));
@@ -68,6 +70,60 @@ for (const file of graphs) {
     const graph = JSON.parse(read("../example_workflows/" + file));
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
+    for (const image of graph.nodes.filter(n => n.type === "LoadImage")) {
+        const outgoing = graph.links.filter(([, from, slot]) => from === image.id && slot === 0);
+        assert.equal(outgoing.length, 1, file + " share one resize per image");
+        const resize = nodes.get(outgoing[0][3]);
+        assert.equal(resize.type, "ResizeImageMaskNode", file);
+        assert.equal(resize.mode, 0, file);
+        assert.deepEqual(resize.widgets_values, ["scale total pixels", 1, "area"], file);
+        assert.deepEqual(resize.widgets_values_named, {
+            resize_type: "scale total pixels", "resize_type.megapixels": 1, scale_method: "area"
+        }, file);
+        assert.ok(resize.outputs[0].links.length > 0, file);
+    }
+    if (file === "Tela FastH3 Omni V2.json") {
+        const sampler = graph.nodes.find(n => n.type === "MieTelaRef2VASamplerV2");
+        const settings = sampler.widgets_values_named;
+        assert.deepEqual([settings.sampler, settings.steps, settings.video_shift, settings.audio_shift],
+                         ["euler", 8, 6, 3]);
+        assert.ok(sampler.inputs.find(p => p.name === "options").link);
+        assert.equal(graph.nodes.some(n => n.type === "MieTelaAddLoRA"), false);
+    }
+    const configTypes = {
+        MieTelaIdeogramImageV2: "MieTelaIdeogramOptions", MieTelaImageV2: "MieTelaH3ImageOptions",
+        MieTelaImageUpscalerV2: "MieTelaUpscalerOptions", MieTelaVideoUpscalerV2: "MieTelaUpscalerOptions",
+        MieTelaViggleRemakeV2: "MieTelaViggleOptions",
+    };
+    const renderers = graph.nodes.filter(n => n.type in configTypes);
+    if (/Ideogram|H3 Image|Viggle|Upscaler/.test(file)) assert.equal(renderers.length, 1, file);
+    function sourceOptions(node) {
+        const port = node.inputs.find(p => p.name === "options");
+        assert.equal(port.type, "MIE_TELA_OPTIONS", file);
+        const wire = graph.links.find(l => l[0] === port.link);
+        assert.equal(wire[5], "MIE_TELA_OPTIONS", file);
+        const source = nodes.get(wire[1]);
+        assert.equal(source.outputs[wire[2]].name, "options", file);
+        return source;
+    }
+    for (const node of renderers) {
+        const config = sourceOptions(node);
+        assert.equal(config.type, configTypes[node.type], file);
+        assert.equal(sourceOptions(config).type, "MieTelaRuntimeSettings", file);
+        const values = config.widgets_values_named;
+        const video = node.type === "MieTelaVideoUpscalerV2" || node.type === "MieTelaViggleRemakeV2";
+        assert.ok(graph.links.some(([, from,, to]) => from === node.id &&
+            nodes.get(to).type === (video ? "SaveVideo" : "SaveImage")), file);
+        if (node.type.endsWith("UpscalerV2")) {
+            assert.ok(values.upscaler.includes("/" + values.family + "/"), file);
+            assert.ok(Object.keys(values).some(k => k.startsWith("family.")), file);
+        } else if (node.type === "MieTelaIdeogramImageV2") {
+            assert.equal(node.widgets_values_named.steps, 12);
+            assert.equal(node.widgets_values_named.size_mode, file.includes("Edit") ? "match first picture" : "custom");
+        } else if (video) {
+            assert.ok(values.checkpoint.includes("_" + values.task_type + "_"), file);
+        }
+    }
     const canvas = graph.nodes.find(n => n.type === "EmptyMiniMaxH3LatentAV");
     if (canvas) {
         const source = (node, name, slot) => {
@@ -163,20 +219,23 @@ for (const file of graphs) {
         assert.deepEqual(source("CreateVideo", "audio"), ["GetVideoComponents", 1]);
         assert.deepEqual(source("CreateVideo", "fps"), ["GetVideoComponents", 2]);
     }
-    for (const image of graph.nodes.filter(node => node.type === "MieTelaImage")) {
+    for (const image of graph.nodes.filter(node => node.type === "MieTelaH3ImageOptions")) {
         const expected = file === "Tela H3 Image Edit.json"
             ? "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors" : "auto";
         assert.equal(image.widgets_values[3], expected);
         assert.equal(image.widgets_values_named.video_vae, expected);
     }
     if (file === "Tela H3 Image Edit.json") {
-        const edit = graph.nodes.find(n => n.type === "MieTelaImage");
+        const edit = graph.nodes.find(n => n.type === "MieTelaImageV2");
         const original = edit.inputs.find(i => i.name === "reference_images.ref_image_0");
         const connection = graph.links.find(([id]) => id === original.link);
-        assert.equal(nodes.get(connection[1]).type, "LoadImage");
+        const resize = nodes.get(connection[1]);
+        assert.equal(resize.type, "ResizeImageMaskNode");
+        const originalLink = graph.links.find(([id]) => id === resize.inputs[0].link);
+        assert.equal(nodes.get(originalLink[1]).type, "LoadImage");
         assert.equal(connection[2], 0);
-        assert.match(edit.widgets_values[4], /<Picture 1>/);
-        assert.equal(edit.widgets_values_named.prompt, edit.widgets_values[4]);
+        assert.match(edit.widgets_values[0], /<Picture 1>/);
+        assert.equal(edit.widgets_values_named.prompt, edit.widgets_values[0]);
         assert(graph.links.some(([, from,, to]) => from === edit.id && nodes.get(to).type === "SaveImage"));
     }
     const once = JSON.stringify(graph);

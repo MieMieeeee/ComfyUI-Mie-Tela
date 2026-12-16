@@ -81,14 +81,24 @@ def install_comfy_stubs():
         sys.modules["safetensors"] = safetensors
         sys.modules["safetensors.torch"] = safetensors_torch
 
+    class _Input(dict):
+        @property
+        def id(self):
+            return self["id"]
+
     class _Port:
         @classmethod
         def Input(cls, name, **kwargs):
-            return {"id": name, **kwargs}
+            return _Input(id=name, **kwargs)
 
         @classmethod
         def Output(cls, name="", **kwargs):
             return {"id": name, **kwargs}
+
+    class _DynamicCombo(_Port):
+        @staticmethod
+        def Option(name, inputs):
+            return {"name": name, "inputs": inputs}
 
     class _Autogrow(_Port):
         @staticmethod
@@ -131,6 +141,7 @@ def install_comfy_stubs():
         NodeOutput=NodeOutput,
         Custom=lambda name: _Port,
         Combo=_Port,
+        DynamicCombo=_DynamicCombo,
         Float=_Port,
         Int=_Port,
         String=_Port,
