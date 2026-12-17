@@ -23,6 +23,8 @@ def runtime_args(settings, *, h3=False, work=None, frames=None):
     if settings.get("native_upscale") or settings.get("live_preview"):
         raise ValueError("Native latent upscale and live previews need an H3 sampler, not a CLI render.")
     opts = host_memory_options(settings.get("preload_codecs", "default"), settings.get("ram_budget", "auto"))
+    if "spectral" in settings:
+        opts["spectral"] = settings["spectral"]
     limit = parse_gpu_limit(settings.get("gpu_limit", ""))
     if limit is not None:
         opts["gpu-limit"] = str(limit)

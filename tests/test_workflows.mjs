@@ -32,11 +32,12 @@ for (const type of ["MieTelaFL2VASampler", "MieTelaRef2VASampler", "MieTelaRunti
         assert.equal(widgets[1].value, value === "Follow Server Default" ? "Automatic" : value);
     }
 }
-class NativeUpscaleNode {
+class SettingsNode {
     size = [300, 200];
     computeSize() { return this.size; }
     setSize(size) { this.size = size; }
 }
+class NativeUpscaleNode extends SettingsNode {}
 extension.beforeRegisterNodeDef(NativeUpscaleNode, { name: "MieTelaNativeUpscaleSettings" });
 const up = new NativeUpscaleNode();
 const controls = ["upscale_model", "mode", "scale", "refine_denoise", "low_res_steps", "high_res_steps", "split_sigma"];
@@ -51,6 +52,17 @@ for (const mode of ["M+N", "off", "denoise", "upscale_only", "M+N"]) {
     assert.equal(up.widgets[5].hidden, mode !== "M+N");
     assert.equal(up.widgets[6].hidden, mode !== "M+N");
     assert.deepEqual(up.widgets.map(w => w.name), controls);
+}
+class SpectralNode extends SettingsNode {}
+extension.beforeRegisterNodeDef(SpectralNode, { name: "MieTelaSpectralSettings" });
+const spectral = new SpectralNode();
+spectral.widgets = ["mode", "delta", "min_scale", "fixed_schedule"].map(name => ({ name }));
+spectral.onNodeCreated();
+for (const mode of ["on", "fixed", "off", "on"]) {
+    spectral.widgets[0].value = mode;
+    spectral.widgets[0].callback(mode);
+    assert.deepEqual(spectral.widgets.map(w => !!w.hidden),
+        [false, mode !== "on", mode !== "on", mode !== "fixed"]);
 }
 class ImageNode {}
 extension.beforeRegisterNodeDef(ImageNode, { name: "MieTelaImage" });
@@ -68,6 +80,7 @@ for (const tail of [[], ["my-video.safetensors"]]) {
 }
 for (const file of graphs) {
     const graph = JSON.parse(read("../example_workflows/" + file));
+    const isCrush = file === "Tela Ref2VA Crush Spectral Pika V2.json";
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
     if (file === "Tela Segment Save and Resume.json") {
@@ -111,9 +124,10 @@ for (const file of graphs) {
         const resize = nodes.get(outgoing[0][3]);
         assert.equal(resize.type, "ResizeImageMaskNode", file);
         assert.equal(resize.mode, 0, file);
-        assert.deepEqual(resize.widgets_values, ["scale total pixels", 1, "area"], file);
+        const megapixels = isCrush ? 0.92 : 1;
+        assert.deepEqual(resize.widgets_values, ["scale total pixels", megapixels, "area"], file);
         assert.deepEqual(resize.widgets_values_named, {
-            resize_type: "scale total pixels", "resize_type.megapixels": 1, scale_method: "area"
+            resize_type: "scale total pixels", "resize_type.megapixels": megapixels, scale_method: "area"
         }, file);
         assert.ok(resize.outputs[0].links.length > 0, file);
     }
@@ -141,8 +155,43 @@ for (const file of graphs) {
         assert.equal(source.outputs[wire[2]].name, "options", file);
         return source;
     }
+    if (file.includes("Spectral")) {
+        const notes = graph.nodes.filter(n => n.type === "MarkdownNote");
+        assert.equal(notes.length, 2, file);
+        for (const note of notes) {
+            const text = note.widgets_values[0];
+            assert.match(text, /\*\*中文\*\*.*\n\n\*\*English\*\*/, file);
+            assert.deepEqual(note.widgets_values_named, { text }, file);
+        }
+        assert.ok(notes.some(n => n.widgets_values[0].includes("0.65@0,1.0@2")), file);
+        const renderer = graph.nodes.find(n => /^MieTela(FL2VASampler|Ref2VASampler|Image)V2$/.test(n.type));
+        const settings = sourceOptions(renderer);
+        assert.equal(settings.type, "MieTelaSpectralSettings", file);
+        assert.deepEqual(settings.widgets_values, ["on", 0.01, 0, ""], file);
+        if (file.includes("Pika")) {
+            assert.equal(renderer.widgets_values_named.sampler, "pika_6", file);
+            assert.equal(renderer.widgets_values_named.steps, 6, file);
+            assert.equal(renderer.widgets_values_named.denoise, 1, file);
+            const family = file.includes("Ref2VA") ? "ref2va" : "fl2va";
+            const models = graph.nodes.find(n => n.type === "MieTelaH3Models");
+            assert.ok(models.title.toLowerCase().endsWith(family), file);
+            assert.ok(models.widgets_values_named.checkpoint.includes("h3_" + family + "_"), file);
+            const lora = graph.nodes.find(n => n.type === "MieTelaAddLoRA").widgets_values_named;
+            assert.ok(lora.lora.includes("pika_h3_flex_" + family + "_"), file);
+            assert.equal(lora.strength, 1, file);
+            const window = graph.nodes.find(n => n.type === "MieTelaWindowSettings").widgets_values_named;
+            assert.equal(window.force_single_pass, false, file);
+            assert.equal(window.window_frames, 0, file);
+            assert.equal(sourceOptions(settings).type, "MieTelaPreviewSettings", file);
+            assert.equal(graph.nodes.find(n => n.type === "MieTelaRuntimeSettings").widgets_values_named.attention_mode, "spark", file);
+        } else {
+            const { width, height, steps, sampler } = renderer.widgets_values_named;
+            assert.deepEqual([width, height, steps, sampler], [2048, 2048, 0, "euler"], file);
+        }
+    }
     for (const node of renderers) {
-        const config = sourceOptions(node);
+        const direct = sourceOptions(node);
+        const config = file.includes("Spectral") ? sourceOptions(direct) : direct;
         assert.equal(config.type, configTypes[node.type], file);
         assert.equal(sourceOptions(config).type, "MieTelaRuntimeSettings", file);
         const values = config.widgets_values_named;
@@ -160,7 +209,25 @@ for (const file of graphs) {
         }
     }
     const canvas = graph.nodes.find(n => n.type === "EmptyMiniMaxH3LatentAV");
-    if (canvas) {
+    if (isCrush) {
+        assert.deepEqual(canvas.widgets_values, [736, 1312, 73]);
+        assert.ok(canvas.inputs.every(input => input.link == null));
+        const find = type => graph.nodes.find(n => n.type === type);
+        const sampler = find("MieTelaRef2VASamplerV2");
+        assert.deepEqual(sampler.widgets_values.slice(1, 3), [1489, "fixed"]);
+        const refs = find("MieTelaRef2VAReferences");
+        const guide = find("LoadVideo");
+        const split = find("GetVideoComponents");
+        function checkWire(node, name, from, slot) {
+            const id = node.inputs.find(p => p.name === name).link;
+            assert.deepEqual(graph.links.find(l => l[0] === id).slice(1, 3), [from.id, slot]);
+        }
+        checkWire(refs, "reference_video", guide, 0);
+        checkWire(refs, "source_audio", split, 1);
+        checkWire(split, "video", guide, 0);
+        checkWire(refs, "reference_images.ref_image_0", find("ResizeImageMaskNode"), 0);
+        assert.equal(find("CreateVideo").widgets_values[0], 24);
+    } else if (canvas) {
         const source = (node, name, slot) => {
             const input = node.inputs.find(p => p.name === name);
             const edge = graph.links.find(l => l[0] === input?.link);

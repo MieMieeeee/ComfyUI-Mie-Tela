@@ -47,6 +47,8 @@ ABANDONED_STAGE = ".mie-tela-cleanup"
 
 # Feature approval is separate from ABI compatibility. Audit new releases once
 # here for both CUDA builds. Unlisted identities get no optional native features.
+_FEATURES_0522 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
+                            "ram_budget", "gpu_limit", "refiner_residency", "guidance", "native_preview"})
 RUNTIME_FEATURES = {
     ("0.4.8", 2): frozenset(),
     ("0.5.1", 4): frozenset(),
@@ -55,8 +57,8 @@ RUNTIME_FEATURES = {
     ("0.5.18", 5): frozenset({"ram_budget"}),
     ("0.5.19", 5): frozenset({"resident", "native_replay", "window_audio", "ram_budget"}),
     ("0.5.20", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library", "ram_budget", "gpu_limit"}),
-    ("0.5.22", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
-                              "ram_budget", "gpu_limit", "refiner_residency", "guidance", "native_preview"}),
+    ("0.5.22", 5): _FEATURES_0522,
+    ("0.5.23", 5): _FEATURES_0522 | {"spectral"},
 }
 
 

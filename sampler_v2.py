@@ -181,6 +181,33 @@ class TelaWindowSettings(io.ComfyNode):
         return io.NodeOutput({**(options or {}), "force_single_pass": force_single_pass, "window_settings": windows})
 
 
+class TelaSpectralSettings(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return settings_schema("MieTelaSpectralSettings", "Tela Spectral Settings", [
+            io.Combo.Input("mode", options=["on", "fixed", "off"], default="on",
+                           tooltip="Tela v0.5.23+ spectral tracing. Use on for automatic resolution changes."),
+            io.Float.Input("delta", default=0.01, min=0.000001, max=0.999999, step=0.001,
+                           tooltip="Noise-floor threshold for automatic mode."),
+            io.Float.Input("min_scale", default=0.0, min=0.0, max=1.0, step=0.01,
+                           tooltip="Minimum latent scale in automatic mode. Zero uses Tela's default."),
+            io.String.Input("fixed_schedule", default="",
+                            tooltip="Enter scale@step or latent HxW@step stages, e.g. 0.65@0,1.0@2."),
+        ])
+
+    @classmethod
+    def execute(cls, mode="on", delta=0.01, min_scale=0.0, fixed_schedule="", options=None):
+        if mode == "on":
+            value = "on" if (delta, min_scale) == (0.01, 0.0) else f"on:{delta}:{min_scale}"
+        elif mode == "fixed":
+            value = "fixed:" + fixed_schedule.strip().removeprefix("fixed:")
+        elif mode == "off":
+            value = "off"
+        else:
+            raise ValueError("Unknown Spectral Settings mode.")
+        return io.NodeOutput({**(options or {}), "spectral": value})
+
+
 class TelaGuidanceSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):

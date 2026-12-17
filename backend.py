@@ -31,7 +31,7 @@ H3_FPS = 24
 MAX_REFERENCE_IMAGES = 9
 MIN_GUIDE_FRAMES = 5
 TELA_SUMMARY_PREFIXES = (
-    "render_settings ", "context_window ", "context_window_prompts ",
+    "render_settings ", "context_window ", "context_window_prompts ", "spectral ",
     "dit_load ", "dit_stream ", "stages ", "decode video_vae:", "render ·", "[tela:perf]",
 )
 

@@ -128,7 +128,7 @@ app.registerExtension({
         }
     },
     beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData.name === "MieTelaNativeUpscaleSettings") {
+        if (["MieTelaNativeUpscaleSettings", "MieTelaSpectralSettings"].includes(nodeData.name)) {
             const created = nodeType.prototype.onNodeCreated;
             nodeType.prototype.onNodeCreated = function (...args) {
                 const result = created?.apply(this, args);
@@ -138,6 +138,8 @@ app.registerExtension({
                     const split = mode.value === "M+N";
                     for (const widget of this.widgets) {
                         // Keep widgets in serialization order, even when inactive.
+                        if (["delta", "min_scale"].includes(widget.name)) widget.hidden = mode.value !== "on";
+                        if (widget.name === "fixed_schedule") widget.hidden = mode.value !== "fixed";
                         if (["low_res_steps", "high_res_steps", "split_sigma"].includes(widget.name)) widget.hidden = !split;
                         if (widget.name === "refine_denoise") widget.hidden = mode.value !== "denoise";
                         if (["scale", "upscale_model"].includes(widget.name)) widget.hidden = mode.value === "off";

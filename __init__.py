@@ -17,7 +17,7 @@ from .runtime_node import TelaCheckRuntime, register_routes
 from .residency import register_lifecycle
 from .sampler_node import TelaFL2VASampler, TelaH3Sampler, TelaRef2VASampler
 from .sampler_v2 import (
-    TelaNativeUpscaleSettings,
+    TelaNativeUpscaleSettings, TelaSpectralSettings,
     TelaFL2VAReferences, TelaFL2VASamplerV2, TelaGuidanceSettings, TelaH3Models, TelaPreviewSettings, TelaRef2VAFramePins, TelaRef2VAReferences,
     TelaJoinH3Segments, TelaPrepareContinuation, TelaRef2VASamplerV2, TelaRef2VATailPins, TelaRuntimeSettings, TelaWindowSettings,
 )
@@ -38,7 +38,8 @@ class TelaExtension(ComfyExtension):
         return [TelaFL2VASampler, TelaRef2VASampler, TelaCheckRuntime, TelaAddLoRA,
                 TelaRender, TelaH3Sampler, TelaPikaLatent, TelaRefineLatent, TelaImage,
                 TelaFL2VASamplerV2, TelaRef2VASamplerV2, TelaH3Models,
-                TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaFL2VAReferences,
+                TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
+                TelaFL2VAReferences,
                 TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,
                 TelaPrepareContinuation, TelaSegmentSamplerV1, TelaDriftControl,
                 TelaContinuationSettings, TelaNativeUpscaleSettings, TelaColorMatch, TelaH3Soft,
