@@ -23,6 +23,7 @@ from uuid import uuid4
 from .install import approved_runtime_releases, load_runtime_release, managed_runtime, manual_executable, runtime_catalog
 from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
 from .lora_modes import lora_arguments
+from .media_tools import media_env, media_status
 
 
 logger = logging.getLogger(__name__)
@@ -427,17 +428,18 @@ def runtime_cache_key():
 
 
 def tela_subprocess_env(executable: Path, *, library: Path | None = None):
+    env = media_env(Path(__file__).resolve().parent, executable)
     if sys.platform != "linux":
-        return None
+        return env
     if library is None:
         try:
             library = find_h3_library(executable)
         except FileNotFoundError:
-            return None
+            return env
     directory = str(library.parent)
     inherited = os.environ.get("LD_LIBRARY_PATH", "")
     paths = [item for item in inherited.split(":") if item and item != directory]
-    return {**os.environ, "LD_LIBRARY_PATH": ":".join([directory, *paths])}
+    return {**env, "LD_LIBRARY_PATH": ":".join([directory, *paths])}
 
 
 def probe_tela_runtime(executable: Path):
@@ -594,9 +596,10 @@ def render_command(
 
 
 def run_render(command, output: Path, check_interrupted, *, cwd=None) -> None:
-    for executable in ("ffmpeg", "ffprobe"):
-        if shutil.which(executable) is None:
-            raise FileNotFoundError(f"{executable} is missing from the ComfyUI process PATH.")
+    status = media_status(Path(__file__).resolve().parent, Path(command[0]))
+    if not status["ready"]:
+        errors = ", ".join(f"{tool} ({why})" for tool, why in status["errors"].items())
+        raise RuntimeError(f"MP4 rendering requires working media tools. Open Tela Check Runtime. {errors}")
     run_output_process(command, output, check_interrupted, "an MP4",
                        env=tela_subprocess_env(Path(command[0])), cwd=cwd)
 

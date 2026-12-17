@@ -27,6 +27,7 @@ from .install import (
     MANUAL_RUNTIME, activate_runtime, archive_sha256, install_runtime, runtime_catalog, runtime_key, write_selection,
 )
 from .nodes import normalize_prompt_model_paths
+from .media_tools import TOOLS, install_tools, media_status, package as media_package
 from .residency import release_all_workers, residency_fallback_reason
 
 
@@ -84,6 +85,18 @@ def management_blocker(release):
 
 
 def check_runtime_status(on_progress=None):
+    result = _check_engine(on_progress)
+    root = Path(__file__).resolve().parent
+    media = media_status(root, result.pop("_executable", None))
+    result["media"] = media
+    for name in TOOLS:
+        path = media["paths"].get(name, "not found")
+        error = media["errors"].get(name)
+        result["status"] += f"\n{name}: {path}" + (f" ({error})" if error else "")
+    return result
+
+
+def _check_engine(on_progress=None):
     if on_progress:
         on_progress({"event": "progress", "phase": "runtime"})
 
@@ -152,7 +165,7 @@ def check_runtime_status(on_progress=None):
     lines.append(notice or f"Runtime source: {source}")
     if source == "manual":
         summary += " · Local executable"
-    result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines),
+    result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines), "_executable": executable,
               "source": source, "external": bool(notice), "residency_available": not reason}
     if build:
         result["active_build"] = build
@@ -432,11 +445,22 @@ async def runtime_stream(request):
     return response
 
 
-async def receive_archive(request):
+def install_media_status(on_progress, archive=None):
+    try:
+        install_tools(Path(__file__).resolve().parent, on_progress, archive=archive)
+        return check_runtime_status(on_progress)
+    finally:
+        if archive is not None:
+            archive.unlink(missing_ok=True)
+
+
+async def receive_archive(request, *, media=False):
     # Use a generated name, never a browser path or filename. Only catalog hashes reach extraction.
     global _runtime_job, _receiving_archive
     root = Path(__file__).resolve().parent
-    if not load_runtime_release(root):
+    if media and (not media_package() or request.content_length != media_package()["size"]):
+        return web.json_response({"status": "Select the original FFmpeg archive for this server."}, status=400)
+    if not media and not load_runtime_release(root):
         return web.json_response({"status": "Official packages require x86_64. Choose a local executable."}, status=400)
     if not request.content_length or request.content_length > MAX_ARCHIVE_BYTES:
         return web.json_response({"status": "Choose a non-empty archive up to 2 GiB."}, status=413)
@@ -456,8 +480,11 @@ async def receive_archive(request):
                 await asyncio.to_thread(output.write, chunk)
             if received != request.content_length:
                 raise RuntimeError("Incomplete upload. Please select the archive again.")
-        operation = partial(local_runtime_status, action="archive", archive=archive)
-        _runtime_job = RuntimeJob("archive", operation)
+        if media:
+            _runtime_job = RuntimeJob("media_archive", partial(install_media_status, archive=archive))
+        else:
+            operation = partial(local_runtime_status, action="archive", archive=archive)
+            _runtime_job = RuntimeJob("archive", operation)
         archive = None  # The job owns cleanup even if the browser disconnects.
     except (OSError, RuntimeError) as error:
         return web.json_response({"status": str(error)}, status=400)
@@ -482,13 +509,16 @@ async def check_runtime_endpoint(request):
         return web.json_response({"accepted": job.accepted})
     if _receiving_archive:
         return web.json_response({"status": "A Tela archive is being uploaded."}, status=409)
-    if action in ("archive", "pick", "disconnect"):
+    if action in ("archive", "pick", "disconnect", "media_install", "media_archive"):
         if request.headers.get("X-Mie-Tela-Local") != "1":
             return web.json_response({"status": "Use the Tela Check Runtime panel."}, status=403)
         if _runtime_job is not None and _runtime_job.running:
             return web.json_response({"status": "Wait for the current Tela operation to finish."}, status=409)
-        if action == "archive":
-            return await receive_archive(request)
+        if action in ("archive", "media_archive"):
+            return await receive_archive(request, media=action == "media_archive")
+        if action == "media_install":
+            _runtime_job = RuntimeJob(action, install_media_status)
+            return await _runtime_job.stream(request, owner=True)
         if not local:
             return web.json_response({"status": "Open ComfyUI on localhost at the server or set TELA_EXECUTABLE "
                                      "there. Remote clients can import official archives."}, status=403)
@@ -585,7 +615,7 @@ class TelaCheckRuntime(io.ComfyNode):
             node_id="MieTelaCheckRuntime",
             display_name="Tela Check Runtime 🐑",
             category="Mie/Tela",
-            description="Check whether the installed Tela runtime can start and initialize CUDA.",
+            description="Check Tela, CUDA and media tools. Install missing FFmpeg tools from the panel.",
             is_output_node=True,
             outputs=[
                 io.Boolean.Output("runtime_ready"),

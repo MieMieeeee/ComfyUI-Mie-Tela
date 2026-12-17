@@ -490,6 +490,19 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 **ARM64 等架构仅支持尝试手动指定**。需要 Windows 或 Linux 下与本机 Python 进程架构匹配的原生库，以及清单认可的 Tela 版本和 ABI。自动安装仅提供 x86_64 包。ARM64 尚未实机验证。Windows 版 0.5.23 只需 `tela.dll` 作为 H3 引擎库，无需另找 `h3.dll`。
 
+## 检查和安装 FFmpeg
+
+工具已存在但无法启动时，支持的平台仍会显示安装和导入入口。若 Details 指向无效的 `TELA_FFMPEG` 或 `TELA_FFPROBE`，请先修正或取消该环境变量。插件会短暂缓存检查结果，文件变化或安装完成后会重新检查。更新时只自动清理带安装记录、文件完整且未经修改的旧版受管工具。
+
+在 **Tela Check Runtime 🐑 → Check Runtime** 中分别查看 `ffmpeg` 和 `ffprobe`。绿色对勾表示工具能启动，Details 显示实际路径。缺少工具时仍可运行不依赖它们的工作流，`runtime_ready` 继续表示 Tela 引擎是否可用。排查首尾帧报错（例如 `ffprobe: CreateProcessW failed`）时，先补齐这两个工具，图生视频继续使用 `empty latent`。
+
+缺少工具时，Windows 和 Linux x86_64 会提供两种安装方式。只在用户确认后安装，不随插件启动下载。
+
+- **Install FFmpeg** 由 ComfyUI 服务器从 [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45) 下载固定版本。已有可用工具时无需安装。
+- **Import FFmpeg…** 在浏览器中选择与 **ComfyUI 服务器** 匹配的原包（[Windows ZIP](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip) · [Linux TAR.XZ](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz)）。保持压缩包原样，重新打包会导致 SHA-256 校验失败。此处只导入 FFmpeg，Tela 本体仍用 **Update Tela** 安装。
+
+两种方式都会先校验 SHA-256，再验证两个程序。工具保存在插件的 `.runtime/ffmpeg/` 下，与 Tela 版本独立，不修改系统 PATH。也可手动将两个程序放进 `.runtime/ffmpeg/bin/`，Linux 需授予执行权限。查找时优先使用 `TELA_FFMPEG` 和 `TELA_FFPROBE` 指定的绝对路径，然后检查服务器 PATH、Tela 可执行文件所在目录和插件管理的目录。旧版 Tela 请保留工具标准文件名。手工修改系统环境变量后重启 ComfyUI。
+
 ## 更新 Tela
 
 Tela 从 v0.5.2 起更换了上游运行时许可，使用时请查看对应版本的条款。[Tela v0.5.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.1/LICENSE) · [Tela v0.5.8 BSL 1.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.8/LICENSE)
@@ -520,7 +533,7 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 
 **Check Runtime** 会显示实际使用的可执行文件、共享库、ABI 和 CUDA 状态。旧工作流可以继续使用原来的接线和保存值。在 ABI 4 下，原先开启 `vae_tileshare` 的工作流使用标准 INT8 解码。
 
-旧版 **Tela Render 🐑** 节点需要 ComfyUI 进程的 PATH 能找到 `ffmpeg` 和 `ffprobe`。
+旧版 **Tela Render 🐑** 节点和 FL2VA 首尾帧读取也依赖 [FFmpeg 和 FFprobe](#检查和安装-ffmpeg)。
 
 ### Linux 实测 · RTX 3060 12 GB
 

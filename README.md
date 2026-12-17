@@ -490,6 +490,19 @@ For headless servers or Linux without Tk, set `TELA_EXECUTABLE` to the executabl
 
 **ARM64 and other architectures are experimental and manual only.** Windows and Linux builds must match a listed version and ABI, and the native library must match the Python process architecture. Automatic installation remains x86_64 only. ARM64 hardware has not been tested. On Windows, Tela 0.5.23 uses `tela.dll` for H3 and does not require `h3.dll`.
 
+## Check and install FFmpeg
+
+Install and import remain available on supported platforms if an existing tool fails to start. If Details reports an invalid `TELA_FFMPEG` or `TELA_FFPROBE` override, fix or unset it first. Probe results are briefly cached and refreshed when files change or installation finishes. Updates only clean up intact, unmodified older builds with a plugin installation record.
+
+Open **Tela Check Runtime 🐑 → Check Runtime** to check `ffmpeg` and `ffprobe` individually. A check mark means the program starts. Details lists its path. Missing tools do not block workflows that can run without them. The `runtime_ready` output still describes the Tela engine. If a first or last frame fails with `ffprobe: CreateProcessW failed`, install both tools and keep `empty latent` for image-to-video generation.
+
+When tools are missing on Windows or Linux x86_64, choose one of the following actions. Installation requires confirmation. No FFmpeg download runs at startup.
+
+- **Install FFmpeg** downloads the pinned [FFmpeg-Builds release](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45) on the ComfyUI server. Skip this if both tools work.
+- **Import FFmpeg…** uploads an original archive from your browser. Match the **ComfyUI server** platform ([Windows ZIP](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip) · [Linux TAR.XZ](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz)). Repacking changes the SHA-256 digest. Use **Update Tela** separately to install the Tela runtime.
+
+Both paths verify SHA-256 and test both tools before installing under the plugin’s `.runtime/ffmpeg/` directory. The tools survive Tela version changes and leave the system PATH untouched. For manual setup, place both binaries in `.runtime/ffmpeg/bin/` and grant execute permission on Linux. The plugin checks absolute `TELA_FFMPEG` and `TELA_FFPROBE` overrides first, followed by the server PATH, the Tela executable directory and plugin-managed tools. Keep the standard filenames for older Tela builds. Restart ComfyUI after changing system environment variables manually.
+
 ## Update Tela
 
 The upstream runtime changed its license in Tela v0.5.2. See the terms for the version you run. [Tela v0.5.1 license](https://github.com/sfumato-ai/tela/blob/v0.5.1/LICENSE) · [Tela v0.5.8 BSL 1.1 license](https://github.com/sfumato-ai/tela/blob/v0.5.8/LICENSE)
@@ -520,7 +533,7 @@ On Linux x86_64, plugin v0.10.0 passed the AV Latent two-stage test on ComfyUI V
 
 **Check Runtime** reports the active executable, library, ABI, and CUDA status. Saved workflows keep their connections and values. On ABI 4, workflows with `vae_tileshare` enabled use standard INT8 decode.
 
-The legacy **Tela Render 🐑** node needs `ffmpeg` and `ffprobe` on ComfyUI’s PATH.
+The legacy **Tela Render 🐑** node and FL2VA first/last frame loading also require [FFmpeg and FFprobe](#check-and-install-ffmpeg).
 
 ### Linux GPU tests · RTX 3060 12 GB
 

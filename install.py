@@ -350,7 +350,7 @@ def matches_checksum(path, expected):
     return archive_sha256(path) == expected
 
 
-def download_archive(url, path, on_progress=None):
+def download_archive(url, path, on_progress=None, *, chunk_size=CHUNK_SIZE):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or not parsed.hostname:
         raise ValueError("Tela runtime downloads require an HTTPS URL.")
@@ -359,7 +359,7 @@ def download_archive(url, path, on_progress=None):
         received = 0
         next_progress = PROGRESS_INTERVAL
         total = int(response.headers.get("Content-Length", 0)) if on_progress else 0
-        while chunk := response.read(CHUNK_SIZE):
+        while chunk := response.read(chunk_size):
             target.write(chunk)
             received += len(chunk)
             if on_progress:
