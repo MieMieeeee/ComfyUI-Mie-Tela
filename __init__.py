@@ -6,10 +6,11 @@ from .ideogram_node import TelaIdeogramImage
 from .upscaler import TelaImageUpscaler, TelaVideoUpscaler
 from .viggle_node import TelaViggleRemake
 from .media_v2 import (
-    TelaIdeogramOptions, TelaH3ImageOptions, TelaViggleOptions, TelaUpscalerOptions,
+    TelaIdeogramOptions, TelaH3ImageOptions, TelaViggleOptions, TelaUpscalerOptions, TelaUpscalerOptionsV2,
     TelaIdeogramImageV2, TelaH3ImageV2, TelaViggleRemakeV2, TelaImageUpscalerV2, TelaVideoUpscalerV2,
 )
 from .latent_node import TelaPikaLatent
+from .legacy_controls import upgrade_prompt
 from .segment_node import TelaContinuationSettings, TelaDriftControl, TelaSegmentSamplerV1
 from .nodes import TelaAddLoRA, TelaRender
 from .refine_node import TelaRefineLatent
@@ -18,6 +19,7 @@ from .residency import register_lifecycle
 from .sampler_node import TelaFL2VASampler, TelaH3Sampler, TelaRef2VASampler
 from .sampler_v2 import (
     TelaNativeUpscaleSettings, TelaSpectralSettings,
+    TelaRuntimeSettingsV2, TelaRef2VAFramePinsV2,
     TelaFL2VAReferences, TelaFL2VASamplerV2, TelaGuidanceSettings, TelaH3Models, TelaPreviewSettings, TelaRef2VAFramePins, TelaRef2VAReferences,
     TelaJoinH3Segments, TelaPrepareContinuation, TelaRef2VASamplerV2, TelaRef2VATailPins, TelaRuntimeSettings, TelaWindowSettings,
 )
@@ -33,11 +35,15 @@ class TelaExtension(ComfyExtension):
         server = getattr(PromptServer, "instance", None)
         if server is not None:
             register_lifecycle(server)
+            if hasattr(server, "add_on_prompt_handler") and not getattr(server, "_mie_tela_controls", False):
+                server.add_on_prompt_handler(upgrade_prompt)
+                server._mie_tela_controls = True
 
     async def get_node_list(self):
         return [TelaFL2VASampler, TelaRef2VASampler, TelaCheckRuntime, TelaAddLoRA,
                 TelaRender, TelaH3Sampler, TelaPikaLatent, TelaRefineLatent, TelaImage,
                 TelaFL2VASamplerV2, TelaRef2VASamplerV2, TelaH3Models,
+                TelaRuntimeSettingsV2, TelaUpscalerOptionsV2, TelaRef2VAFramePinsV2,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
                 TelaFL2VAReferences,
                 TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,

@@ -1062,7 +1062,7 @@
     },
     {
       "id": 12,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         65,
         32
@@ -1076,7 +1076,7 @@
       "mode": 0,
       "showAdvanced": true,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
@@ -1090,26 +1090,9 @@
           "nameLocked": null,
           "removable": null,
           "shape": null,
-          "type": "COMBO",
+          "type": "COMFY_DYNAMICCOMBO_V3",
           "widget": {
             "name": "vram_budget"
-          },
-          "link": null
-        },
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "Custom VRAM Budget",
-          "locked": null,
-          "name": "custom_vram_budget",
-          "nameLocked": null,
-          "removable": null,
-          "shape": null,
-          "type": "STRING",
-          "widget": {
-            "name": "custom_vram_budget"
           },
           "link": null
         },
@@ -1185,24 +1168,22 @@
       ],
       "widgets_values": [
         "auto",
-        "",
         "default",
         false,
         "Automatic",
         "default",
         "auto",
-        "",
+        "default",
         "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "auto",
-        "custom_vram_budget": "",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
         "ram_budget": "auto",
-        "gpu_limit": "",
+        "gpu_limit": "default",
         "refiner_residency": "auto"
       }
     },

@@ -1179,7 +1179,7 @@
     },
     {
       "id": 12,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         65,
         32
@@ -1193,7 +1193,7 @@
       "mode": 0,
       "showAdvanced": true,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
@@ -1207,26 +1207,9 @@
           "nameLocked": null,
           "removable": null,
           "shape": null,
-          "type": "COMBO",
+          "type": "COMFY_DYNAMICCOMBO_V3",
           "widget": {
             "name": "vram_budget"
-          },
-          "link": null
-        },
-        {
-          "color_off": null,
-          "color_on": null,
-          "dir": null,
-          "label": null,
-          "localized_name": "Custom VRAM Budget",
-          "locked": null,
-          "name": "custom_vram_budget",
-          "nameLocked": null,
-          "removable": null,
-          "shape": null,
-          "type": "STRING",
-          "widget": {
-            "name": "custom_vram_budget"
           },
           "link": null
         },
@@ -1301,25 +1284,27 @@
         }
       ],
       "widgets_values": [
-        "auto",
-        "7230mb",
+        "Custom",
+        7230,
+        "MB",
         "default",
         false,
         "Automatic",
         "default",
         "auto",
-        "",
+        "default",
         "auto"
       ],
       "widgets_values_named": {
-        "vram_budget": "auto",
-        "custom_vram_budget": "7230mb",
+        "vram_budget": "Custom",
+        "vram_budget.amount": 7230,
+        "vram_budget.unit": "MB",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
         "ram_budget": "auto",
-        "gpu_limit": "",
+        "gpu_limit": "default",
         "refiner_residency": "auto"
       }
     },
@@ -1889,12 +1874,15 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "**中文**　打开 Runtime Settings 高级选项。GPU Limit 留空沿用运行时设置，填 60 限制计算占比。7230mb 是显存预算。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\n**English**　Open Runtime Settings → Advanced. Leave GPU Limit blank for the runtime default or enter 60 for a 60% compute target. The 7230mb VRAM budget is separate. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
+        "**中文**　在 Runtime Settings 中，GPU Limit 选 default 沿用运行时设置，选 Custom 后可用滑块设为 60%。显存预算为 7230 MB。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\n**English**　In Runtime Settings, choose default for GPU Limit or select Custom and set the slider to 60%. VRAM Budget is set to 7230 MB. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
       ],
       "title": "运行与预览 / Runtime and Preview",
       "color": "#374351",
       "bgcolor": "#252f39",
-      "order": 15
+      "order": 15,
+      "widgets_values_named": {
+        "text": "**中文**　在 Runtime Settings 中，GPU Limit 选 default 沿用运行时设置，选 Custom 后可用滑块设为 60%。显存预算为 7230 MB。Text Refiner Residency 选 host，把文本精炼模块放进系统内存。\n\n预览默认使用 Latent2RGB。使用 TAEH3 Native 时，将 taeh3.safetensors 放入 models/vae_approx。Frames 大于 1 可预览动画。\n\n**English**　In Runtime Settings, choose default for GPU Limit or select Custom and set the slider to 60%. VRAM Budget is set to 7230 MB. Choose host to keep the text refiner in system RAM.\n\nPreview defaults to Latent2RGB. For TAEH3 Native, place taeh3.safetensors in models/vae_approx. Set Frames above 1 for animation."
+      }
     }
   ],
   "links": [

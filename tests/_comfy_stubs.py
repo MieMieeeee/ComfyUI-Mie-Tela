@@ -142,6 +142,7 @@ def install_comfy_stubs():
         Custom=lambda name: _Port,
         Combo=_Port,
         DynamicCombo=_DynamicCombo,
+        NumberDisplay=types.SimpleNamespace(slider="slider"),
         Float=_Port,
         Int=_Port,
         String=_Port,

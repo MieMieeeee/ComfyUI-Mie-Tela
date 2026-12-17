@@ -141,6 +141,7 @@ class RuntimeNodeTest(unittest.TestCase):
         except StopIteration as done2:
             nodes = done2.value
         core_names = [
+            "TelaRuntimeSettingsV2", "TelaUpscalerOptionsV2", "TelaRef2VAFramePinsV2",
             "TelaColorMatch", "TelaH3Soft",
             "TelaIdeogramImage", "TelaImageUpscaler", "TelaVideoUpscaler", "TelaViggleRemake",
             "TelaIdeogramOptions", "TelaH3ImageOptions", "TelaViggleOptions", "TelaUpscalerOptions",

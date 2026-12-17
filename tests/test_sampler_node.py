@@ -151,13 +151,15 @@ class SamplerNodeTest(unittest.TestCase):
 
     def test_v2_memory_widgets_are_optional_and_legacy_defaults_are_not_forwarded(self):
         v2 = load_plugin_module("sampler_v2")
-        inputs = v2.TelaRuntimeSettings.define_schema().inputs
+        inputs = v2.TelaRuntimeSettingsV2.define_schema().inputs
         self.assertEqual([i["id"] for i in inputs], [
-            "vram_budget", "custom_vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
+            "vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
             "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "options"])
-        for field, default in zip(inputs[5:7], ("default", "auto"), strict=True):
-            self.assertEqual(field["default"], default)
-            self.assertTrue(field["optional"] and field["advanced"] and field["socketless"])
+        self.assertEqual(inputs[4]["default"], "default")
+        self.assertTrue(inputs[4]["advanced"] and inputs[4]["socketless"])
+        for field, default in zip(inputs[5:7], ("auto", "default"), strict=True):
+            self.assertEqual(field["options"][0]["name"], default)
+            self.assertTrue(field["optional"])
         with patch.object(sampler_node, "find_executable") as probe:
             self.assertEqual(sampler_node.host_memory_options("default", "auto"), {})
             self.assertEqual(sampler_node.host_memory_options("off", " "), {"preload-codecs": "off"})

@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.23 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23)
 
-**Plugin version 0.21.0** · 2026-12-17
+**Plugin version 0.22.0** · 2026-12-17
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -48,6 +48,14 @@ These previews come from local renders. They are downscaled, silent loops at 12 
 - **MiniMax H3 Image** generates images from text and edits existing images with instructions.
 
 [Full capability matrix and runtime requirements](#capability-matrix)
+
+### Changes in 0.22.0 · Media tools and node controls
+
+- [Tela Check Runtime](#check-and-install-ffmpeg) checks FFmpeg and FFprobe separately. On supported systems, you can install them online or import a verified archive.
+- Viggle now offers size presets and individual picture pins. Ideogram keeps reference connections when you switch sizes and reload a workflow.
+- New Runtime Settings, Upscaler Options and Ref2VA Frame Pins nodes use numeric controls and menus. Existing workflows retain their original nodes and settings.
+
+If you saved a development build's workflow after a reference link disappeared, reconnect the missing image or open an intact copy. For example, if Viggle reports `Picture 3 has no reference image`, reconnect the third image or reduce **Picture Count** to 2 if you only need two.
 
 ### Changes in 0.21.0 · H3 spectral tracing
 
@@ -115,7 +123,7 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 
 ### Changes in 0.19.4 · Tela 0.5.22 support
 
-- **Tela Runtime Settings → Advanced** lets you set GPU Limit to 10–100 as an integer or percentage. Leave it blank to inherit the runtime default. Use 100 to request full speed. Text Refiner Residency set to host places the text refiner and conditioning projection in system RAM.
+- **Tela Runtime Settings** lets you choose `default` for GPU Limit or select `Custom` and move the slider between 10% and 100%. Use 100 to request full speed. Text Refiner Residency set to host places the text refiner and conditioning projection in system RAM.
 - Connect **Tela Guidance Settings** to Options on a V2 sampler to use CFG, a negative prompt, guidance stages and SLG during generation. Separate refinement and continuation replay do not implement these settings.
 - **TAEH3 Native** uses `taeh3.safetensors` or `taeh3_decoder_int8.safetensors` in `models/vae_approx`. Enable Live Preview and select the decoder. Frames sets the preview frame count. Playback FPS controls animation playback. The CPU decoder remains available.
 - [Tela 0.5.22](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22) carries the audio sampling state across the M+N upscale boundary. The plugin accepts both GB and GiB in diagnostic reports and forwards Tela warnings and preview messages when a job finishes.
@@ -215,7 +223,7 @@ Native upscale and both three-segment examples need no external media. **Windowi
 | --- | --- | --- |
 | Tela Ideogram Options | Tela Ideogram Image V2 | Checkpoint, encoder, VAE, Snapback and optional LoRAs. Set prompt, size and steps on the render node. |
 | Tela H3 Image Options | Tela H3 Image V2 | H3 image checkpoint, encoder, image and video VAEs, optional LoRAs. |
-| Tela Upscaler Options | Tela Image Upscaler V2 / Tela Video Upscaler V2 | Family-specific scale, color, tiling or detail settings. Share the same configuration between stills and clips. |
+| Tela Upscaler Options | Tela Image Upscaler V2 / Tela Video Upscaler V2 | Share one configuration between stills and clips. Choose `default` to let Tela decide or `Custom` to set a number, including zero for seed or noise. SeedVR2 Batch accepts `auto` or 1, 5, 9, 13, … frames. |
 | Tela Viggle Options | Tela Viggle Remake V2 | Weights, Swap or Edit, pins and schedule. Connect media to the render node. |
 
 All five render nodes can forward VRAM and RAM budgets, GPU Limit and Preload Codecs from Runtime Settings. H3 Image and Viggle can also forward Attention, Text Refiner Residency and Guidance Settings. Viggle accepts Window Settings. Set Frames explicitly for Force Single Pass. Tela determines the effect of each flag. FastH3 keeps the existing Ref2VA V2 wiring.
@@ -232,14 +240,18 @@ These examples use **Tela v0.5.23**. Restart ComfyUI after upgrading the plugin.
 | Upscale pictures | [RelayVSR image upscaler](example_workflows/Tela%20RelayVSR%20Image%20Upscaler.json) · [SeedVR2 image upscaler](example_workflows/Tela%20SeedVR2%20Image%20Upscaler.json) | Both examples resize to 1 MP before 2× upscaling. Bypass Resize Image/Mask to start from the original dimensions. IMAGE batches run one picture at a time. |
 | Upscale videos | [RelayVSR video upscaler](example_workflows/Tela%20RelayVSR%20Video%20Upscaler.json) · [SeedVR2 video upscaler](example_workflows/Tela%20SeedVR2%20Video%20Upscaler.json) | Both examples upscale the full clip by 2×. For H3 or VHS frames, first use Create Video with the actual frame rate and optional audio. |
 | Animate a reference with sound | [FastH3 Omni V2](example_workflows/Tela%20FastH3%20Omni%20V2.json) | Ref2VA V2 first pass, Euler, 8 steps, video shift 6, audio shift 3. No acceleration LoRA needed. |
-| Replace a subject or edit a clip | [Viggle Swap](example_workflows/Tela%20Viggle%20Remake%20Swap.json) · [Viggle Edit](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | Match the full checkpoint to the task. Connect video first, then pictures. Pins follow picture order. For example, none,0 pins only picture two to frame zero. Adjust the 22-frame sample and size for your footage. |
+| Replace a subject or edit a clip | [Viggle Swap](example_workflows/Tela%20Viggle%20Remake%20Swap.json) · [Viggle Edit](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | Match the full checkpoint to the task. Connect video first, then pictures. Set Picture Count to the total number of images across batches. To pin only the second picture at frame zero, enable Pin Picture 2 and set Frame 2 to 0. Adjust the 22-frame sample and size for your footage. |
+
+**Viggle output size**　Swap and Edit default to `Megapixels`, targeting 0.5 MP at the source video's aspect ratio. `Match Source` rounds each source dimension to the nearest multiple of 32. `Custom` sets width and height in steps of 32. Old blank sizes use `Tela Default`. Existing API prompts and linked `size` strings still work. New API prompts use `size_mode` with `megapixels` or `width` and `height`.
+
+**Viggle pins**　Leave Picture Count at 0 to hide the pin rows. Count images across all batches up to the last picture you want to pin. Picture numbering starts at 1 and video frame numbering starts at 0.
 
 **Where to put weights**　Paths below are relative to ComfyUI's models directory. Subfolders and extra model roots work. Select your own names in the dropdowns.
 
 - [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy) uses `diffusion_models/Ideogram-4.6/ideogram_4.6_int8_convrot.safetensors`, `text_encoders/qwen3vl_8b_int8_convrot.safetensors` and `vae/Ideogram-4.6/flux2-vae.safetensors`. The publisher lists a non-commercial license. References follow socket order, then batch order. LoRA auto delegates the mode to Tela. Match first picture ignores the width and height fields.
 - [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) requires embedded positive and negative conditioning. Try `diffusion_models/SeedVR2/seedvr2_3b_int8_convrot.safetensors` with `vae/seedvr2_ema_vae_fp16.safetensors` or an existing `SEEDVR2/ema_vae_fp16.safetensors`. Older checkpoints with separate .pt embeddings cannot be used directly. Keep those files for existing workflows.
 - [RelayVSR](https://huggingface.co/Comfy-Org/RelayVSR) uses `diffusion_models/RelayVSR` for weights and `vae/RelayVSR` for Flash decoders. Pair `relayvsr_x2_lightx2v_int8_convrot` with `relayvsr_flash_vae_x2_fp32`, or `relayvsr_x4_int8_convrot` with `relayvsr_flash_vae_x4_fp32`.
-- FastH3 uses `fasth3_omniref_8step_pruned_int8_convrot.safetensors`. [Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) uses `viggle_remake_swap_pruned_int8_convrot` or `viggle_remake_edit_pruned_int8_convrot`. Put these in `diffusion_models/MiniMax-H3` and reuse the H3 32B encoder and video and audio VAEs. Edit uses the official six-step schedule unless you supply knots.
+- FastH3 uses `fasth3_omniref_8step_pruned_int8_convrot.safetensors`. [Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) uses `viggle_remake_swap_pruned_int8_convrot` or `viggle_remake_edit_pruned_int8_convrot`. Put these in `diffusion_models/MiniMax-H3` and reuse the H3 32B encoder and video and audio VAEs. Edit uses the official six-step schedule unless you connect `SIGMAS` to Tela Viggle Options.
 
 **Upscaler settings**　When changing family, select the matching weights, decoder and scale. Pick files from upscale_models, diffusion_models, vae and SEEDVR2. Blank fields are omitted. Zero is explicit. SeedVR2 uses 0 for automatic batch and tile, and off disables color correction. RelayVSR accepts detail 0. The video node sends a whole clip, passing unedited local files directly and writing temporary files for components. With direct file input, Tela 0.5.22 may re-encode audio and change frame counts and duration on variable-frame-rate clips. Create Video supplies a single frame rate, so it cannot restore the original per-frame timestamps. For precise sync, check audio start and end times even on constant-frame-rate clips. Native H3 M+N upscaling still runs during sampling.
 
@@ -262,7 +274,7 @@ These examples use **Tela v0.5.23**. Restart ComfyUI after upgrading the plugin.
 | **[Segment Sampler audio and video continuation](SEGMENT_API.md)** | Connect the previous AV latent and select `audio_video` to continue both streams together. Dynamic masks and separate replay models still generate audio first. | One render on v0.5.20, v0.5.22 and v0.5.23, two on v0.5.19 |
 | **[Model residency](#model-residency)** | Reuse loaded model weights across video jobs and between the first pass and refinement when their model configurations match and VRAM allows. Tela releases VRAM when ComfyUI needs it. The policy is saved with the workflow. | v0.5.19, v0.5.20, v0.5.22 or v0.5.23 (ABI 5) and compatible ComfyUI memory management |
 | **Sampler, scheduler, and custom `SIGMAS`** | Select `euler`, `lcm`, `piflow`, or the `pika_6` preset on V2. Connect `KSamplerSelect` for `res_multistep`. With multiple windows, use `pin` for this sampler. | `res_multistep` requires v0.5.8 or newer approved runtime (ABI 5) |
-| **VRAM budget and Spark-H3 attention** | First pass and refinement. The default VRAM budget is `auto`. V2 accepts presets and custom values such as `7230mb`. | All approved runtimes |
+| **VRAM budget and Spark-H3 attention** | First pass and refinement. The default VRAM budget is `auto`. V2 offers presets and a `Custom` mode for values such as 7230 MB. | All approved runtimes |
 | **Window settings and Force Single Pass** | First pass. V2 exposes length, overlap, blend, RoPE, warm-up and carry. | Warm-up and custom carry require v0.5.1 or newer approved runtime (ABI 4 or 5) |
 | **Live Preview** | First pass. V2 exposes refresh interval, long edge, frame count, playback FPS and preview decoder. | v0.5.1 or newer approved runtime (ABI 4 or 5) |
 | **INT8 TileShare** | First-pass native video decoding. | v0.4.8 only (ABI 2) |
@@ -272,6 +284,8 @@ V2 keeps options available regardless of the active Tela version. If a selected 
 [Windows install](#install-on-windows) · [Linux install](#install-on-linux) · [Example workflows](#example-workflows)
 
 ## V2 samplers and settings
+
+**Saved workflows keep their original controls and connections.** Existing Tela Runtime Settings, Tela Upscaler Options and Tela Ref2VA Frame Pins nodes still run even if ComfyUI marks them as deprecated. Newly added nodes and current templates use the updated controls. API clients can keep the original IDs or use `MieTelaRuntimeSettingsV2`, `MieTelaUpscalerOptionsV2` and `MieTelaRef2VAFramePinsV2` for the new inputs.
 
 Set the start mode, seed, steps, sampler, scheduler and denoise on **Tela FL2VA Sampler V2** or **Tela Ref2VA Sampler V2**. Video and audio shifts are advanced controls. Connect custom **SIGMAS** or **KSamplerSelect** directly to the sampler.
 
@@ -312,7 +326,7 @@ For continuation, use **VAE Decode → Color Match → H3 Soft → Create Video*
 
 ## Ref2VA frame pins
 
-Connect **Tela Ref2VA Frame Pins** to **Frame Pins** on **Tela Ref2VA References** and use **Tela Ref2VA Sampler V2** with **Start From** set to `empty latent`. Enter one zero-based output frame index per image, in batch order. For example, `0,1,2` guides the first three frames of the next segment. Chain multiple Frame Pins nodes to combine individual images of different sizes. Each index must be within the output frame count and unique across Frame Pins, First Frame and Last Frame.
+Connect **Tela Ref2VA Frame Pins** to **Frame Pins** on **Tela Ref2VA References** and use **Tela Ref2VA Sampler V2** with **Start From** set to `empty latent`. Choose `Consecutive` and set Start Frame to 0 to pin a batch of three images to frames 0, 1 and 2. Choose `Custom` to supply one index per image, such as `0,12,24`. Chain multiple Frame Pins nodes to combine individual images of different sizes. Each index must be within the output frame count and unique across Frame Pins, First Frame and Last Frame.
 
 **Set `overlap_frames` once on Tela Ref2VA Tail Pins.** The default is 3. Try 1 or 5, or use 0 to compare a straight cut. With an overlap of N frames, the node takes the last N frames of the actual segment A and guides frames 0 through N−1 of B. Connect its **Overlap Frames** output to **Tela Join H3 Segments** to keep all of A and append B after the overlap, trimming audio on the same 24 fps timeline. N must fit within A and leave at least one frame of B. You can change the H3 segment length without recalculating the cuts.
 
@@ -398,7 +412,7 @@ FL2VA and Ref2VA let you choose the sampler and scheduler independently for gene
 
 - **Live Preview** is off by default. Enable it in `empty latent` mode on Tela ABI 4 or 5 to show **Preview Refresh Interval** (default 1 s), **Preview Long Edge** (256 px), **Preview Frames** (1), and **Preview Decoder**. Set **Preview Frames** above 1 to play a silent animated preview and reveal **Preview Playback FPS** (12). Each update previews the current sampling window.
 - **Latent2RGB** is the default preview decoder. For a short CPU-decoded preview with the Tiny VAE, place `taeh3.safetensors` in `models/vae_approx` and select it under **Preview Decoder**. The decoder falls back to Latent2RGB when the Tiny VAE is unavailable.
-- **VRAM Budget** defaults to `auto` and offers `24gb` and `32gb`. **Custom VRAM Budget** accepts values such as `7230mb` and overrides the menu when filled in. Selected Windows jobs passed at `3gb` or `4gb`. Lower VRAM budgets can increase system RAM use. The `3gb` test on an RTX 3060 Linux instance with 24 GiB of system RAM ran out of system memory. ComfyUI's reference encoding and VAE decoding have their own memory use.
+- **VRAM Budget** defaults to `auto` and offers `24gb` and `32gb`. In V2, choose `Custom` and set the amount and unit separately, for example `7230` and `MB`. V1 retains the **Custom VRAM Budget** text field. Selected Windows jobs passed at `3gb` or `4gb`. Lower VRAM budgets can increase system RAM use. The `3gb` test on an RTX 3060 Linux instance with 24 GiB of system RAM ran out of system memory. ComfyUI's reference encoding and VAE decoding have their own memory use.
 
 **System requirements.** Windows x64 or Linux x86_64 with a CUDA-capable NVIDIA GPU and compatible driver. [Sfumato Tela project](https://github.com/sfumato-ai/tela)
 
@@ -418,12 +432,12 @@ ComfyUI's **Unload Models and Execution Cache** also releases the plugin's worke
 
 ### Host memory and performance tips
 
-Expand the advanced controls on **Tela Runtime Settings**. Both stages can share the same `options` chain. When these inputs are absent, generation uses the runtime defaults and environment overrides.
+Set RAM Budget on **Tela Runtime Settings** and expand the advanced controls for Preload Codecs. Both stages can share the same `options` chain. When these inputs are absent, generation uses the runtime defaults and environment overrides.
 
 | Option | When to use it |
 |---|---|
 | **Preload Codecs** | For generation and native upscaling, `default` respects Tela’s configuration, including `TELA_PRELOAD_CODECS`. Select `on` to ask Tela to retain its text encoder and VAEs in system RAM. Select `off` to disable preloading. ComfyUI manages its own encoders and VAEs separately. |
-| **RAM Budget** | `auto` or an empty field respects Tela’s configuration, including `TELA_RAM_BUDGET`. Enter a value such as `48gb` or `49152mb` to set a system memory budget for Tela. Leave memory for ComfyUI and the OS. **VRAM Budget** controls GPU memory separately. |
+| **RAM Budget** | `auto` respects Tela’s configuration, including `TELA_RAM_BUDGET`. Choose `Custom` and select 48 GB or 49152 MB to set a system memory budget for Tela. Leave memory for ComfyUI and the OS. **VRAM Budget** controls GPU memory separately. |
 
 **Independent refinement (`input latent`) and replay during continuation** rely on ComfyUI for text encoding and other operations. **RAM Budget** applies only to Tela. **Preload Codecs** cannot keep the text encoder or VAEs loaded by ComfyUI resident in system RAM.
 
@@ -670,7 +684,7 @@ For your own image, describe the object, the change and what to preserve. The no
 | Workflow | What it demonstrates |
 | --- | --- |
 | [FL2VA generation V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | Generate and save a clip from text. Connect a first or last frame if needed. |
-| [FL2VA live preview and VRAM budget V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | Try the `7230mb` custom budget. Set **Preview Frames** above 1 for an animated preview. |
+| [FL2VA live preview and VRAM budget V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | Try the custom budget of 7230 MB. Set **Preview Frames** above 1 for an animated preview. |
 | [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | Stack Pika and a character swap LoRA in one node. Connect two images, a guide video and a soundtrack through **Keep Audio**. |
 | [Ref2VA with three audio references V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | Use `res_multistep`, custom SIGMAS and the matching Ref2V four-step LoRA. |
 | [H3 two-stage upscaling V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Run Pika Ref2VA, upscale the AV Latent with the H3 3D upscaler and refine with TaoMate FL2VA. The final video keeps the first-pass audio. |
@@ -689,3 +703,13 @@ The first-and-last-frame example uses **Ref2VA** for both passes. Replace the tw
 
 Run `python -m unittest discover -s tests -v` from the plugin root.
 Run `node tests/test_workflows.mjs` to check example links, V1 widget migration and image model paths.
+
+For browser checks, start an isolated ComfyUI instance with this plugin. Replace the URL below with its address.
+
+```shell
+python -m pip install playwright
+python -m playwright install chromium
+python tests/check_media_workflows.py http://127.0.0.1:18774
+```
+
+The script loads, saves and reloads current and 0.21.0 Viggle and Ideogram templates, checking links and API inputs without submitting a render. It tries Playwright Chromium first, then system Chrome. If Git history lacks commit `5799ce9`, pass the 0.21.0 `example_workflows` directory after the URL.

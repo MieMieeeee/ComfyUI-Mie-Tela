@@ -32,11 +32,17 @@ class FamilyTests(unittest.TestCase):
                        v2.TelaImageUpscalerV2, v2.TelaVideoUpscalerV2):
             config = render.config.define_schema()
             self.assertEqual(config.outputs[0]["id"], "options")
-            fields = {p.id for p in config.inputs} - {"options"}
+            fields = {p.id for p in config.inputs} - {"options", "sigmas"}
             self.assertEqual(fields, render.config.fields)
             inputs = render.define_schema().inputs
             self.assertEqual(inputs[0].id, "options")
             remaining = {p.id for p in inputs[1:]}
+            if render is v2.TelaIdeogramImageV2:
+                size = next(p for p in inputs if p.id == "size_mode")
+                self.assertEqual(size["options"], ["custom", "match first picture"])
+                self.assertTrue({"width", "height"} <= remaining)
+            if render is v2.TelaViggleRemakeV2:
+                self.assertTrue(next(p for p in config.inputs if p.id == "sigmas")["optional"])
             self.assertFalse(fields & remaining)
             self.assertEqual(fields | remaining, {p.id for p in render.source.define_schema().inputs} - {"vram_budget"})
 
@@ -134,6 +140,21 @@ class FamilyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reference"):
             ideogram.ideogram_args("c", "t", "v", "@p", "match first picture", 1, 1, 0, 0, "", "off", [], [])
 
+    def test_ideogram_size_is_validated_before_render(self):
+        for width, height in [(0, 512), (512, 16385), (True, 512), (512, 1.5), ("512", 512)]:
+            with self.subTest(width=width, height=height), self.assertRaisesRegex(ValueError, "16384"):
+                ideogram.ideogram_args("c", "t", "v", "@p", "custom", width, height, 12, 0, "", "off", [], [])
+        ideogram.validate_size("custom", 1, 16384)
+        ideogram.validate_size("match first picture", None, None)
+        with self.assertRaisesRegex(ValueError, "Size Mode"):
+            ideogram.ideogram_args("c", "t", "v", "@p", "other", 512, 512, 0, 0, "", "off", ["p"], [])
+        with patch.object(ideogram, "allocate_comfy_task_directory") as allocate:
+            with self.assertRaisesRegex(ValueError, "width"):
+                v2.TelaIdeogramImageV2.execute(v2.TelaIdeogramOptions.execute(
+                    checkpoint="c", text_encoder="t", vae="v", snapback="off").args[0],
+                    prompt="edit", size_mode="custom", width=0, height=512, steps=12, seed=0)
+            allocate.assert_not_called()
+
     def test_family_round_trip_and_windows_spec(self):
         opts = {"family": "RelayVSR", "interval": "15", "detail": 0, "batch": 0, "overlap": "0",
                 "color_fix": "off", "noise": 0, "tile": "0", "tile_overlap": "0"}
@@ -204,6 +225,46 @@ class FamilyTests(unittest.TestCase):
             if sound:
                 with av.open(str(path)) as clip:
                     self.assertEqual(sum(frame.samples for frame in clip.decode(audio=0)), 3200)
+
+    def test_viggle_size_widgets(self):
+        for cls in (viggle.TelaViggleRemake, v2.TelaViggleRemakeV2):
+            fields = {item.id: item for item in cls.define_schema().inputs}
+            self.assertIn("size", fields)
+            self.assertEqual(fields["size_mode"]["options"], ["Megapixels", "Match Source", "Custom", "Tela Default"])
+            self.assertEqual(fields["megapixels"]["default"], 0.5)
+            self.assertEqual([fields[k]["step"] for k in ("width", "height")], [32, 32])
+
+    def test_viggle_size_reaches_tela(self):
+        for task in ("swap", "edit"):
+            options = v2.TelaViggleOptions.execute(checkpoint="c", text_encoder="te", video_vae="v",
+                                                   audio_vae="a", task_type=task, pins="", knots="").args[0]
+            for mode, expected in [("Megapixels", "0.5mp"), ("Match Source", "1088x1920"),
+                                   ("Custom", "960x544"), ("Tela Default", None), (None, "320x192")]:
+                with (self.subTest(task=task, mode=mode),
+                      patch.object(viggle, "allocate_comfy_task_directory", return_value=self.task),
+                      patch.object(viggle, "video_source", return_value="source.mp4"),
+                      patch.object(viggle, "video_output"), patch.object(viggle, "run_cli") as run):
+                    # A client may leave inactive fields in the request after changing mode.
+                    size = dict(size_mode=mode, megapixels=.5, width=960, height=544) if mode else {"size": "320x192"}
+                    video = SimpleNamespace(get_dimensions=lambda: (1080, 1920))
+                    v2.TelaViggleRemakeV2.execute(options, video=video, **size, frames=22,
+                                                 prompt="edit", seed=42)
+                    args = run.call_args.args[1]
+                    if expected is None:
+                        self.assertNotIn("--size", args)
+                        continue
+                    self.assertEqual(args.count("--size"), 1)
+                    self.assertEqual(args[args.index("--size") + 1], expected)
+                    self.assertEqual(args[args.index("--frames") + 1], "22")
+
+    def test_viggle_size_validation(self):
+        for dims, expected in [((1920, 1080), "1920x1088"), ((544, 960), "544x960"), ((12, 48), "32x64")]:
+            video = SimpleNamespace(get_dimensions=lambda: dims)
+            self.assertEqual(viggle.viggle_size(video, {"size_mode": "Match Source"}), expected)
+        for invalid in [dict(size_mode="invalid"), dict(size_mode="Custom", width=960, height=540),
+                        dict(size_mode="Megapixels", megapixels=0), dict(size_mode="Megapixels", megapixels=float("nan"))]:
+            with self.assertRaises(ValueError):
+                viggle.viggle_size(None, invalid)
 
     def test_viggle_video_first_and_explicit_knots(self):
         for mode, knots, expected in [("swap", "", None), ("edit", "", viggle.EDIT_KNOTS), ("edit", "1,0", "1,0")]:

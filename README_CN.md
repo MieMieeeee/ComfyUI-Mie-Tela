@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.23 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23)
 
-**插件版本 0.21.0** · 2026-12-17
+**插件版本 0.22.0** · 2026-12-17
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -48,6 +48,14 @@
 - **MiniMax H3 Image** 支持文生图和按指令编辑已有图片。
 
 [查看完整功能与运行时版本要求](#功能与版本支持)
+
+### 0.22.0 更新 · 媒体工具与节点控件
+
+- [Tela Check Runtime](#检查和安装-ffmpeg) 分别检查 FFmpeg 和 FFprobe。支持的平台可在线安装，也可导入离线包，插件会校验安装包。
+- Viggle 新增尺寸模式和逐图钉帧控件。Ideogram 切换尺寸模式后，保存并重载工作流仍保留参考图连线。
+- 新版 Runtime Settings、Upscaler Options 和 Ref2VA Frame Pins 提供数值控件和下拉菜单。已保存的工作流沿用原节点和参数。
+
+如果开发版工作流在丢失参考图连线后已经保存，请手动补回连线，或打开连线完整的副本。例如 Viggle 提示 `Picture 3 has no reference image` 时，接回第 3 张图。如果只需要两张图，将 **Picture Count** 调到 2 即可。
 
 ### 0.21.0 更新 · H3 频谱追踪
 
@@ -115,7 +123,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 ### 0.19.4 更新 · Tela 0.5.22 适配
 
-- **Tela Runtime Settings → 高级**　GPU Limit 留空沿用运行时设置，填 10–100 的整数或百分数。100 表示明确请求全速。Text Refiner Residency 选择 host 时，将 H3 的文本精炼模块和条件投影放在系统内存。
+- **Tela Runtime Settings**　GPU Limit 选 `default` 沿用运行时设置，选 `Custom` 后用滑块调整到 10–100%。100 表示明确请求全速。Text Refiner Residency 选择 host 时，将 H3 的文本精炼模块和条件投影放在系统内存。
 - **Tela Guidance Settings**　接到 V2 采样器的 Options。一采可设置 CFG、负面提示词、Guidance 和 SLG。独立二采和续接回放暂未接入这组设置。
 - **TAEH3 Native**　将 `taeh3.safetensors` 或 `taeh3_decoder_int8.safetensors` 放入 `models/vae_approx`，开启 Live Preview 并选择该解码器。Frames 控制预览帧数，Playback FPS 控制播放速度。原 CPU 解码器保持可选。
 - [更新运行时](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22) 后，原生 M+N 在放大时延续音频采样状态。插件支持 GB 和 GiB 两种诊断单位，并在任务结束时转发 Tela 的警告和预览信息。
@@ -215,7 +223,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | --- | --- | --- |
 | Tela Ideogram Options | Tela Ideogram Image V2 | 主模型、编码器、VAE、Snapback 和可选 LoRA。提示词、尺寸和步数在执行节点。 |
 | Tela H3 Image Options | Tela H3 Image V2 | 选择 H3 图片模型、编码器、图片和视频 VAE，按需接入 LoRA。 |
-| Tela Upscaler Options | Tela Image Upscaler V2 / Tela Video Upscaler V2 | 按家族显示倍率、校色、分块或细节参数。图片、视频分支可以共用一份配置。 |
+| Tela Upscaler Options | Tela Image Upscaler V2 / Tela Video Upscaler V2 | 图片、视频可共用配置。数值选 `default` 沿用 Tela 默认值，选 `Custom` 后单独设置，种子和噪声可明确设为 0。SeedVR2 的 Batch 可选 `auto` 或自定义 1、5、9、13 等帧数。 |
 | Tela Viggle Options | Tela Viggle Remake V2 | 选择模型、Swap 或 Edit、钉帧和时间表。视频及图片接执行节点。 |
 
 这五个执行节点都可通过 Runtime Settings 传递显存预算、内存预算、GPU Limit 和 Preload Codecs。H3 Image 与 Viggle 还可传入 Attention、Text Refiner Residency 和 Guidance Settings。Viggle 可接 Window Settings，强制单窗时要指定帧数。各参数的实际效果取决于 Tela。FastH3 继续使用原来的 Ref2VA V2 接线。
@@ -232,14 +240,18 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | 放大单张或一批图片 | [RelayVSR 图片放大](example_workflows/Tela%20RelayVSR%20Image%20Upscaler.json) · [SeedVR2 图片放大](example_workflows/Tela%20SeedVR2%20Image%20Upscaler.json) | 两份示例都先缩放到 1 MP，再放大 2 倍。要按原图尺寸放大，请旁路 Resize Image/Mask。IMAGE 批次按顺序逐张处理。 |
 | 放大已有视频 | [RelayVSR 视频放大](example_workflows/Tela%20RelayVSR%20Video%20Upscaler.json) · [SeedVR2 视频放大](example_workflows/Tela%20SeedVR2%20Video%20Upscaler.json) | 两份示例都对整段视频做 2 倍放大。使用 H3 或 VHS 帧序列时，先接 Create Video，填写实际帧率并按需接入音轨。 |
 | 参考图生成有声视频 | [FastH3 Omni V2](example_workflows/Tela%20FastH3%20Omni%20V2.json) | 使用 Ref2VA V2 一采，Euler 8 步、视频偏移 6、音频偏移 3。无需加速 LoRA。 |
-| 视频换角或编辑 | [Viggle Swap](example_workflows/Tela%20Viggle%20Remake%20Swap.json) · [Viggle Edit](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | 选择对应的完整模型和任务。先接视频，再接图片。pins 按图片顺序填写，例如 none,0 表示仅把第二张图钉在第 0 帧。示例为 22 帧小样，按素材调整尺寸和帧数。 |
+| 视频换角或编辑 | [Viggle Swap](example_workflows/Tela%20Viggle%20Remake%20Swap.json) · [Viggle Edit](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | 选择对应的完整模型和任务。先接视频，再接图片。Picture Count 按图片批次展开后的总张数设置。仅钉第二张图时，打开 Pin Picture 2，将 Frame 2 设为 0。示例为 22 帧小样，按素材调整尺寸和帧数。 |
+
+**Viggle 输出尺寸**　Swap 和 Edit 默认使用 `Megapixels`，按输入视频的比例以 0.5 MP 为目标计算尺寸。`Match Source` 将源视频宽高就近对齐到 32 的倍数。`Custom` 可单独设置宽高，步长为 32。旧图的空尺寸对应 `Tela Default`，保留 Tela 的默认行为。旧 API 和外接的 `size` 字符串仍有效。新 API 使用 `size_mode` 搭配 `megapixels` 或 `width`、`height`。
+
+**Viggle 钉帧**　Picture Count 为 0 时不显示钉帧行。按所有图片批次展开后的顺序计数，填到需要钉帧的最后一张图即可。图片编号从 1 开始，视频帧号从 0 开始。
 
 **模型放置**　以下路径相对于 ComfyUI 的 models 目录。支持子目录和额外模型目录，名称不同可在下拉框中重新选择。
 
 - [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy) 使用 `diffusion_models/Ideogram-4.6/ideogram_4.6_int8_convrot.safetensors`、`text_encoders/qwen3vl_8b_int8_convrot.safetensors` 和 `vae/Ideogram-4.6/flux2-vae.safetensors`。官方标注非商业许可。参考图按插口顺序传入，每个批次内再按帧序展开。LoRA 的 auto 省略应用模式，由 Tela 决定。编辑时 match first picture 忽略节点宽高。
 - [SeedVR2](https://huggingface.co/Comfy-Org/SeedVR2) 选内嵌正负条件的主模型，如 `diffusion_models/SeedVR2/seedvr2_3b_int8_convrot.safetensors`，配 `vae/seedvr2_ema_vae_fp16.safetensors` 或已有的 `SEEDVR2/ema_vae_fp16.safetensors`。旧插件把条件分开放在两个 .pt 文件里的模型无法直接使用。旧文件请保留给原工作流。
 - [RelayVSR](https://huggingface.co/Comfy-Org/RelayVSR) 的主模型放在 `diffusion_models/RelayVSR`，Flash 解码器放在 `vae/RelayVSR`。x2 用 `relayvsr_x2_lightx2v_int8_convrot` 和 `relayvsr_flash_vae_x2_fp32`，x4 用 `relayvsr_x4_int8_convrot` 和 `relayvsr_flash_vae_x4_fp32`。
-- FastH3 使用 `fasth3_omniref_8step_pruned_int8_convrot.safetensors`。[Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) 使用 `viggle_remake_swap_pruned_int8_convrot` 或 `viggle_remake_edit_pruned_int8_convrot`。主模型放在 `diffusion_models/MiniMax-H3`，复用 H3 的 32B 编码器与视频、音频 VAE。Edit 默认使用官方六步时间表，填写 knots 可覆盖。
+- FastH3 使用 `fasth3_omniref_8step_pruned_int8_convrot.safetensors`。[Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) 使用 `viggle_remake_swap_pruned_int8_convrot` 或 `viggle_remake_edit_pruned_int8_convrot`。主模型放在 `diffusion_models/MiniMax-H3`，复用 H3 的 32B 编码器与视频、音频 VAE。Edit 默认使用官方六步时间表，可在 Tela Viggle Options 接入 `SIGMAS` 覆盖默认调度。
 
 **超分设置**　切换 family 时请同时选择匹配的主模型、解码器和倍率。支持从 upscale_models、diffusion_models、vae 与 SEEDVR2 选取对应文件。空白字段省略，0 会传给 Tela。SeedVR2 的 batch 和 tile 填 0 表示自动，color_fix 选 off 关闭校色。RelayVSR 的 detail 可以为 0。视频节点按整段调用，未裁切的文件直接传入，来自组件的帧和音频会写入临时文件。视频文件直传时，Tela 0.5.22 可能重编码音频，改变变帧率素材的帧数和时长。经 Create Video 组装时，组件只提供一个帧率，无法还原原片的逐帧时间戳。即使是恒帧率视频，也建议在需要精确对齐时核对输出音轨的起止时间。H3 的 M+N 原生放大仍在采样过程中执行。
 
@@ -262,7 +274,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20、v0.5.22 和 v0.5.23 单次渲染，v0.5.19 分两次渲染 |
 | **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19、v0.5.20、v0.5.22 或 v0.5.23（ABI 5）及兼容的 ComfyUI 显存管理 |
 | **采样器、调度器与自定义 `SIGMAS`** | V2 可直接选 `euler`、`lcm`、`piflow` 或 `pika_6` 预设。`res_multistep` 通过 `KSamplerSelect` 接入，多窗运行时选 `pin`。 | `res_multistep` 需要 v0.5.8 或更新的已验收版本（ABI 5） |
-| **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可输入 `7230mb` 等自定义值。 | 所有已验收版本 |
+| **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可选 `Custom` 设为 7230 MB。 | 所有已验收版本 |
 | **分窗设置与强制单窗** | 用于一采。V2 可设窗口长度、重叠、混合模式、RoPE、Warm-up 和 Carry。 | Warm-up 和自定义 Carry 需要 v0.5.1 或更新的已验收版本（ABI 4 或 5） |
 | **实时预览** | 用于一采。V2 可设刷新间隔、长边、帧数、播放帧率和预览解码器。 | v0.5.1 或更新的已验收版本（ABI 4 或 5） |
 | **INT8 TileShare** | 用于一采的 Tela 原生视频解码。 | 仅 v0.4.8（ABI 2） |
@@ -272,6 +284,8 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 [Windows 安装](#windows-安装) · [Linux 安装](#linux-安装) · [示例工作流](#示例工作流)
 
 ## V2 采样节点和设置
+
+**旧工作流可以直接使用。** 已保存的 Tela Runtime Settings、Tela Upscaler Options 和 Tela Ref2VA Frame Pins 保留原来的控件和接线，即使显示旧版标记也能继续运行。新建节点和本版模板使用新控件。API 调用方可以继续用原节点 ID，使用新控件时对应的 ID 为 `MieTelaRuntimeSettingsV2`、`MieTelaUpscalerOptionsV2` 和 `MieTelaRef2VAFramePinsV2`。
 
 **Tela FL2VA Sampler V2** 和 **Tela Ref2VA Sampler V2** 把采样起点、种子、步数、采样器、调度器和降噪留在采样节点上。音视频 Shift 在高级设置里，自定义 **SIGMAS** 和 **KSamplerSelect** 可以直接接入。
 
@@ -312,7 +326,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 ## Ref2VA 多帧钉帧
 
-把 **Tela Ref2VA Frame Pins** 接到 **Tela Ref2VA References** 的 **Frame Pins** 插口，并将 **Tela Ref2VA Sampler V2** 的 **Start From** 设为 `empty latent`。按图片批次顺序填写从 0 开始的帧号，每张图对应一个帧号。例如 `0,1,2` 用来引导下一段的前 3 帧。不同来源、尺寸各异的单图可以通过串联多个 Frame Pins 节点接入。所有帧号必须在成片范围内，且不能与其他钉帧或首尾帧重复。
+把 **Tela Ref2VA Frame Pins** 接到 **Tela Ref2VA References** 的 **Frame Pins** 插口，并将 **Tela Ref2VA Sampler V2** 的 **Start From** 设为 `empty latent`。`Consecutive` 只需设置起始帧，三张图从 0 开始就会依次钉在第 0、1、2 帧。`Custom` 可按批次顺序指定不连续的帧号，例如 `0,12,24`。不同来源、尺寸各异的单图可以通过串联多个 Frame Pins 节点接入。所有帧号必须在成片范围内，且不能与其他钉帧或首尾帧重复。
 
 **分段续接只需在 Tela Ref2VA Tail Pins 上设置一次 `overlap_frames`（重叠帧数 N）。** 默认 3，可改为 1、5 等，设为 0 可对比直接拼接。节点按 A 段的实际长度取最后 N 帧，引导 B 段的第 0 至 N−1 帧。把同一节点的 **Overlap Frames** 输出接到 **Tela Join H3 Segments**，它会保留 A 的全部画面，再接上 B 去掉重叠后的画面，音频按 24 fps 同步裁切。N 最多等于 A 的帧数，并且要给 B 至少留一帧。更改 H3 段长后无需重算裁切位置。
 
@@ -398,7 +412,7 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 
 - **Live Preview** 默认关闭。使用 Tela ABI 4 或 5 从 `empty latent` 开始采样时，打开它可显示**刷新间隔**（默认 1 秒）、**预览长边**（256 px）、**预览帧数**（1）和**预览解码器**。帧数大于 1 时会播放无声动画，并显示**播放帧率**（12 fps）。每次更新预览当前采样窗口。
 - **Latent2RGB** 是默认预览解码器。把 `taeh3.safetensors` 放进 `models/vae_approx`，再从 **Preview Decoder** 选择它，即可在 CPU 上用 Tiny VAE 解码一小段预览。Tiny VAE 不可用时回退到 Latent2RGB。
-- **VRAM Budget** 默认是 `auto`，也可选 `24gb` 和 `32gb`。**Custom VRAM Budget** 可填写 `7230mb` 等数值，填写后覆盖下拉值。Windows 上有工作流通过了 `3gb` 和 `4gb` 实测。低显存预算可能增加主机内存用量，本次 Linux RTX 3060 实例有 24 GiB 主机内存，`3gb` 测试时因主机内存不足中止。ComfyUI 的条件编码和 VAE 解码另有显存开销。
+- **VRAM Budget** 默认是 `auto`，也可选 `24gb` 和 `32gb`。V2 选择 `Custom` 后分别设置数值和单位，例如 `7230` 和 `MB`。V1 仍可填写 **Custom VRAM Budget**。Windows 上有工作流通过了 `3gb` 和 `4gb` 实测。低显存预算可能增加主机内存用量，本次 Linux RTX 3060 实例有 24 GiB 主机内存，`3gb` 测试时因主机内存不足中止。ComfyUI 的条件编码和 VAE 解码另有显存开销。
 
 **安装要求**。Windows x64 或 Linux x86_64，需要支持 CUDA 的 NVIDIA 显卡和兼容驱动。 [Sfumato Tela 项目](https://github.com/sfumato-ai/tela)
 
@@ -418,12 +432,12 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ### 主机内存与性能提示
 
-在 **Tela Runtime Settings** 展开高级选项。一采、二采可共用同一条 `options`。旧工作流缺少这两个参数时，一采沿用 Tela 默认值和环境变量。
+在 **Tela Runtime Settings** 设置 RAM Budget，展开高级选项可设置 Preload Codecs。一采、二采可共用同一条 `options`。旧工作流缺少这两个参数时，一采沿用 Tela 默认值和环境变量。
 
 | 选项 | 使用建议 |
 |---|---|
 | **Preload Codecs** | 一采和原生放大时，`default` 沿用 Tela 配置（含 `TELA_PRELOAD_CODECS`），`on` 请求 Tela 将自己的文本编码器和 VAE 留在系统内存，`off` 关闭预加载。这个开关不控制 ComfyUI 单独加载的编码器和 VAE。 |
-| **RAM Budget** | `auto` 或留空沿用 Tela 配置（含 `TELA_RAM_BUDGET`）。也可填写 `48gb` 或 `49152mb`，为 Tela 提供系统内存预算。显存仍由 **VRAM Budget** 控制。请为 ComfyUI 和系统留出内存。 |
+| **RAM Budget** | `auto` 沿用 Tela 配置（含 `TELA_RAM_BUDGET`）。也可选 `Custom` 并设置 48 GB 或 49152 MB，为 Tela 提供系统内存预算。显存仍由 **VRAM Budget** 控制。请为 ComfyUI 和系统留出内存。 |
 
 **独立二采（`input latent`）和续接中的采样回放（Replay）** 由 ComfyUI 负责文本编码等操作。Tela 的 **RAM Budget** 只对 Tela 自身生效，**Preload Codecs** 也无法让 ComfyUI 加载的文本编码器和 VAE 常驻内存。
 
@@ -670,7 +684,7 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 | 工作流 | 示例用途 |
 | --- | --- |
 | [FL2VA 生成 V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | 输入提示词生成并保存视频，可按需接入首帧或尾帧。 |
-| [FL2VA 实时预览和显存预算 V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | 自定义预算为 `7230mb`，把 **Preview Frames** 设为大于 1 可预览动作。 |
+| [FL2VA 实时预览和显存预算 V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | 自定义预算为 7230 MB，把 **Preview Frames** 设为大于 1 可预览动作。 |
 | [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | 在一个节点中叠加 Pika 和角色替换 LoRA，接入双图、引导视频，并通过 **Keep Audio** 保留独立音轨。 |
 | [Ref2VA 三路参考音频 V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | 使用 `res_multistep`、自定义 SIGMAS 和匹配的 Ref2V 四步 LoRA。 |
 | [H3 两阶段放大 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Pika Ref2VA 一采，用 H3 3D 放大模型放大 AV Latent，再用 TaoMate FL2VA 二采。成片保留一采音轨。 |
@@ -689,3 +703,13 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 
 在插件目录运行 `python -m unittest discover -s tests -v`。
 运行 `node tests/test_workflows.mjs` 可检查示例连线、V1 控件顺序迁移和图片节点的模型路径。
+
+浏览器验证需要先启动已加载插件的独立 ComfyUI 实例。将下方地址换成该实例的地址。
+
+```shell
+python -m pip install playwright
+python -m playwright install chromium
+python tests/check_media_workflows.py http://127.0.0.1:18774
+```
+
+脚本会加载、保存并重载当前版本和 0.21.0 的 Viggle 与 Ideogram 模板，核对连线和 API 输入，不提交渲染。优先使用 Playwright 自带的 Chromium，启动失败时尝试系统 Chrome。如果 Git 历史缺少提交 `5799ce9`，在地址后追加 0.21.0 的 `example_workflows` 目录路径。

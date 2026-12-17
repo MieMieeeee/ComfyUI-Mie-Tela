@@ -7,7 +7,8 @@ from .image_node import TelaImage
 from .nodes import TelaRuntimeNode
 from .sampler_node import effective_vram_budget
 from .sampler_v2 import TelaOptions, settings_schema
-from .upscaler import TelaImageUpscaler, TelaVideoUpscaler
+from .refine_request import validate_sigmas
+from .upscaler import TelaImageUpscaler, TelaVideoUpscaler, settings_inputs, upscale_values
 from .viggle_node import TelaViggleRemake
 
 
@@ -45,12 +46,52 @@ class TelaViggleOptions(MediaOptions):
     source = TelaViggleRemake
     fields = {"checkpoint", "text_encoder", "video_vae", "audio_vae", "task_type", "pins", "knots"}
 
+    @classmethod
+    def define_schema(cls):
+        inputs = [p for p in cls.source.define_schema().inputs if p.id in cls.fields - {"pins", "knots"}]
+        # The pin rows serialize to the original API field. Old custom schedules
+        # remain readable, while new workflows can omit both strings entirely.
+        return settings_schema(cls.node_id, cls.title, [
+            *inputs,
+            io.String.Input("pins", optional=True, default=""),
+            io.String.Input("knots", optional=True, default="", advanced=True, display_name="Legacy Knots"),
+        ], extra_inputs=[
+            io.Sigmas.Input("sigmas", optional=True, tooltip="Overrides the default schedule for Swap or Edit."),
+        ])
+
+    @classmethod
+    def execute(cls, options=None, sigmas=None, **settings):
+        if sigmas is not None:
+            settings["knots"] = ",".join(format(x, ".9g") for x in validate_sigmas(sigmas).tolist())
+        settings.setdefault("knots", "")
+        settings.setdefault("pins", "")
+        return super().execute(options, **settings)
+
 
 class TelaUpscalerOptions(MediaOptions):
     node_id = "MieTelaUpscalerOptions"
     title = "Tela Upscaler Options"
     source = TelaImageUpscaler
     fields = {"upscaler", "decoder", "scale", "quant", "seed", "family"}
+
+    @classmethod
+    def define_schema(cls):
+        schema = super().define_schema()
+        schema.is_deprecated = True
+        return schema
+
+
+class TelaUpscalerOptionsV2(TelaUpscalerOptions):
+    node_id = "MieTelaUpscalerOptionsV2"
+
+    @classmethod
+    def define_schema(cls):
+        return settings_schema(cls.node_id, cls.title, settings_inputs(numeric=True))
+
+    @classmethod
+    def execute(cls, options=None, **settings):
+        # Both versions produce the same media tag understood by existing render nodes.
+        return TelaUpscalerOptions.execute(options, **upscale_values(settings))
 
 
 class MediaRender(TelaRuntimeNode):
@@ -91,6 +132,16 @@ class TelaH3ImageV2(MediaRender):
     source = TelaImage
     config = TelaH3ImageOptions
 
+    @classmethod
+    def define_schema(cls):
+        schema = super().define_schema()
+        sampler = io.Combo.Input("sampler", default="euler", options=[
+            "euler", "lcm", "piflow", "res_2s", "euler_ancestral", "res_multistep",
+            "dpmpp_2m", "dpmpp_2m_sde", "er_sde", "dpmpp_3m_sde",
+        ])
+        schema.inputs = [sampler if p.id == "sampler" else p for p in schema.inputs]
+        return schema
+
 
 class TelaImageUpscalerV2(MediaRender):
     title = "Tela Image Upscaler"
@@ -108,3 +159,21 @@ class TelaViggleRemakeV2(MediaRender):
     title = "Tela Viggle Remake"
     source = TelaViggleRemake
     config = TelaViggleOptions
+
+    @classmethod
+    def execute(cls, options, **inputs):
+        kind, model = options.get("media", (None, None))
+        if kind == cls.config.node_id and model.get("pins"):
+            pins = model["pins"].lower().replace(",", " ").split()
+            pictures = inputs.get("reference_images") or {}
+            count = sum(len(batch) for batch in pictures.values() if batch is not None)
+            frames = inputs.get("frames", 0)
+            if len(pins) > count:
+                raise ValueError(f"Picture {count + 1} has no reference image. Reduce Picture Count to {count} "
+                                 "or connect more images.")
+            for index, pin in enumerate(pins):
+                if pin in ("none", "off", "-", "x"):
+                    continue
+                if not (pin.isascii() and pin.isdecimal()) or (frames and int(pin) >= frames):
+                    raise ValueError(f"Choose a valid zero-based frame for picture {index + 1}.")
+        return super().execute(options, **inputs)

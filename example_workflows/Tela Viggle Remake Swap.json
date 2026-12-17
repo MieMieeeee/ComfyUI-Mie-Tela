@@ -24,10 +24,10 @@
       "outputs": [],
       "title": "使用说明 / Quick Guide",
       "widgets_values": [
-        "**中文**　选择有使用权的短视频和角色参考图。请按素材调整尺寸和帧数，使用完整的 Viggle Swap 主模型。可按需指定钉帧。\n\n**English**　Choose a short source clip and a character sheet you can use. Set size and frames for your clip. Use the full Viggle Swap checkpoint. Pins are optional."
+        "**中文**　选择有使用权的视频和角色参考图，使用完整的 Viggle Swap 主模型。默认按视频比例输出 0.5 MP，可调整帧数并指定钉帧。\n\n**English**　Choose a video and character image you can use. Select the full Viggle Swap checkpoint. The default 0.5 MP follows the video aspect ratio. Adjust Frames as needed. Pins are optional."
       ],
       "widgets_values_named": {
-        "text": "**中文**　选择有使用权的短视频和角色参考图。请按素材调整尺寸和帧数，使用完整的 Viggle Swap 主模型。可按需指定钉帧。\n\n**English**　Choose a short source clip and a character sheet you can use. Set size and frames for your clip. Use the full Viggle Swap checkpoint. Pins are optional."
+        "text": "**中文**　选择有使用权的视频和角色参考图，使用完整的 Viggle Swap 主模型。默认按视频比例输出 0.5 MP，可调整帧数并指定钉帧。\n\n**English**　Choose a video and character image you can use. Select the full Viggle Swap checkpoint. The default 0.5 MP follows the video aspect ratio. Adjust Frames as needed. Pins are optional."
       },
       "color": "#253a47",
       "bgcolor": "#192a35"
@@ -271,7 +271,7 @@
     },
     {
       "id": 7,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         20,
         220
@@ -285,7 +285,7 @@
       "mode": 0,
       "showAdvanced": null,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
@@ -324,24 +324,22 @@
       ],
       "widgets_values": [
         "auto",
-        "",
         "default",
         false,
         "Automatic",
         "default",
         "auto",
-        "",
+        "default",
         "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "auto",
-        "custom_vram_budget": "",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
         "ram_budget": "auto",
-        "gpu_limit": "",
+        "gpu_limit": "default",
         "refiner_residency": "auto"
       }
     },
@@ -377,6 +375,12 @@
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
           "link": 5
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": null,
+          "shape": 7
         }
       ],
       "outputs": [
@@ -528,17 +532,25 @@
       ],
       "widgets_values": [
         "Replace the subject in the video with the subject from Picture 1. Retain the motion, camera and setting.",
-        "320x192",
+        "",
         22,
         42,
-        "fixed"
+        "fixed",
+        "Megapixels",
+        0.5,
+        960,
+        544
       ],
       "widgets_values_named": {
         "prompt": "Replace the subject in the video with the subject from Picture 1. Retain the motion, camera and setting.",
-        "size": "320x192",
+        "size": "",
         "frames": 22,
         "seed": 42,
-        "control_after_generate": "fixed"
+        "control_after_generate": "fixed",
+        "size_mode": "Megapixels",
+        "megapixels": 0.5,
+        "width": 960,
+        "height": 544
       }
     }
   ],

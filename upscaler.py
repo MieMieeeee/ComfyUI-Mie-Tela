@@ -1,5 +1,6 @@
 """Standalone pixel upscaling. No H3 schedules, latent geometry or FPS defaults."""
 
+import math
 from pathlib import Path
 
 import folder_paths
@@ -82,8 +83,77 @@ def upscale_spec(model, decoder, family, scale="", quant="default", seed=""):
     return ":".join(parts)
 
 
-def settings_inputs():
+# A missing modifier is different from seed 0, zero noise, or automatic tiling.
+NUMBERS = {
+    "scale": (2.0, 0.01, 2147483647),
+    "seed": (0, 0, 0xffffffffffffffff),
+    "detail": (1.0, 0, 1),
+    "interval": (15, 1, 2147483647),
+    "batch": (5, 1, 2147483647),
+    "overlap": (2, 0, 2147483647),
+    "tile": (0, 0, 2147483647),
+    "tile_overlap": (64, 0, 2147483647),
+    "noise": (1.0, 0, 1e6),
+}
+
+
+def numeric_field(name, tip):
+    default, low, high = NUMBERS[name]
+    label = name.replace("_", " ").title()
+    if isinstance(default, float):
+        number = io.Float.Input("value", display_name=label, default=default, min=low, max=high, step=0.01,
+                                display_mode=io.NumberDisplay.slider if name == "detail" else None)
+    else:
+        number = io.Int.Input("value", display_name=label, default=default, min=low, max=high,
+                              step=4 if name == "batch" else 1, control_after_generate=False)
+    choices = [io.DynamicCombo.Option("default", [])]
+    if name == "batch":
+        choices.append(io.DynamicCombo.Option("auto", []))
+    choices.append(io.DynamicCombo.Option("Custom", [number]))
+    return io.DynamicCombo.Input(name, display_name=label, options=choices,
+                                 tooltip=tip + " Default leaves this setting to Tela.")
+
+
+def modifier(name, value):
+    if isinstance(value, dict):
+        mode = value[name]
+        if mode == "default":
+            return ""
+        if name == "batch" and mode == "auto":
+            return "0"
+        if mode != "Custom":
+            raise ValueError(f"Invalid {name} mode.")
+        value = value.get("value")
+    if value == "":
+        return ""
+    default, low, high = NUMBERS[name]
+    if isinstance(value, str):
+        value = type(default)(value)
+    if (type(value) not in (int, float) or (type(default) is int and type(value) is not int)
+            or not low <= value <= high or not math.isfinite(value)):
+        raise ValueError(f"Invalid upscaler {name}. Expected {type(default).__name__} in [{low}, {high}].")
+    if name == "batch" and value % 4 != 1:
+        raise ValueError("Use auto or a SeedVR2 batch of 4n+1 frames (1, 5, 9, 13, ...).")
+    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
+
+
+def upscale_values(settings):
+    values = dict(settings)
+    for key in ("scale", "seed"):
+        values[key] = modifier(key, values.get(key, ""))
+    family = settings["family"]
+    name = family["family"]
+    values["family"] = {"family": name}
+    for key in FAMILY_FIELDS[name]:
+        if key in family:
+            values["family"][key] = family[key] if key == "color_fix" else modifier(key, family[key])
+    return values
+
+
+def settings_inputs(*, numeric=False):
     def field(name, tip):
+        if numeric:
+            return numeric_field(name, tip)
         return io.String.Input(name, default="", socketless=True,
                                tooltip=tip + " Leave blank for Tela defaults. 留空沿用 Tela 默认值。")
 

@@ -7,6 +7,49 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 let extension;
 const app = { registerExtension(ext) { extension = ext; } };
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
+let migration;
+runInNewContext(read("../js/structured_inputs.js").replace(/^import .*;$/gm, ""), {
+    app: { registerExtension(ext) { migration = ext; } },
+});
+for (const [type, values] of [
+    ["RuntimeSettings", ["auto", "7230MiB", "spark", true, "Automatic", "default", "48GB", "65%", "host"]],
+    ["RuntimeSettings", ["12gb", "", "default", false]],
+    ["UpscalerOptions", ["m", "d", "2", "default", "0", "RelayVSR", "0", ""]],
+    ["Ref2VAFramePins", ["0,12"]],
+]) {
+    const node = { type: "MieTela" + type, widgets_values: values, inputs: [{link: 72}] };
+    const saved = JSON.stringify(node);
+    migration.beforeConfigureGraph({nodes: [node]});
+    assert.equal(JSON.stringify(node), saved);
+}
+for (const [type, old, expected] of [
+    ["IdeogramImageV2", ["p", "match first picture", 1024, 1024, 12, 42, "fixed"],
+        ["p", "match first picture", 1024, 1024, 12, 42, "fixed"]],
+    ["IdeogramImageV2", ["p", "match first picture", 12, 42, "fixed"],
+        ["p", "match first picture", 1024, 1024, 12, 42, "fixed"]],
+    ["ViggleRemakeV2", ["p", "320x192", 22, 42, "fixed"],
+        ["p", "", 22, 42, "fixed", "Custom", .5, 320, 192]],
+    ["ViggleRemakeV2", ["p", "0.57mp", 22, 42, "fixed"],
+        ["p", "", 22, 42, "fixed", "Megapixels", .57, 960, 544]],
+    ["ViggleRemakeV2", ["p", "", 22, 42, "fixed"],
+        ["p", "", 22, 42, "fixed", "Tela Default", .5, 960, 544]],
+    ["ViggleRemakeV2", ["p", "Match Source", 22, 42, "fixed"],
+        ["p", "", 22, 42, "fixed", "Match Source", .5, 960, 544]],
+    ["ViggleRemakeV2", ["p", "Custom", 544, 960, 22, 42, "fixed"],
+        ["p", "", 22, 42, "fixed", "Custom", .5, 544, 960]],
+]) {
+    const node = { type: "MieTela" + type, widgets_values: old };
+    for (let i = 0; i < 2; i++) {
+        migration.beforeConfigureGraph({ nodes: [node] });
+        assert.deepEqual([...node.widgets_values], expected);
+        assert.deepEqual(Object.values(node.widgets_values_named), expected);
+    }
+}
+const externalSize = {type: "MieTelaViggleRemakeV2", inputs: [{name: "size", link: 9}],
+    widgets_values: ["edit", "320x192", 22, 42, "fixed"]};
+migration.beforeConfigureGraph({definitions: {subgraphs: [{nodes: [externalSize]}]}});
+assert.equal(externalSize.widgets_values_named.size, "320x192");
+assert.equal(externalSize.inputs[0].link, 9);
 const graphs = readdirSync(new URL("../example_workflows/", import.meta.url)).filter(s => s.endsWith(".json"));
 for (const file of graphs) assert(!file.endsWith("🐑.json"), file);
 const workflowIds = graphs.map(file => JSON.parse(read("../example_workflows/" + file)).id);
@@ -141,7 +184,7 @@ for (const file of graphs) {
     }
     const configTypes = {
         MieTelaIdeogramImageV2: "MieTelaIdeogramOptions", MieTelaImageV2: "MieTelaH3ImageOptions",
-        MieTelaImageUpscalerV2: "MieTelaUpscalerOptions", MieTelaVideoUpscalerV2: "MieTelaUpscalerOptions",
+        MieTelaImageUpscalerV2: "MieTelaUpscalerOptionsV2", MieTelaVideoUpscalerV2: "MieTelaUpscalerOptionsV2",
         MieTelaViggleRemakeV2: "MieTelaViggleOptions",
     };
     const renderers = graph.nodes.filter(n => n.type in configTypes);
@@ -183,7 +226,7 @@ for (const file of graphs) {
             assert.equal(window.force_single_pass, false, file);
             assert.equal(window.window_frames, 0, file);
             assert.equal(sourceOptions(settings).type, "MieTelaPreviewSettings", file);
-            assert.equal(graph.nodes.find(n => n.type === "MieTelaRuntimeSettings").widgets_values_named.attention_mode, "spark", file);
+            assert.equal(graph.nodes.find(n => n.type === "MieTelaRuntimeSettingsV2").widgets_values_named.attention_mode, "spark", file);
         } else {
             const { width, height, steps, sampler } = renderer.widgets_values_named;
             assert.deepEqual([width, height, steps, sampler], [2048, 2048, 0, "euler"], file);
@@ -193,19 +236,30 @@ for (const file of graphs) {
         const direct = sourceOptions(node);
         const config = file.includes("Spectral") ? sourceOptions(direct) : direct;
         assert.equal(config.type, configTypes[node.type], file);
-        assert.equal(sourceOptions(config).type, "MieTelaRuntimeSettings", file);
+        assert.equal(sourceOptions(config).type, "MieTelaRuntimeSettingsV2", file);
         const values = config.widgets_values_named;
         const video = node.type === "MieTelaVideoUpscalerV2" || node.type === "MieTelaViggleRemakeV2";
         assert.ok(graph.links.some(([, from,, to]) => from === node.id &&
             nodes.get(to).type === (video ? "SaveVideo" : "SaveImage")), file);
         if (node.type.endsWith("UpscalerV2")) {
             assert.ok(values.upscaler.includes("/" + values.family + "/"), file);
-            assert.ok(Object.keys(values).some(k => k.startsWith("family.")), file);
+            assert.equal(values.scale, "Custom");
+            assert.equal(values["scale.value"], 2);
+            assert.equal(values.seed, "default");
+            assert.deepEqual(config.widgets_values, Object.values(values));
+            if (values.family === "RelayVSR") assert.equal(values["family.detail.value"], 1);
+            else assert.equal(values["family.batch"], "auto");
         } else if (node.type === "MieTelaIdeogramImageV2") {
             assert.equal(node.widgets_values_named.steps, 12);
             assert.equal(node.widgets_values_named.size_mode, file.includes("Edit") ? "match first picture" : "custom");
+            assert.ok("width" in node.widgets_values_named && "height" in node.widgets_values_named);
+            assert.deepEqual(node.widgets_values, Object.values(node.widgets_values_named));
         } else if (video) {
             assert.ok(values.checkpoint.includes("_" + values.task_type + "_"), file);
+            const named = node.widgets_values_named;
+            assert.equal(named.size_mode, "Megapixels", file);
+            assert.deepEqual(node.widgets_values, [named.prompt, "", 22, 42, "fixed", "Megapixels", 0.5, 960, 544], file);
+            assert.deepEqual(node.widgets_values, Object.values(named));
         }
     }
     const canvas = graph.nodes.find(n => n.type === "EmptyMiniMaxH3LatentAV");
@@ -275,10 +329,11 @@ for (const file of graphs) {
             assert.equal(node.widgets_values[2], "auto", file);
             assert.equal(node.widgets_values_named.apply_mode, "auto", file);
         }
-        if (node.type === "MieTelaRuntimeSettings") {
+        if (node.type === "MieTelaRuntimeSettingsV2") {
             assert.deepEqual(node.widgets_values, Object.values(node.widgets_values_named), file);
-            assert.deepEqual(node.widgets_values.slice(4, 7), ["Automatic", "default", "auto"], file);
-            if (node.widgets_values.length > 7) assert.deepEqual(node.widgets_values.slice(7), ["", "auto"], file);
+            assert.deepEqual(node.widgets_values.slice(-5), ["Automatic", "default", "auto", "default", "auto"], file);
+            assert.ok(!("custom_vram_budget" in node.widgets_values_named));
+            if (node.widgets_values[0] === "Custom") assert.deepEqual(node.widgets_values.slice(1,3), [7230,"MB"]);
         }
     }
     if (file === "Tela Guidance Settings V2.json") {

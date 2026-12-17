@@ -8,8 +8,19 @@ from .image_node import load_still
 from .nodes import TelaLoRAStack, TelaRuntimeNode
 
 
+def validate_size(size_mode, width, height):
+    if size_mode == "match first picture":
+        return
+    if size_mode != "custom":
+        raise ValueError("Choose custom or match first picture for Ideogram Size Mode.")
+    for name, value in (("width", width), ("height", height)):
+        if type(value) is not int or not 1 <= value <= 16384:
+            raise ValueError(f"Ideogram {name} must be an integer between 1 and 16384.")
+
+
 def ideogram_args(checkpoint, text_encoder, vae, prompt, size_mode, width, height, steps, seed,
                   vram_budget, snapback, pictures, loras):
+    validate_size(size_mode, width, height)
     args = ["--checkpoint", str(checkpoint), "--text-encoder", str(text_encoder),
             "--vae", str(vae), "--prompt", prompt, "--seed", str(seed)]
     if size_mode == "custom":
@@ -60,6 +71,7 @@ class TelaIdeogramImage(TelaRuntimeNode):
     @classmethod
     def execute(cls, checkpoint, text_encoder, vae, prompt, size_mode, width, height, steps, seed,
                 vram_budget, snapback, reference_images=None, lora_stack=None, runtime_options=None):
+        validate_size(size_mode, width, height)
         task = allocate_comfy_task_directory("mie-tela-ideogram-")
         with temporary_inputs("inputs-", parent=task) as work:
             args = ideogram_args(

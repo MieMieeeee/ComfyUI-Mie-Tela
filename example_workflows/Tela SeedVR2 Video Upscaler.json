@@ -143,7 +143,7 @@
     },
     {
       "id": 5,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         20,
         220
@@ -157,7 +157,7 @@
       "mode": 0,
       "showAdvanced": null,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
@@ -196,30 +196,28 @@
       ],
       "widgets_values": [
         "auto",
-        "",
         "default",
         false,
         "Automatic",
         "default",
         "auto",
-        "",
+        "default",
         "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "auto",
-        "custom_vram_budget": "",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
         "ram_budget": "auto",
-        "gpu_limit": "",
+        "gpu_limit": "default",
         "refiner_residency": "auto"
       }
     },
     {
       "id": 6,
-      "type": "MieTelaUpscalerOptions",
+      "type": "MieTelaUpscalerOptionsV2",
       "pos": [
         450,
         220
@@ -233,7 +231,7 @@
       "mode": 0,
       "showAdvanced": null,
       "properties": {
-        "Node name for S&R": "MieTelaUpscalerOptions"
+        "Node name for S&R": "MieTelaUpscalerOptionsV2"
       },
       "inputs": [
         {
@@ -273,30 +271,32 @@
       "widgets_values": [
         "diffusion_models/SeedVR2/seedvr2_3b_int8_convrot.safetensors",
         "SEEDVR2/ema_vae_fp16.safetensors",
-        "2",
+        "Custom",
+        2,
         "default",
-        "",
+        "default",
         "SeedVR2",
         "lab",
-        "0",
-        "",
-        "",
-        "",
-        ""
+        "auto",
+        "default",
+        "default",
+        "default",
+        "default"
       ],
       "widgets_values_named": {
         "upscaler": "diffusion_models/SeedVR2/seedvr2_3b_int8_convrot.safetensors",
         "decoder": "SEEDVR2/ema_vae_fp16.safetensors",
-        "scale": "2",
+        "scale": "Custom",
+        "scale.value": 2,
         "quant": "default",
-        "seed": "",
+        "seed": "default",
         "family": "SeedVR2",
         "family.color_fix": "lab",
-        "family.batch": "0",
-        "family.overlap": "",
-        "family.tile": "",
-        "family.tile_overlap": "",
-        "family.noise": ""
+        "family.batch": "auto",
+        "family.overlap": "default",
+        "family.tile": "default",
+        "family.tile_overlap": "default",
+        "family.noise": "default"
       }
     },
     {

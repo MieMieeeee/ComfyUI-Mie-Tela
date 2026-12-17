@@ -24,10 +24,10 @@
       "outputs": [],
       "title": "使用说明 / Quick Guide",
       "widgets_values": [
-        "**中文**　选择短视频和编辑后的首帧。0 指第一张图片对应第 0 帧。Edit 使用六步编辑时间表。请按素材调整尺寸和帧数。\n\n**English**　Choose your own short source clip and an edited first frame. Pin 0 applies to the first picture. Edit uses the six-step edit schedule. Set size and frames for your clip."
+        "**中文**　选择视频和编辑后的首帧。打开 Pin Picture 1，Frame 1 设为 0。Edit 使用六步采样。默认按视频比例输出 0.5 MP，可调整帧数。\n\n**English**　Choose a video and its edited first frame. Enable Pin Picture 1 and set Frame 1 to 0. Edit uses six steps. The default 0.5 MP follows the video aspect ratio. Adjust Frames as needed."
       ],
       "widgets_values_named": {
-        "text": "**中文**　选择短视频和编辑后的首帧。0 指第一张图片对应第 0 帧。Edit 使用六步编辑时间表。请按素材调整尺寸和帧数。\n\n**English**　Choose your own short source clip and an edited first frame. Pin 0 applies to the first picture. Edit uses the six-step edit schedule. Set size and frames for your clip."
+        "text": "**中文**　选择视频和编辑后的首帧。打开 Pin Picture 1，Frame 1 设为 0。Edit 使用六步采样。默认按视频比例输出 0.5 MP，可调整帧数。\n\n**English**　Choose a video and its edited first frame. Enable Pin Picture 1 and set Frame 1 to 0. Edit uses six steps. The default 0.5 MP follows the video aspect ratio. Adjust Frames as needed."
       },
       "color": "#253a47",
       "bgcolor": "#192a35"
@@ -271,7 +271,7 @@
     },
     {
       "id": 7,
-      "type": "MieTelaRuntimeSettings",
+      "type": "MieTelaRuntimeSettingsV2",
       "pos": [
         20,
         220
@@ -285,7 +285,7 @@
       "mode": 0,
       "showAdvanced": null,
       "properties": {
-        "Node name for S&R": "MieTelaRuntimeSettings"
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
       },
       "inputs": [
         {
@@ -324,24 +324,22 @@
       ],
       "widgets_values": [
         "auto",
-        "",
         "default",
         false,
         "Automatic",
         "default",
         "auto",
-        "",
+        "default",
         "auto"
       ],
       "widgets_values_named": {
         "vram_budget": "auto",
-        "custom_vram_budget": "",
         "attention_mode": "default",
         "vae_tileshare": false,
         "residency_policy": "Automatic",
         "preload_codecs": "default",
         "ram_budget": "auto",
-        "gpu_limit": "",
+        "gpu_limit": "default",
         "refiner_residency": "auto"
       }
     },
@@ -377,6 +375,12 @@
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
           "link": 5
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": null,
+          "shape": 7
         }
       ],
       "outputs": [
@@ -528,17 +532,25 @@
       ],
       "widgets_values": [
         "Maintain the movement in the video, adding soft evening light to match the first picture.",
-        "320x192",
+        "",
         22,
         42,
-        "fixed"
+        "fixed",
+        "Megapixels",
+        0.5,
+        960,
+        544
       ],
       "widgets_values_named": {
         "prompt": "Maintain the movement in the video, adding soft evening light to match the first picture.",
-        "size": "320x192",
+        "size": "",
         "frames": 22,
         "seed": 42,
-        "control_after_generate": "fixed"
+        "control_after_generate": "fixed",
+        "size_mode": "Megapixels",
+        "megapixels": 0.5,
+        "width": 960,
+        "height": 544
       }
     }
   ],

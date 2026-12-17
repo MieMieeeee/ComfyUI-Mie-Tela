@@ -11,6 +11,7 @@ from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_laten
 from .residency import normalize_residency
 from .sampler_node import (
     ATTENTION_MODES, BASE_VRAM_BUDGETS, ResidencyPolicyInput, additional_reference_audio_input,
+    parse_gpu_limit,
     model_weight_inputs, persona_pack_input, ref2va_frame_inputs, residency_input, sample_h3, sampler_output_ports,
 )
 
@@ -51,10 +52,50 @@ def settings_schema(node_id, title, inputs, *, extra_inputs=()):
     )
 
 
+VRAM_PRESETS = [*BASE_VRAM_BUDGETS, "24gb", "32gb"]
+
+
+def memory_input(name, presets, amount):
+    return io.DynamicCombo.Input(name, display_name=name.split("_")[0].upper() + " Budget", optional=name == "ram_budget", options=[
+        *(io.DynamicCombo.Option(preset, []) for preset in presets),
+        io.DynamicCombo.Option("Custom", [
+            io.Int.Input("amount", display_name="Amount", default=amount, min=1, max=1048576),
+            io.Combo.Input("unit", display_name="Unit", options=["GB", "MB"]),
+        ]),
+    ], tooltip="Auto follows Tela. Custom supports up to 1024 GB.")
+
+
+def runtime_values(settings):
+    values = dict(settings)
+    for name, presets in (("vram_budget", VRAM_PRESETS), ("ram_budget", ["auto"])):
+        value = settings.get(name)
+        if not isinstance(value, dict):
+            continue
+        mode = value.get(name)
+        if mode == "Custom":
+            amount, unit = value.get("amount"), value.get("unit")
+            if type(amount) is not int or unit not in ("GB", "MB") or not 0 < amount <= (1024 if unit == "GB" else 1048576):
+                raise ValueError(f"{name} must be a positive integer up to 1024 GB or 1048576 MB.")
+            mode = f"{amount}{unit.lower()}"
+        elif mode not in presets:
+            raise ValueError(f"Invalid {name} preset.")
+        values[name] = mode
+    limit = settings.get("gpu_limit")
+    if isinstance(limit, dict):
+        if limit.get("gpu_limit") == "default":
+            values["gpu_limit"] = ""
+        elif limit.get("gpu_limit") == "Custom" and type(limit.get("percent")) is int:
+            values["gpu_limit"] = str(parse_gpu_limit(limit["percent"]))
+        else:
+            raise ValueError("Choose default or a GPU limit of 10–100%.")
+    return values
+
+
+# Keep the published widget order and STRING sockets for saved GUI and API graphs.
 class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaRuntimeSettings", "Tela Runtime Settings", [
+        schema = settings_schema("MieTelaRuntimeSettings", "Tela Runtime Settings", [
             io.Combo.Input("vram_budget", display_name="VRAM Budget", options=BASE_VRAM_BUDGETS + ["24gb", "32gb"],
                            default="auto"),
             io.String.Input("custom_vram_budget", display_name="Custom VRAM Budget", default="",
@@ -79,10 +120,54 @@ class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
                            default="auto", optional=True, socketless=True, advanced=True,
                            tooltip="Host places the H3 text refiner and conditioning projection in system RAM."),
         ])
+        schema.is_deprecated = True
+        return schema
 
     @classmethod
     def execute(cls, options=None, **settings):
         merged = {**(options or {}), **settings}
+        if "residency_policy" in merged:
+            merged["residency_policy"] = normalize_residency(merged["residency_policy"])
+        return io.NodeOutput(merged)
+
+
+NATIVE_UPSCALE_MODES = ["M+N", "denoise", "upscale_only", "off"]
+NO_UPSCALER = "Add an H3 3D-Conv model to models/latent_upscale_models"
+
+
+class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return settings_schema("MieTelaRuntimeSettingsV2", "Tela Runtime Settings", [
+            memory_input("vram_budget", VRAM_PRESETS, 12),
+            io.Combo.Input("attention_mode", display_name="Attention", options=list(ATTENTION_MODES), default="default"),
+            io.Boolean.Input("vae_tileshare", display_name="INT8 TileShare", default=False,
+                             tooltip="Use the Tela v0.4.8 TileShare decoder during first-pass generation."),
+            residency_input(),
+            io.Combo.Input("preload_codecs", display_name="Preload Codecs", options=["default", "on", "off"],
+                           default="default", optional=True, socketless=True, advanced=True,
+                           tooltip="Ask Tela to keep its text encoder and VAEs in system RAM when possible. "
+                                   "Default respects the runtime environment. Latent replay always skips "
+                                   "preloading because its conditions are already encoded."),
+            memory_input("ram_budget", ["auto"], 48),
+            io.DynamicCombo.Input("gpu_limit", display_name="GPU Limit", optional=True, options=[
+                io.DynamicCombo.Option("default", []),
+                io.DynamicCombo.Option("Custom", [
+                    io.Int.Input("percent", display_name="Limit (%)", min=10, max=100, default=100,
+                                 display_mode=io.NumberDisplay.slider),
+                ]),
+            ]),
+            io.Combo.Input("refiner_residency", display_name="Text Refiner Residency", options=["auto", "host"],
+                           default="auto", optional=True, socketless=True, advanced=True,
+                           tooltip="Host places the H3 text refiner and conditioning projection in system RAM."),
+        ])
+
+    @classmethod
+    def execute(cls, options=None, **settings):
+        merged = dict(options or {})
+        if "vram_budget" in settings:
+            merged.pop("custom_vram_budget", None)
+        merged.update(runtime_values(settings))
         if "residency_policy" in merged:
             merged["residency_policy"] = normalize_residency(merged["residency_policy"])
         return io.NodeOutput(merged)
@@ -316,7 +401,7 @@ class TelaRef2VAFramePins(io.ComfyNode):
     @classmethod
     def define_schema(cls):
         return io.Schema(
-            node_id="MieTelaRef2VAFramePins", display_name="Tela Ref2VA Frame Pins 🐑", category=CATEGORY,
+            node_id="MieTelaRef2VAFramePins", display_name="Tela Ref2VA Frame Pins 🐑", category=CATEGORY, is_deprecated=True,
             inputs=[
                 io.Image.Input("images", display_name="Images"),
                 io.String.Input("frame_indices", display_name="Frame Indices", default="0",
@@ -336,6 +421,43 @@ class TelaRef2VAFramePins(io.ComfyNode):
             raise ValueError(f"Enter one frame index per image ({len(indices)} indices for {len(images)} images).")
         pins = tuple((int(value), images[i:i + 1]) for i, value in enumerate(indices))
         return io.NodeOutput((*tuple(frame_pins or ()), *pins))
+
+
+class TelaRef2VAFramePinsV2(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MieTelaRef2VAFramePinsV2", display_name="Tela Ref2VA Frame Pins 🐑", category=CATEGORY,
+            inputs=[
+                io.Image.Input("images", display_name="Images"),
+                io.DynamicCombo.Input("frame_indices", display_name="Frame Indices", options=[
+                    io.DynamicCombo.Option("Consecutive", [
+                        io.Int.Input("start", display_name="Start Frame", default=0, min=0, max=2147483647),
+                    ]),
+                    io.DynamicCombo.Option("Custom", [
+                        io.String.Input("indices", default="0", display_name="Frame List",
+                                        tooltip="One frame per image in batch order, e.g. 0,12,24."),
+                    ]),
+                ]),
+                Ref2VAFramePins.Input("frame_pins", optional=True, display_name="Frame Pins",
+                                      tooltip="Append these images to the pins from another Frame Pins node."),
+            ],
+            outputs=[Ref2VAFramePins.Output("frame_pins", display_name="Frame Pins")],
+        )
+
+    @classmethod
+    def execute(cls, images, frame_indices, frame_pins=None):
+        if isinstance(frame_indices, dict):
+            if frame_indices["frame_indices"] == "Consecutive":
+                start = frame_indices.get("start")
+                if type(start) is not int or start < 0:
+                    raise ValueError("Start Frame must be a non-negative integer.")
+                pins = tuple((start + i, images[i:i + 1]) for i in range(len(images)))
+                return io.NodeOutput((*tuple(frame_pins or ()), *pins))
+            if frame_indices["frame_indices"] != "Custom":
+                raise ValueError("Choose Consecutive or Custom frame indices.")
+            frame_indices = frame_indices["indices"]
+        return TelaRef2VAFramePins.execute(images, frame_indices, frame_pins)
 
 
 class TelaRef2VATailPins(io.ComfyNode):
