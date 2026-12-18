@@ -424,12 +424,14 @@ def generation_options(job, abi=2):
     if not job.get("explicit_schedule"):
         options.append(f"steps={len(knots.split(',')) - 1}")
     upscale = job.get("native_upscale")
-    if not upscale or upscale["mode"] in ("denoise", "upscale_only") or job.get("explicit_schedule"):
+    if not upscale or upscale["mode"] in ("denoise", "upscale_only", "refvsr") or job.get("explicit_schedule"):
         options.append(f"knots={knots}")
     if upscale:
         mode = upscale["mode"]
         spec = f"latent-upscaler={upscale['path']}:x{upscale['scale']:g}"
-        if mode == "denoise":
+        if mode == "refvsr":
+            spec += f":denoise={upscale['denoise']:g}:steps={upscale['steps']}"
+        elif mode == "denoise":
             spec += f":denoise={upscale['denoise']:g}"
         elif mode != "upscale_only":
             spec += f":{mode}"

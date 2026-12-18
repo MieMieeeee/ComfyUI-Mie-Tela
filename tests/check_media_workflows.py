@@ -5,6 +5,7 @@ Uses bundled Chromium, with system Chrome as a fallback. The optional second dir
 overrides the pinned 0.21.0 fixture for offline or shallow checkouts.
 """
 import io
+from copy import deepcopy
 import json
 from pathlib import Path
 import subprocess
@@ -72,9 +73,44 @@ ROUND_TRIP = """async ([graph, id, mode]) => {
 }"""
 
 
+def check_canvas(page, path, graph, render):
+    """Canvas derives size from its image. Test both inpainting and full-image editing."""
+    ports = {p["name"]: p["link"] for p in render["inputs"] if p.get("link") is not None}
+    assert {"options", "canvas", "mask"} <= ports.keys(), path.name
+    edges = {edge[0]: edge for edge in graph["links"]}
+    for masked in (True, False):
+        fixture = deepcopy(graph)
+        if not masked:
+            link = edges[ports["mask"]]
+            nodes = {n["id"]: n for n in fixture["nodes"]}
+            nodes[link[1]]["outputs"][link[2]]["links"].remove(link[0])
+            nodes[link[3]]["inputs"][link[4]]["link"] = None
+            fixture["links"].remove(link)
+        label = (path.name, "inpaint" if masked else "img2img")
+        before, after = page.evaluate(ROUND_TRIP, [fixture, render["id"], None])
+        assert sorted(before["links"]) == sorted(after["links"]) == sorted(fixture["links"]), label
+        values = before["inputs"]
+        assert values == after["inputs"], label
+        assert ("mask" in values) == masked, label
+        assert not {"width", "height", "size_mode"}.intersection(values), label
+        for name, link_id in ports.items():
+            if name != "mask" or masked:
+                _, source, slot, *_ = edges[link_id]
+                assert values[name] == [str(source), slot], (label, name)
+        for name, expected in render["widgets_values_named"].items():
+            if name != "control_after_generate":
+                assert values[name] == expected, (label, name)
+    print("OK", path.name, "2 round trips (inpaint, img2img)", flush=True)
+
+
 def check(page, path, published):
     graph = json.loads(path.read_text(encoding="utf8"))
-    render = next(n for n in graph["nodes"] if n["type"] in ("MieTelaViggleRemakeV2", "MieTelaIdeogramImageV2"))
+    types = {"MieTelaViggleRemakeV2", "MieTelaIdeogramImageV2", "MieTelaIdeogramCanvasV2"}
+    renders = [n for n in graph["nodes"] if n["type"] in types]
+    assert len(renders) == 1, f"{path.name}: expected one supported media renderer, got {len(renders)}"
+    render = renders[0]
+    if render["type"] == "MieTelaIdeogramCanvasV2":
+        return check_canvas(page, path, graph, render)
     viggle = "Viggle" in render["type"]
     modes = ["Custom", "Match Source", "Megapixels", "Tela Default"] if viggle else ["custom", "match first picture"]
     refs = {p["name"] for p in render["inputs"] if p["name"].startswith("reference_images.") and p.get("link") is not None}
@@ -113,6 +149,8 @@ if __name__ == "__main__":
         for index, directory in enumerate([ROOT / "example_workflows", published]):
             paths = sorted(directory.glob("Tela Viggle*.json")) + sorted(directory.glob("Tela Ideogram*.json"))
             assert len(paths) >= 5, directory
+            if index == 0:
+                assert directory / "Tela Ideogram Canvas V2.json" in paths, directory
             for path in paths:
                 check(page, path, index > 0)
         browser.close()

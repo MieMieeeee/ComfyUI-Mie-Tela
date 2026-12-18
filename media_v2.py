@@ -127,6 +127,37 @@ class TelaIdeogramImageV2(MediaRender):
     config = TelaIdeogramOptions
 
 
+class TelaIdeogramCanvasV2(TelaIdeogramImageV2):
+    title = "Tela Ideogram Canvas"
+
+    @classmethod
+    def define_schema(cls):
+        from .cli_media import pictures_input
+        return io.Schema(
+            node_id="MieTelaIdeogramCanvasV2", display_name=cls.title + " V2 🐑", category="Mie/Tela",
+            description="Use the canvas size for Ideogram 4.6 img2img. Connect a mask for local edits.",
+            inputs=[
+                TelaOptions.Input("options", tooltip="Connect Tela Ideogram Options."),
+                io.Image.Input("canvas"),
+                io.Mask.Input("mask", optional=True, tooltip="White edits, black preserves. Omit for img2img."),
+                io.String.Input("prompt", multiline=True),
+                io.Float.Input("denoise", default=0.7, min=0.01, max=1.0, step=0.01),
+                io.Int.Input("steps", default=0, min=0, max=1000, display_name="Steps (0 = Default)"),
+                io.Int.Input("seed", default=42, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True),
+                io.Combo.Input("diff_diffusion", options=["auto", "on", "off"]),
+                io.Boolean.Input("facefix", default=False, tooltip="Use Tela's masked face crop and blend."),
+                io.Boolean.Input("invert", default=False, display_name="Invert Mask"),
+                io.Int.Input("grow", default=0, min=0, max=4096, display_name="Grow Mask (px)"),
+                io.Int.Input("feather", default=0, min=0, max=4096, display_name="Feather Mask (px)"),
+                pictures_input(),
+            ], outputs=[io.Image.Output("image")],
+        )
+
+    @classmethod
+    def execute(cls, options, canvas, **inputs):
+        return super().execute(options, canvas=canvas, size_mode="canvas", width=0, height=0, **inputs)
+
+
 class TelaH3ImageV2(MediaRender):
     title = "Tela H3 Image"
     source = TelaImage

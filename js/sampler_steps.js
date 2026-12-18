@@ -7,9 +7,9 @@ const TELA_WEIGHT_NODES = new Set([
     "MieTelaIdeogramImage", "MieTelaViggleRemake",
     "MieTelaIdeogramOptions", "MieTelaViggleOptions", "MieTelaH3ImageOptions",
     ...SAMPLERS, "MieTelaH3Sampler", "MieTelaPikaLatent", "MieTelaRefineLatent",
-    "MieTelaRender", "MieTelaAddLoRA", "MieTelaRefModOptions", "MieTelaH3Models", "MieTelaImage",
+    "MieTelaRender", "MieTelaAddLoRA", "MieTelaRefModOptions", "MieTelaH3Models", "MieTelaImage", "MieTelaRefVSRSettings",
 ]);
-const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "video_vae", "audio_vae", "image_vae", "vae", "lora", "refmod"]);
+const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "video_vae", "audio_vae", "image_vae", "vae", "lora", "refmod", "upscale_model"]);
 const PREVIEW_CONTROLS = ["preview_interval", "preview_size", "preview_frames", "preview_fps", "preview_decoder"];
 const previewPanels = new WeakMap();
 const canonicalPath = (value) => value.replaceAll(String.fromCharCode(92), "/");
@@ -138,8 +138,8 @@ app.registerExtension({
                     const split = mode.value === "M+N";
                     for (const widget of this.widgets) {
                         // Keep widgets in serialization order, even when inactive.
-                        if (["delta", "min_scale"].includes(widget.name)) widget.hidden = mode.value !== "on";
-                        if (widget.name === "fixed_schedule") widget.hidden = mode.value !== "fixed";
+                        if (["delta", "min_scale"].includes(widget.name)) widget.hidden = !["on", "speed"].includes(mode.value);
+                        if (widget.name === "fixed_schedule") widget.hidden = !["fixed", "speed fixed"].includes(mode.value);
                         if (["low_res_steps", "high_res_steps", "split_sigma"].includes(widget.name)) widget.hidden = !split;
                         if (widget.name === "refine_denoise") widget.hidden = mode.value !== "denoise";
                         if (["scale", "upscale_model"].includes(widget.name)) widget.hidden = mode.value === "off";

@@ -302,6 +302,11 @@ class TelaLatentTest(unittest.TestCase):
             self.assertIn(f"latent-upscaler=F:/模型/up.safetensors:x2:{suffix}", options)
             self.assertEqual(f"knots={knots}" in options, mode == "denoise")
 
+        for steps in (1, 2):
+            spec = dict(path="refvsr", mode="refvsr", scale=2., denoise=.5, steps=steps)
+            options = latent_worker.generation_options(dict(job, knots="1,.8,0", native_upscale=spec), 5)
+            self.assertIn(f"latent-upscaler=refvsr:x2:denoise=0.5:steps={steps}", options)
+            self.assertIn("knots=1,.8,0", options)
         for mode, suffix in (("4+2", ":4+2"), ("upscale_only", "")):
             spec = dict(path="lms", mode=mode, scale=2.)
             options = latent_worker.generation_options(dict(job, knots=latent_worker.PIKA_KNOTS,

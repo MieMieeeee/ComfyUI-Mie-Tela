@@ -32,7 +32,8 @@ H3_FPS = 24
 MAX_REFERENCE_IMAGES = 9
 MIN_GUIDE_FRAMES = 5
 TELA_SUMMARY_PREFIXES = (
-    "render_settings ", "context_window ", "context_window_prompts ", "spectral ",
+    "render_settings ", "context_window ", "context_window_prompts ", "spectral ", "refvsr ", "inpaint ",
+    "step_cache mode=liteca ", "latent_upscaler auto-detected TaoMate-RefVSR ",
     "dit_load ", "dit_stream ", "stages ", "decode video_vae:", "render ·", "[tela:perf]",
 )
 
@@ -389,6 +390,17 @@ def manual_runtime_identity(executable, _mtime_ns, _size):
     if identity is None:
         raise RuntimeError(f"Could not verify the version of the manually installed Tela executable: {executable}")
     return identity
+
+
+def spectral_wire_options(options, executable):
+    """Keep saved fixed schedules usable with both the old and new parsers."""
+    value = (options or {}).get("spectral", "")
+    if value.startswith("fixed:") and "@" in value:
+        from .install import runtime_features
+        stat = executable.stat()
+        if "spectral_speed" in runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)):
+            return {**options, "spectral": "on:" + value[6:]}
+    return options or {}
 
 
 def runtime_root(executable: Path) -> Path:

@@ -5,11 +5,35 @@ from comfy_api.latest import io
 from .backend import allocate_comfy_task_directory, temporary_inputs
 from .cli_media import pictures_input, run_cli, runtime_args, weight_input, weight_path, write_pictures, write_prompt
 from .image_node import load_still
-from .nodes import TelaLoRAStack, TelaRuntimeNode
+from .nodes import TelaLoRAStack, TelaRuntimeNode, save_reference
+
+
+def canvas_args(work, canvas, mask, denoise, diff_diffusion, facefix, invert, grow, feather):
+    if canvas.ndim != 4 or len(canvas) != 1:
+        raise ValueError("Ideogram Canvas expects a single image.")
+    args = ["--canvas", str(save_reference(canvas, work / "canvas.png")),
+            "--denoise", str(denoise), "--diff-diffusion", diff_diffusion]
+    if mask is not None:
+        from PIL import Image
+        if mask.ndim == 3 and len(mask) == 1:
+            mask = mask[0]
+        if mask.ndim != 2:
+            raise ValueError("Ideogram Canvas expects a single mask.")
+        path = work / "mask.png"
+        Image.fromarray((mask.detach().cpu().float().clamp(0, 1) * 255).round().byte().numpy()).save(path)
+        spec = str(path) + (":invert" if invert else "")
+        if grow:
+            spec += f":grow={grow}"
+        if feather:
+            spec += f":feather={feather}"
+        args.extend(["--mask", spec])
+    if facefix:
+        args.append("--facefix")
+    return args
 
 
 def validate_size(size_mode, width, height):
-    if size_mode == "match first picture":
+    if size_mode in ("match first picture", "canvas"):
         return
     if size_mode != "custom":
         raise ValueError("Choose custom or match first picture for Ideogram Size Mode.")
@@ -25,7 +49,7 @@ def ideogram_args(checkpoint, text_encoder, vae, prompt, size_mode, width, heigh
             "--vae", str(vae), "--prompt", prompt, "--seed", str(seed)]
     if size_mode == "custom":
         args.extend(["--size", f"{width}x{height}"])
-    elif not pictures:
+    elif size_mode == "match first picture" and not pictures:
         raise ValueError("Match first picture requires a connected reference image.")
     if steps:
         args.extend(["--steps", str(steps)])
@@ -70,7 +94,9 @@ class TelaIdeogramImage(TelaRuntimeNode):
 
     @classmethod
     def execute(cls, checkpoint, text_encoder, vae, prompt, size_mode, width, height, steps, seed,
-                vram_budget, snapback, reference_images=None, lora_stack=None, runtime_options=None):
+                vram_budget, snapback, reference_images=None, lora_stack=None, runtime_options=None,
+                canvas=None, mask=None, denoise=0.7, diff_diffusion="auto", facefix=False,
+                invert=False, grow=0, feather=0):
         validate_size(size_mode, width, height)
         task = allocate_comfy_task_directory("mie-tela-ideogram-")
         with temporary_inputs("inputs-", parent=task) as work:
@@ -79,6 +105,8 @@ class TelaIdeogramImage(TelaRuntimeNode):
                 weight_path("vae", vae), write_prompt(work, prompt), size_mode, width, height, steps, seed,
                 vram_budget, snapback, write_pictures(reference_images, work), lora_stack,
             )
+            if canvas is not None:
+                args.extend(canvas_args(work, canvas, mask, denoise, diff_diffusion, facefix, invert, grow, feather))
             output = run_cli(task, args + runtime_args(runtime_options), "ideogram.png")
             try:
                 return io.NodeOutput(load_still(output))

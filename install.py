@@ -59,6 +59,7 @@ RUNTIME_FEATURES = {
     ("0.5.20", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library", "ram_budget", "gpu_limit"}),
     ("0.5.22", 5): _FEATURES_0522,
     ("0.5.23", 5): _FEATURES_0522 | {"spectral"},
+    ("0.5.24", 5): _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"},
 }
 
 

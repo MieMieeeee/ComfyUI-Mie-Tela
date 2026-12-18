@@ -185,7 +185,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 r = await client.post("/runtime?action=update&cuda=cu134")
                 preview = await self.read_preview(r)
                 self.assertEqual(preview["current"], "Tela v0.5.19 · cu128")
-                self.assertEqual(preview["target"], "Tela v0.5.23 · cu134")
+                self.assertEqual(preview["target"], "Tela v0.5.24 · cu134")
                 self.assertIn("cancelled", await r.text())
                 download.assert_not_called()
 
@@ -211,7 +211,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     r = await client.post("/runtime?action=archive", data=body, headers={"X-Mie-Tela-Local": "1"})
                     if expected == "result":
                         preview = await self.read_preview(r)
-                        self.assertEqual(preview["target"], "Tela v0.5.23 · cu128")
+                        self.assertEqual(preview["target"], "Tela v0.5.24 · cu128")
                         verify.assert_not_called()
                         self.assertFalse(self.install.runtime_selection(self.runtime))
                         ack = await client.post("/runtime?action=confirm", headers={"X-Mie-Tela-Token": preview["token"]})

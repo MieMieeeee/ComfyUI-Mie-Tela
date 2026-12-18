@@ -148,6 +148,7 @@ def install_comfy_stubs():
         String=_Port,
         Boolean=_Port,
         Image=_Port,
+        Mask=_Port,
         Video=_Port,
         Audio=_Port,
         Latent=_Port,

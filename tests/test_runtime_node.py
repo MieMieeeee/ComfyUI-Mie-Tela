@@ -151,6 +151,7 @@ class RuntimeNodeTest(unittest.TestCase):
             "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models",
             "TelaRuntimeSettings", "TelaWindowSettings", "TelaPreviewSettings", "TelaGuidanceSettings", "TelaSpectralSettings",
             "TelaFL2VAReferences", "TelaRefModOptions",
+            "TelaStepCacheSettings", "TelaIdeogramCanvasV2", "TelaRefVSRSettings", "TelaRefVSRVideo", "TelaVideoEncodingOptions",
             "TelaRef2VAReferences", "TelaRef2VAFramePins", "TelaRef2VATailPins", "TelaJoinH3Segments", "TelaPrepareContinuation",
             "TelaSegmentSamplerV1", "TelaDriftControl", "TelaContinuationSettings", "TelaNativeUpscaleSettings",
         ]

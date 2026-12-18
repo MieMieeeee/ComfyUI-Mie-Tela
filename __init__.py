@@ -25,6 +25,9 @@ from .sampler_v2 import (
 )
 
 from .refmod_options import TelaRefModOptions, register_refmods
+from .sampler_v2 import TelaStepCacheSettings
+from .media_v2 import TelaIdeogramCanvasV2
+from .refvsr_node import TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingOptions
 
 WEB_DIRECTORY = "./js"
 
@@ -49,6 +52,7 @@ class TelaExtension(ComfyExtension):
                 TelaRuntimeSettingsV2, TelaUpscalerOptionsV2, TelaRef2VAFramePinsV2,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
                 TelaFL2VAReferences, TelaRefModOptions,
+                TelaStepCacheSettings, TelaIdeogramCanvasV2, TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingOptions,
                 TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,
                 TelaPrepareContinuation, TelaSegmentSamplerV1, TelaDriftControl,
                 TelaContinuationSettings, TelaNativeUpscaleSettings, TelaColorMatch, TelaH3Soft,

@@ -162,6 +162,7 @@ class TelaImage(TelaRuntimeNode):
             pictures = [save_reference(image, work / (f"ref-{index}.png"))
                         for index, image in enumerate(references, start=1)]
             from .cli_media import runtime_args
+            from .backend import spectral_wire_options
             command = image_command(
                 executable=executable,
                 checkpoint=checkpoint_path,
@@ -174,7 +175,7 @@ class TelaImage(TelaRuntimeNode):
                 sampler=sampler, vram_budget=vram_budget,
                 extra_loras=tuple(lora_stack or ()),
                 reference_images=[picture.relative_to(task) for picture in pictures],
-                runtime_args=runtime_args(runtime_options, h3=True, work=work),
+                runtime_args=runtime_args(spectral_wire_options(runtime_options, executable), h3=True, work=work),
             )
             prepare_vram_for_subprocess(model_management)
             try:

@@ -101,11 +101,11 @@ extension.beforeRegisterNodeDef(SpectralNode, { name: "MieTelaSpectralSettings" 
 const spectral = new SpectralNode();
 spectral.widgets = ["mode", "delta", "min_scale", "fixed_schedule"].map(name => ({ name }));
 spectral.onNodeCreated();
-for (const mode of ["on", "fixed", "off", "on"]) {
+for (const mode of ["on", "fixed", "off", "speed", "speed fixed", "on"]) {
     spectral.widgets[0].value = mode;
     spectral.widgets[0].callback(mode);
     assert.deepEqual(spectral.widgets.map(w => !!w.hidden),
-        [false, mode !== "on", mode !== "on", mode !== "fixed"]);
+        [false, ...Array(2).fill(!["on", "speed"].includes(mode)), !mode.endsWith("fixed")]);
 }
 class ImageNode {}
 extension.beforeRegisterNodeDef(ImageNode, { name: "MieTelaImage" });
@@ -183,6 +183,7 @@ for (const file of graphs) {
         assert.equal(graph.nodes.some(n => n.type === "MieTelaAddLoRA"), false);
     }
     const configTypes = {
+        MieTelaIdeogramCanvasV2: "MieTelaIdeogramOptions",
         MieTelaIdeogramImageV2: "MieTelaIdeogramOptions", MieTelaImageV2: "MieTelaH3ImageOptions",
         MieTelaImageUpscalerV2: "MieTelaUpscalerOptionsV2", MieTelaVideoUpscalerV2: "MieTelaUpscalerOptionsV2",
         MieTelaViggleRemakeV2: "MieTelaViggleOptions",
@@ -198,6 +199,29 @@ for (const file of graphs) {
         assert.equal(source.outputs[wire[2]].name, "options", file);
         return source;
     }
+    if (/LiteCa|Canvas|RefVSR|Spectral Speed/.test(file)) {
+        const notes = graph.nodes.filter(n => n.type === "MarkdownNote");
+        assert.ok(notes.length, file);
+        for (const note of notes) {
+            assert.match(note.widgets_values[0], /\*\*中文\*\*.*\n\n\*\*English\*\*/, file);
+            assert.equal(note.widgets_values_named?.text, note.widgets_values[0], file);
+        }
+        const find = type => graph.nodes.find(n => n.type === type);
+        if (file.includes("RefVSR")) {
+            assert.ok(find("MieTelaAddLoRA").widgets_values[0].endsWith("adapter.safetensors"));
+            const vsr = find("MieTelaRefVSRSettings");
+            assert.ok(vsr.widgets_values[0].endsWith("upsampler.safetensors"));
+            assert.deepEqual(vsr.widgets_values.slice(1), [2, 0.5, 2]);
+            const encoder = find("MieTelaVideoEncodingOptions");
+            if (encoder) assert.equal(sourceOptions(find("MieTelaRefVSRVideo")), encoder);
+            assert.equal(sourceOptions(encoder ?? find("MieTelaRef2VASamplerV2")), vsr);
+        }
+        if (file.includes("LiteCa")) {
+            const sampler = find("MieTelaFL2VASamplerV2");
+            assert.equal(sourceOptions(sampler).widgets_values[0], "liteca");
+            assert.deepEqual(sampler.widgets_values.slice(3, 5), [20, "euler"]);
+        }
+    }
     if (file.includes("Spectral")) {
         const notes = graph.nodes.filter(n => n.type === "MarkdownNote");
         assert.equal(notes.length, 2, file);
@@ -210,7 +234,7 @@ for (const file of graphs) {
         const renderer = graph.nodes.find(n => /^MieTela(FL2VASampler|Ref2VASampler|Image)V2$/.test(n.type));
         const settings = sourceOptions(renderer);
         assert.equal(settings.type, "MieTelaSpectralSettings", file);
-        assert.deepEqual(settings.widgets_values, ["on", 0.01, 0, ""], file);
+        assert.deepEqual(settings.widgets_values, [file.includes("Speed") ? "speed" : "on", 0.01, 0, ""], file);
         if (file.includes("Pika")) {
             assert.equal(renderer.widgets_values_named.sampler, "pika_6", file);
             assert.equal(renderer.widgets_values_named.steps, 6, file);

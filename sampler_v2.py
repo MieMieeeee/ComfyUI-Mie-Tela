@@ -270,8 +270,8 @@ class TelaSpectralSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
         return settings_schema("MieTelaSpectralSettings", "Tela Spectral Settings", [
-            io.Combo.Input("mode", options=["on", "fixed", "off"], default="on",
-                           tooltip="Tela v0.5.23+ spectral tracing. Use on for automatic resolution changes."),
+            io.Combo.Input("mode", options=["on", "fixed", "off", "speed", "speed fixed"], default="on",
+                           tooltip="Speed also scales dense references on coarse steps (Tela v0.5.24+)."),
             io.Float.Input("delta", default=0.01, min=0.000001, max=0.999999, step=0.001,
                            tooltip="Noise-floor threshold for automatic mode."),
             io.Float.Input("min_scale", default=0.0, min=0.0, max=1.0, step=0.01,
@@ -282,15 +282,33 @@ class TelaSpectralSettings(io.ComfyNode):
 
     @classmethod
     def execute(cls, mode="on", delta=0.01, min_scale=0.0, fixed_schedule="", options=None):
-        if mode == "on":
-            value = "on" if (delta, min_scale) == (0.01, 0.0) else f"on:{delta}:{min_scale}"
-        elif mode == "fixed":
-            value = "fixed:" + fixed_schedule.strip().removeprefix("fixed:")
+        if mode in ("on", "speed"):
+            value = mode if (delta, min_scale) == (0.01, 0.0) else f"{mode}:{delta}:{min_scale}"
+        elif mode in ("fixed", "speed fixed"):
+            schedule = fixed_schedule.strip()
+            if schedule.startswith(("on:", "speed:", "fixed:")):
+                schedule = schedule.split(":", 1)[1]
+            value = ("fixed:" if mode == "fixed" else "speed:") + schedule
         elif mode == "off":
             value = "off"
         else:
             raise ValueError("Unknown Spectral Settings mode.")
         return io.NodeOutput({**(options or {}), "spectral": value})
+
+
+class TelaStepCacheSettings(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return settings_schema("MieTelaStepCacheSettings", "Tela Step Cache Settings", [
+            io.Combo.Input("step_cache", options=["liteca", "off", "reuse", "tea", "taylor", "reuse+tea", "reuse+taylor"],
+                           tooltip="LiteCa requires Tela v0.5.24+ and targets deterministic H3 samplers "
+                                   "such as Euler with 10+ steps. "
+                                   "Tela decides whether to skip steps. Disconnect to inherit the runtime default."),
+        ])
+
+    @classmethod
+    def execute(cls, step_cache="liteca", options=None):
+        return io.NodeOutput({**(options or {}), "step_cache": step_cache})
 
 
 class TelaGuidanceSettings(io.ComfyNode):

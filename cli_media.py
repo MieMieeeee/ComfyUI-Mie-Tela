@@ -9,7 +9,7 @@ import folder_paths
 from comfy import model_management
 from comfy_api.latest import io
 
-from .backend import find_executable, prepare_vram_for_subprocess, run_output_process, tela_subprocess_env
+from .backend import find_executable, prepare_vram_for_subprocess, run_output_process, spectral_wire_options, tela_subprocess_env
 from .nodes import ordered_reference_pictures, save_reference
 from .sampler_node import ATTENTION_MODES, host_memory_options, parse_gpu_limit
 
@@ -25,6 +25,12 @@ def runtime_args(settings, *, h3=False, work=None, frames=None):
     opts = host_memory_options(settings.get("preload_codecs", "default"), settings.get("ram_budget", "auto"))
     if "spectral" in settings:
         opts["spectral"] = settings["spectral"]
+    if "step_cache" in settings:
+        opts["step-cache"] = settings["step_cache"]
+    if settings.get("video_codec"):
+        opts["video-codec"] = settings["video_codec"]
+        if settings.get("video_preset"):
+            opts["video-preset"] = settings["video_preset"]
     limit = parse_gpu_limit(settings.get("gpu_limit", ""))
     if limit is not None:
         opts["gpu-limit"] = str(limit)
@@ -102,6 +108,9 @@ def run_cli(task, build, name):
     executable = find_executable()
     output = task / name
     command = [str(executable), "render", *build, "-o", name]
+    if "--spectral" in build:
+        i = command.index("--spectral") + 1
+        command[i] = spectral_wire_options({"spectral": command[i]}, executable)["spectral"]
     prepare_vram_for_subprocess(model_management)
     try:
         run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,

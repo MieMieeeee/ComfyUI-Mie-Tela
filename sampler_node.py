@@ -460,7 +460,11 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               frame_locks=None, persona_pack="", residency_policy=AUTOMATIC, frame_pins=(), decode_images=True,
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
-              cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=()):
+              cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
+              step_cache=None, video_codec=None, video_preset=None):
+    if video_codec is not None or video_preset is not None:
+        raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
+                         "Choose the encoder on your Save Video node.")
     if refmod_entries and (model_type != "Ref2VA" or start_from != "empty latent"):
         raise ValueError("Connect Tela RefMod Options to Ref2VA with Start From = empty latent. "
                          "Use a separate options branch for input latent refinement and continuation replay.")
@@ -518,6 +522,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
     host_options = host_memory_options(preload_codecs, ram_budget)
+    if step_cache is not None:
+        host_options["step-cache"] = step_cache
     if spectral is not None:
         # Use the same Tela option on native generation, replay and the CLI fallback.
         host_options["spectral"] = spectral
