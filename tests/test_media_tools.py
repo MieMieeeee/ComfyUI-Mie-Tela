@@ -198,6 +198,11 @@ class MediaToolsTest(unittest.TestCase):
                     for name in media.tool_files():
                         self.assertEqual((target / name).read_bytes(), name.encode())
                     self.assertTrue((target / media.MANIFEST).is_file())
+                    # A simulated Windows ZIP has no POSIX execute bits. On Linux,
+                    # make its dummy executables discoverable before testing the marker.
+                    if os.name == "posix":
+                        for tool in media.TOOLS:
+                            (target / "bin" / media.filename(tool)).chmod(0o755)
                     self.assertEqual(set(media.resolve_tools(root)), set(media.TOOLS))
                     (target / media.COPY_PENDING).touch()
                     self.assertEqual(media.resolve_tools(root), {})
