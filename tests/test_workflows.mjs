@@ -474,6 +474,30 @@ loader.inputs.push({ name: "strength", link: 0 });
 loader.edit("lora", "none");
 assert.equal(loader.get("strength_2").value, 0.4);
 assert.equal(loader.get("lora").value, "none");
+class RefModNode extends LoRANode {
+    widgets = [
+        { name: "refmod", value: "none", options: { values: ["none", "a", "b", "c"] } },
+        { name: "strength", value: 1, options: { min: 0, max: 1 } },
+        { name: "copies", value: 1, options: { min: 1, max: 10 } },
+        { name: "extra_refmods", value: "[]" },
+    ];
+}
+// Avoid inheriting the mock LoRA extension registration.
+RefModNode.prototype.onNodeCreated = undefined;
+extension.beforeRegisterNodeDef(RefModNode, { name: "MieTelaRefModOptions" });
+const mods = new RefModNode();
+mods.onNodeCreated();
+mods.edit("refmod", "a");
+mods.edit("refmod_2", "b");
+mods.edit("refmod_3", "c");
+mods.edit("copies_3", 4);
+mods.edit("strength_3", 0.6);
+mods.edit("refmod_2", "none");
+assert.deepEqual(JSON.parse(mods.get("extra_refmods").value), [{ refmod: "c", strength: 0.6, copies: 4 }]);
+mods.onConfigure();
+assert.equal(mods.get("copies_2").value, 4);
+assert.equal(mods.get("refmod_3").value, "none");
+assert.equal(mods.get("refmod_4"), undefined);
 const ref = JSON.parse(read("../example_workflows/Tela Ref2VA Sampler V2.json"));
 const adapters = ref.nodes.filter(n => n.type === "MieTelaAddLoRA");
 assert.equal(adapters.length, 1);

@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.23 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23)
 
-**Plugin version 0.22.0** · 2026-12-17
+**Plugin version 0.22.1** · 2026-12-18
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -48,6 +48,10 @@ These previews come from local renders. They are downscaled, silent loops at 12 
 - **MiniMax H3 Image** generates images from text and edits existing images with instructions.
 
 [Full capability matrix and runtime requirements](#capability-matrix)
+
+### Changes in 0.22.1 · RefMod references
+
+[Tela RefMod Options](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) adds saved references to Ref2VA generation without locking frames. Select multiple files with independent strength and copy counts, connect a MiniMaxH3Mod loader, or combine both. Use the `empty latent` branch.
 
 ### Changes in 0.22.0 · Media tools and node controls
 
@@ -147,6 +151,10 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 
 - **Tela Add LoRA 🐑** adds a new row when you select a file. Each adapter has its own application mode and a strength from −10 to 10. Set the strength to `0` to mute a row or select `none` to remove it.
 - [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) shows how to combine Pika and a character swap LoRA in one node. Existing workflows that chain nodes through `stack` still work.
+- [Ref2VA RefMod V2](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) reuses saved image, video and audio references without frame locks. Place RefMod `.safetensors` files in `ComfyUI/models/refmods/`, refresh and select a file in **Tela RefMod Options**. Bring your own RefMod and replace the tram in the example prompt.
+  - Selecting a file adds a row. Choose `none` to remove it. Set `strength` from 0 to 1 (0 skips the row) and `copies` from 1 to 10. Each copy uses more reference tokens.
+  - Optionally connect the `mods` output of [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) **Load H3 RefMods** or **Load H3 RefMod Axis** to `refmods`. Each node appends the loader's selected members first, followed by its own files. Duplicate references stack. Direct file selection works without the third-party plugin.
+  - Chain `options` into **Tela Ref2VA Sampler V2** for `empty latent` generation, including native upscale. Branch off before this node for separate refinement or continuation replay. Legacy **Persona Pack** still applies only to generation with locked frames.
 
 ### Changes in 0.18.2
 

@@ -7,9 +7,9 @@ const TELA_WEIGHT_NODES = new Set([
     "MieTelaIdeogramImage", "MieTelaViggleRemake",
     "MieTelaIdeogramOptions", "MieTelaViggleOptions", "MieTelaH3ImageOptions",
     ...SAMPLERS, "MieTelaH3Sampler", "MieTelaPikaLatent", "MieTelaRefineLatent",
-    "MieTelaRender", "MieTelaAddLoRA", "MieTelaH3Models", "MieTelaImage",
+    "MieTelaRender", "MieTelaAddLoRA", "MieTelaRefModOptions", "MieTelaH3Models", "MieTelaImage",
 ]);
-const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "video_vae", "audio_vae", "image_vae", "vae", "lora"]);
+const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "video_vae", "audio_vae", "image_vae", "vae", "lora", "refmod"]);
 const PREVIEW_CONTROLS = ["preview_interval", "preview_size", "preview_frames", "preview_fps", "preview_decoder"];
 const previewPanels = new WeakMap();
 const canonicalPath = (value) => value.replaceAll(String.fromCharCode(92), "/");

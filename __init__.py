@@ -24,6 +24,8 @@ from .sampler_v2 import (
     TelaJoinH3Segments, TelaPrepareContinuation, TelaRef2VASamplerV2, TelaRef2VATailPins, TelaRuntimeSettings, TelaWindowSettings,
 )
 
+from .refmod_options import TelaRefModOptions, register_refmods
+
 WEB_DIRECTORY = "./js"
 
 
@@ -31,6 +33,7 @@ class TelaExtension(ComfyExtension):
     async def on_load(self):
         from server import PromptServer
 
+        register_refmods()
         register_routes()
         server = getattr(PromptServer, "instance", None)
         if server is not None:
@@ -45,7 +48,7 @@ class TelaExtension(ComfyExtension):
                 TelaFL2VASamplerV2, TelaRef2VASamplerV2, TelaH3Models,
                 TelaRuntimeSettingsV2, TelaUpscalerOptionsV2, TelaRef2VAFramePinsV2,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
-                TelaFL2VAReferences,
+                TelaFL2VAReferences, TelaRefModOptions,
                 TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,
                 TelaPrepareContinuation, TelaSegmentSamplerV1, TelaDriftControl,
                 TelaContinuationSettings, TelaNativeUpscaleSettings, TelaColorMatch, TelaH3Soft,

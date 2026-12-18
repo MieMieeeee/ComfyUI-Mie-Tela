@@ -460,7 +460,10 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               frame_locks=None, persona_pack="", residency_policy=AUTOMATIC, frame_pins=(), decode_images=True,
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
-              cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None):
+              cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=()):
+    if refmod_entries and (model_type != "Ref2VA" or start_from != "empty latent"):
+        raise ValueError("Connect Tela RefMod Options to Ref2VA with Start From = empty latent. "
+                         "Use a separate options branch for input latent refinement and continuation replay.")
     split_steps = None
     if native_upscale:
         if start_from != "empty latent" or denoise != 1.:
@@ -548,7 +551,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     locked = model_type == "Ref2VA" and (lock_first is not None or lock_last is not None)
     validate_reference_inputs(model_type, primary_picture=reference_image is not None,
                               extra_picture_count=len(extra), guide=reference_video is not None,
-                              audio=bool(audio_references), has_frame_lock=locked or bool(frame_pins))
+                              audio=bool(audio_references), has_frame_lock=locked or bool(frame_pins),
+                              has_refmod=bool(refmod_entries))
     if last_frame is not None and model_type != "FL2VA":
         raise ValueError("The last frame socket is for FL2VA. Use Reference Pictures in Ref2VA.")
     if isinstance(reference_video, torch.Tensor):
@@ -597,6 +601,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             pictures.extend(image for image, _ in locks)
             if persona_pack and persona_pack.strip():
                 refmods = (named_pack(persona_pack.strip()),)
+        refmods = (*refmods, *refmod_entries)
         latent, audio, images = generate_latent(
             checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
             pictures, reference_video, audio_input, first, last_frame, video_shift=video_shift, audio_mode=audio_mode,

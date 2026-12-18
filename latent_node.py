@@ -208,7 +208,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             "return_audio_steps": h3_audio_steps(frames) if return_audio_latent and audio_mode == "generate" else 0,
             "strict_runtime_options": strict_runtime_options,
             "pins": list(pins),
-            "refmods": [str(path) for path in refmods],
+            "refmods": [str(item) if isinstance(item, (str, Path)) else item.argument(work, i)
+                        for i, item in enumerate(refmods)],
             "spark": spark,
             "progress_file": str(progress_file),
             **media,

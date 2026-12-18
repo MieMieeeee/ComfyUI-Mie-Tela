@@ -1,20 +1,22 @@
 import { app } from "../../scripts/app.js";
 
-const TYPE = "MieTelaAddLoRA";
+const TYPES = new Map([
+    ["MieTelaAddLoRA", ["lora", "LoRA", "apply_mode", "auto"]],
+    ["MieTelaRefModOptions", ["refmod", "RefMod", "copies", 1]],
+]);
 const canonical = name => name.replaceAll("\\", "/");
 
-// Keep the original three widgets and stack socket intact. Only the extra
-// rows use the optional JSON field, shared by GUI saves and API prompts.
-function setupRows(node) {
+// Preserve the original widgets and input sockets. Only the extra rows use
+// the optional JSON field, shared by GUI saves and API prompts.
+function setupRows(node, [file, label, control, initial]) {
     const widget = name => node.widgets.find(w => w.name === name);
-    const first = { lora: widget("lora"), strength: widget("strength"), apply_mode: widget("apply_mode") };
-    const data = widget("extra_loras");
-    if (!data || !first.lora || !first.strength || !first.apply_mode) return;
+    const first = { [file]: widget(file), strength: widget("strength"), [control]: widget(control) };
+    const data = widget("extra_" + file + "s");
+    if (!data || Object.values(first).some(w => !w)) return;
     data.hidden = true;
     const rows = [first];
     const linked = name => node.inputs?.some(p => p.name === name && p.link != null);
-    const files = () => first.lora.options.values;
-    const choices = () => first.apply_mode.options.values;
+    const files = () => first[file].options.values;
 
     function append() {
         const i = rows.length + 1;
@@ -26,37 +28,37 @@ function setupRows(node) {
             return w;
         };
         const row = {
-            lora: add("combo", "lora", "none", { values: files() }),
+            [file]: add("combo", file, "none", { values: files() }),
             strength: add("number", "strength", 1, { ...first.strength.options }),
-            apply_mode: add("combo", "apply_mode", "auto", { values: choices() }),
+            [control]: add(control === "copies" ? "number" : "combo", control, initial, first[control].options),
         };
         rows.push(row);
     }
 
     function fill(row, values) {
-        row.lora.value = values?.lora ?? "none";
+        row[file].value = values?.[file] ?? "none";
         row.strength.value = values?.strength ?? 1;
-        row.apply_mode.value = values?.apply_mode ?? "auto";
+        row[control].value = values?.[control] ?? initial;
     }
 
     function values(row) {
-        return { lora: row.lora.value, strength: row.strength.value, apply_mode: row.apply_mode.value };
+        return { [file]: row[file].value, strength: row.strength.value, [control]: row[control].value };
     }
 
     function refresh(shrink = false) {
-        const active = row => row.lora.value !== "none" || (row === first && linked("lora"));
+        const active = row => row[file].value !== "none" || (row === first && linked(file));
         if (rows.length === 2 && !active(first) && !active(rows[1])) {
             dropLast();
             shrink = true;
         }
         if (active(rows.at(-1))) append();
         for (const [i, row] of rows.entries()) {
-            row.lora.label = "LoRA " + (i + 1);
-            if (i) row.lora.options.values = files();
+            row[file].label = label + " " + (i + 1);
+            if (i) row[file].options.values = files();
             row.strength.label = "strength " + (i + 1);
-            row.apply_mode.label = "apply_mode " + (i + 1);
+            row[control].label = control + " " + (i + 1);
             row.strength.hidden = !active(row) && !(i === 0 && linked("strength"));
-            row.apply_mode.hidden = !active(row) && !(i === 0 && linked("apply_mode"));
+            row[control].hidden = !active(row) && !(i === 0 && linked(control));
         }
         const height = node.computeSize()[1];
         node.setSize([node.size[0], shrink ? height : Math.max(node.size[1], height)]);
@@ -71,7 +73,7 @@ function setupRows(node) {
     function edited(row) {
         const index = rows.indexOf(row);
         if (index < 0) return;
-        const remove = row.lora.value === "none" && index < rows.length - 1 &&
+        const remove = row[file].value === "none" && index < rows.length - 1 &&
             (index > 0 || !Object.keys(first).some(linked));
         if (remove) {
             for (let i = index; i + 1 < rows.length; i++) fill(rows[i], values(rows[i+1]));
@@ -81,8 +83,8 @@ function setupRows(node) {
         data.value = JSON.stringify(rows.slice(1, -1).map(values));
     }
 
-    const callback = first.lora.callback;
-    first.lora.callback = function (...args) {
+    const callback = first[file].callback;
+    first[file].callback = function (...args) {
         const result = callback?.apply(this, args);
         edited(first);
         return result;
@@ -92,13 +94,13 @@ function setupRows(node) {
         let saved;
         try { saved = JSON.parse(data.value || "[]"); }
         catch { return; } // Leave invalid data for the backend to report.
-        if (!Array.isArray(saved) || saved.some(r => typeof r?.lora !== "string")) return;
-        const selected = saved.filter(r => r.lora !== "none");
+        if (!Array.isArray(saved) || saved.some(r => typeof r?.[file] !== "string")) return;
+        const selected = saved.filter(r => r[file] !== "none");
         while (rows.length > selected.length + 1) dropLast();
         const names = new Map(selected.length ? files().map(name => [canonical(name), name]) : []);
         selected.forEach((item, i) => {
             if (!rows[i+1]) append();
-            fill(rows[i+1], { ...item, lora: names.get(canonical(item.lora)) ?? item.lora });
+            fill(rows[i+1], { ...item, [file]: names.get(canonical(item[file])) ?? item[file] });
         });
         refresh();
     }
@@ -127,11 +129,12 @@ function setupRows(node) {
 app.registerExtension({
     name: "Mie.TelaLoRARows",
     beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData.name !== TYPE) return;
+        const config = TYPES.get(nodeData.name);
+        if (!config) return;
         const created = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function (...args) {
             const result = created?.apply(this, args);
-            setupRows(this);
+            setupRows(this, config);
             return result;
         };
     },

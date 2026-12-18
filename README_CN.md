@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.23 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23)
 
-**插件版本 0.22.0** · 2026-12-17
+**插件版本 0.22.1** · 2026-12-18
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -48,6 +48,10 @@
 - **MiniMax H3 Image** 支持文生图和按指令编辑已有图片。
 
 [查看完整功能与运行时版本要求](#功能与版本支持)
+
+### 0.22.1 更新 · 复用 RefMod 参考素材
+
+[Tela RefMod Options](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) 让 Ref2VA 在不锁帧的情况下复用参考素材。可以选择多个文件，分别设置强度和副本数，也可以接入 MiniMaxH3Mod 加载器，或将两种方式叠加。请接到 `empty latent` 一采分支。
 
 ### 0.22.0 更新 · 媒体工具与节点控件
 
@@ -147,6 +151,10 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 - **Tela Add LoRA 🐑** 选完文件后自动增加下一行。每个 LoRA 可单独选择应用模式，权重范围扩大到 −10 至 10。设为 `0` 可暂时停用，选 `none` 可删除该行。
 - [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) 演示如何在一个节点中叠加 Pika 和角色替换 LoRA。旧工作流的 `stack` 串联方式仍然可用。
+- [Ref2VA 复用 RefMod V2](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) 可以直接复用已保存的图片、视频或音频参考，无需锁定首尾帧。将 RefMod 的 `.safetensors` 放入 `ComfyUI/models/refmods/`，刷新后在 **Tela RefMod Options** 里选文件。示例未附带权重，请选择自己的参考并修改电车提示词。
+  - 选择文件会自动新增一行，选 `none` 删除该行。`strength` 为 0–1，0 跳过该行。`copies` 为 1–10，增加副本也会增加参考 token 数。
+  - 可选接入 [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) 的 **Load H3 RefMods** 或 **Load H3 RefMod Axis**，将 `mods` 连到 `refmods`。每个节点先追加加载器选中的成员，再追加本地文件。同一参考接两次会叠加。直接选文件无需安装第三方插件。
+  - 将 `options` 串到 **Tela Ref2VA Sampler V2** 的 `empty latent` 分支，可搭配原生放大。独立二采和续接回放请从 RefMod 节点之前分出另一条 options。旧版 **Persona Pack** 仍只在带锁帧的一采生效。
 
 ### 0.18.2 更新
 
