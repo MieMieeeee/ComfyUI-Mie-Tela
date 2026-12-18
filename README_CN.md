@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.24 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.24)
 
-**插件版本 0.23.0** · 2026-12-18
+**插件版本 0.23.1** · 2026-12-18
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -15,6 +15,8 @@
 [实测作品](#实测作品) · [频谱追踪实测](#spectral-实测效果) · [H3 工作流入门](#从哪份工作流开始) · [多模型与独立超分](#更多模型与独立超分) · [Windows 安装](#windows-安装) · [Linux 安装](#linux-安装)
 
 **Windows 和 Linux 新安装默认使用 Tela v0.5.24（cu128），也可选 cu134。** 更新插件会保留当前运行时。需要升级时，打开 **Tela Check Runtime → Update Tela**。[运行时清单](runtime_release.json)
+
+**0.23.1 更新** · [新增六组实测作品](#实测作品)，包括四条 H3 视频和两组 Ideogram 原图与结果对照。节点和工作流保持不变。
 
 ## 0.23.0 更新 · Tela v0.5.24 的五份新工作流
 
@@ -42,7 +44,24 @@
 | ![左侧原片为黄杯，右侧编辑后为蓝底白花杯](assets/viggle-edit.webp) | ![小机器人在雏菊丛中伸手接住萤火虫](assets/fasth3-firefly.webp) |
 | 用 [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) 把首帧的黄杯改成蓝底白花杯，再把编辑图钉在第 0 帧。举杯时蓝色保留，白花的数量和位置有变化。 | 先用 [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) 将日景改为月夜，再把夜景图接到 Ref2VA V2。FastH3 Omni 用 Euler 8 步生成小机器人追逐萤火虫的动作。 |
 
-以上为本地实跑结果，展示用动图已缩小至 12 fps、无声。链接提供对应的示例工作流，运行时请换成自己的素材。
+#### H3 · 参考生成、分段续接与放大
+
+| [RefMod · 复用已保存的参考](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · 生成并放大](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
+|---|---|
+| ![红黄电车沿窄街驶来，贴近镜头经过](assets/examples/refmod-tram.webp) | ![白裙女子转身走向阳光下的庭院](assets/examples/refvsr-garden.webp) |
+| 电车来自已保存的 `tram.safetensors` 参考文件。Ref2VA 使用 Pika 6 生成，全程没有钉帧。试用时换成自己的 RefMod 文件，并修改提示词中的主体。 | Ref2VA 用 Euler 20 步生成 960 × 544 的庭院画面，再由 RefVSR 在同一次任务中放大到 1920 × 1088，以 0.5 的降噪强度精修两步。 |
+| **[Segment · 三段音画续接](example_workflows/Tela%20Segment%20Continuation.json)** | **[独立二采 · 放大并精修已有 latent](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)** |
+| ![背绿色书包的男孩走过摆满面包和甜甜圈的柜台](assets/examples/segment-bakery.webp) | ![窗台上的狸花猫从窗外转头看向镜头](assets/examples/two-stage-cat.webp) |
+| 可以跟着男孩的脚步，看柜台上的面包如何逐渐换成甜甜圈。后两段各继承上一段末尾 39 帧的画面和对应音频。拼接后为 672 × 384、294 帧，共 12.25 秒。 | 先用 Ref2VA 和 Pika 6 生成猫咪，再用 LMS 放大 latent，交给独立的 FL2VA 采样器以 0.2 的降噪强度跑 Euler 3 步。本次缩短了测试时长，输出为 1344 × 768、56 帧。 |
+
+#### Ideogram 4.6 · 单图编辑与多图合成
+
+| 工作流 | 输入图 | 实测结果 |
+|---|:---:|:---:|
+| [单图编辑](example_workflows/Tela%20Ideogram%20Image%20Edit.json)<br>更换纸杯颜色和图案<br>736 × 736 | <img src="assets/examples/cup-input.webp" alt="咖啡店里，女孩手持纯黄色纸杯" width="290"> | <img src="assets/examples/cup-ideogram.webp" alt="纸杯改为蓝底白色雏菊图案，这张图也用于上方 Viggle Edit 的首帧" width="290"> |
+| [多图合成](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)<br>用三张图布置客厅<br>1344 × 768 | <img src="assets/examples/room-input.webp" alt="空房间" width="180"><br><img src="assets/examples/sofa-input.webp" alt="皮沙发" width="88"> <img src="assets/examples/table-input.webp" alt="橡木桌" width="88"> | <img src="assets/examples/room-composite.webp" alt="沙发靠右墙摆放，木桌放在地毯上的客厅" width="406"> |
+
+以上均为本地实跑结果，视频预览已缩小并转为 12 fps 无声循环动图。链接指向示例工作流，运行时请换成自己的素材和提示词。部分实测调整了尺寸、时长或放大模型，具体设置见各条说明。
 
 ### 核心功能
 

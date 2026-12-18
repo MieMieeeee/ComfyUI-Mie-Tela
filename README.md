@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.24 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.24)
 
-**Plugin version 0.23.0** · 2026-12-18
+**Plugin version 0.23.1** · 2026-12-18
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -15,6 +15,8 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 [Examples](#generated-examples) · [Spectral results](#spectral-performance-and-visual-comparison) · [H3 starter workflows](#which-workflow-should-i-start-with) · [More models and standalone upscaling](#more-models-and-standalone-upscaling) · [Windows installation](#install-on-windows) · [Linux installation](#install-on-linux)
 
 **New Windows and Linux installations default to Tela v0.5.24 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
+
+**New in 0.23.1** · [Six more examples](#generated-examples) show four H3 videos and two Ideogram edits with their input images. Nodes and workflows are unchanged.
 
 ## Changes in 0.23.0 · Five new workflows for Tela v0.5.24
 
@@ -42,7 +44,24 @@ The source clip is on the left. The result on the right uses the same clip and a
 | ![Original yellow cup on the left and edited blue cup with white flowers on the right](assets/viggle-edit.webp) | ![A small robot reaches for a firefly in a field of daisies](assets/fasth3-firefly.webp) |
 | [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) changed the yellow cup in the first frame to a blue cup with white flowers. Viggle Edit used that image as a pin at frame 0. The cup stays blue as it moves, though the flower pattern changes. | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) turned a daytime scene into a moonlit meadow. Ref2VA V2 used the edited image with FastH3 Omni and eight Euler steps to animate the robot chasing a firefly. |
 
-These previews come from local renders. They are downscaled, silent loops at 12 fps. Open the linked example workflows and select your own input files.
+#### H3 · References, continuation and upscaling
+
+| [RefMod · Reuse a saved reference](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · Generate and upscale](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
+|---|---|
+| ![A red and yellow tram approaches and passes the camera on a narrow street](assets/examples/refmod-tram.webp) | ![A woman in a white dress turns and walks toward a sunlit courtyard](assets/examples/refvsr-garden.webp) |
+| The tram comes from a saved `tram.safetensors` reference. Ref2VA used Pika 6 with no frame pins. Try your own RefMod file and change the subject in the prompt. | Ref2VA generated the courtyard at 960 × 544 in 20 Euler steps. In the same task, RefVSR doubled the resolution to 1920 × 1088 and refined the result for two steps at denoise 0.5. |
+| **[Segment · Continue across three clips](example_workflows/Tela%20Segment%20Continuation.json)** | **[Two Stage · Refine an existing latent](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)** |
+| ![A boy with a green backpack walks past rows of bread and doughnuts](assets/examples/segment-bakery.webp) | ![A tabby turns from the window to look at the camera](assets/examples/two-stage-cat.webp) |
+| Follow the boy’s stride as the bakery display changes. Each continuation reused 39 frames of video and audio history. The assembled clip runs for 294 frames (12.25 s) at 672 × 384. | Ref2VA generated the cat with Pika 6. The LMS upscaler enlarged the latent, then a separate FL2VA sampler ran three Euler steps at denoise 0.2. This shorter test produced 56 frames at 1344 × 768. |
+
+#### Ideogram 4.6 · From references to a finished image
+
+| Workflow | Input images | Result |
+|---|:---:|:---:|
+| [Image Edit](example_workflows/Tela%20Ideogram%20Image%20Edit.json)<br>Change the cup’s color and pattern<br>736 × 736 | <img src="assets/examples/cup-input.webp" alt="A woman holding a plain yellow cup in a café" width="290"> | <img src="assets/examples/cup-ideogram.webp" alt="The same café scene with a blue cup and a white daisy, used as the first frame for Viggle Edit above" width="290"> |
+| [Multi-Image Composition](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)<br>Furnish an empty room<br>1344 × 768 | <img src="assets/examples/room-input.webp" alt="Empty room" width="180"><br><img src="assets/examples/sofa-input.webp" alt="Leather sofa" width="88"> <img src="assets/examples/table-input.webp" alt="Oak table" width="88"> | <img src="assets/examples/room-composite.webp" alt="Furnished room with the sofa along the right wall and the table on a rug" width="406"> |
+
+All previews come from local runs. Videos are downscaled, silent loops at 12 fps. The links open workflow templates. Use your own inputs and prompts. The runs shown here also used custom sizes, durations or upscalers where noted.
 
 ### Key Features
 
