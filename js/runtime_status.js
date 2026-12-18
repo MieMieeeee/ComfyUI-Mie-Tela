@@ -220,6 +220,8 @@ function showProgress(panel, event) {
         rollback: "Restoring the previous Tela version…",
         media_extract: "Extracting ffmpeg and ffprobe…",
         media_verify: "Testing ffmpeg and ffprobe…",
+        publish_retry: "Windows blocked the folder move. Retrying…",
+        publish_copy: "Copying files and verifying SHA-256 checksums…",
     };
     panel.progress.removeAttribute("value");
     if (event.phase === "download" || (event.phase === "extract" && event.received != null)) {
@@ -380,7 +382,7 @@ async function checkRuntime(node, action = "check", build, file) {
         const panel = setState(node, "error", media ? "FFmpeg installation failed" : `Runtime ${action} failed`, String(reason));
         if (media && panel.mediaLink.hasAttribute("href")) {
             panel.media.hidden = panel.mediaActions.hidden = false;
-            panel.mediaStatus.textContent = "Retry or import the original archive for this server.";
+            panel.mediaStatus.textContent = "Check the error above before retrying installation.";
             node.setSize([node.size[0], node.computeSize()[1]]);
         }
     } finally {

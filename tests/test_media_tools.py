@@ -11,6 +11,7 @@ import zipfile
 from _comfy_stubs import load_plugin_module
 
 media = load_plugin_module("media_tools")
+installer = load_plugin_module("install")
 
 
 class MediaToolsTest(unittest.TestCase):
@@ -66,6 +67,10 @@ class MediaToolsTest(unittest.TestCase):
             self.assertEqual(probe.call_count, 3)
             self.assertFalse(status["ready"])
             self.assertIsNotNone(status["package"])
+            manual = self.root / ".runtime/ffmpeg/bin"
+            override = self.put(manual, "ffmpeg")
+            self.assertEqual(media.media_status(self.root)["paths"]["ffmpeg"], override)
+            Path(override).unlink()
             managed = self.root / ".runtime/ffmpeg" / status["package"]["folder"] / "bin"
             fixed = self.put(managed, "ffmpeg")
             self.assertTrue(media.media_status(self.root)["ready"])
@@ -161,6 +166,42 @@ class MediaToolsTest(unittest.TestCase):
                         media.install_tools(self.root, events.append, archive=file)
                     self.assertEqual(ffprobe.read_bytes(), b"custom")
                     self.assertEqual(manifest.read_bytes(), b"{}")
+
+    def test_windows_rename_denied_for_import_and_download(self):
+        denied = PermissionError("Access denied")
+        denied.winerror = 5
+        with patch.object(media.sys, "platform", "win32"):
+            pkg = media.package()
+            file = self.root / pkg["name"]
+            with zipfile.ZipFile(file, "w") as archive:
+                for name in media.tool_files():
+                    archive.writestr(pkg["folder"] + "/" + name, name.encode())
+            pkg.update(size=file.stat().st_size, sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+            for mode in ("import", "download", "blocked"):
+                root = self.root / mode
+                target = root / ".runtime/ffmpeg" / pkg["folder"]
+                events = []
+                with (self.subTest(mode=mode), patch.object(media, "package", return_value=pkg),
+                      patch.object(media, "probe_tool", return_value=None),
+                      patch.object(media, "download_archive", side_effect=lambda url, p, *a, **kw: p.write_bytes(file.read_bytes())),
+                      patch.object(installer, "sleep"), patch.object(Path, "rename", side_effect=denied) as move):
+                    if mode == "blocked":
+                        with patch.object(installer, "copy_verified_directory", side_effect=denied), \
+                             self.assertRaisesRegex(RuntimeError, "ffmpeg.exe and ffprobe.exe") as caught:
+                            media.install_tools(root, events.append, archive=file)
+                        self.assertIn(str(target.parent / "bin"), str(caught.exception))
+                        self.assertFalse(target.exists())
+                        continue
+                    media.install_tools(root, events.append, archive=file if mode == "import" else None)
+                    self.assertGreater(move.call_count, 1)
+                    self.assertEqual(events[-1]["phase"], "publish_copy")
+                    for name in media.tool_files():
+                        self.assertEqual((target / name).read_bytes(), name.encode())
+                    self.assertTrue((target / media.MANIFEST).is_file())
+                    self.assertEqual(set(media.resolve_tools(root)), set(media.TOOLS))
+                    (target / media.COPY_PENDING).touch()
+                    self.assertEqual(media.resolve_tools(root), {})
+                    self.assertFalse(list(target.parent.glob("install-*")))
 
     def test_short_download_does_not_install_or_run_tools(self):
         def truncated(url, path, on_progress, **kwargs):

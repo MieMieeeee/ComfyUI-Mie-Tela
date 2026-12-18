@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.24 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.24)
 
-**Plugin version 0.23.1** · 2026-12-18
+**Plugin version 0.23.2** · 2026-12-18
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -15,6 +15,8 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 [Examples](#generated-examples) · [Spectral results](#spectral-performance-and-visual-comparison) · [H3 starter workflows](#which-workflow-should-i-start-with) · [More models and standalone upscaling](#more-models-and-standalone-upscaling) · [Windows installation](#install-on-windows) · [Linux installation](#install-on-linux)
 
 **New Windows and Linux installations default to Tela v0.5.24 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
+
+**Fixed in 0.23.2** · When Windows blocks a folder move during FFmpeg or Tela installation, the plugin retries, then copies and verifies each file. [Issue #17](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/17) includes manual setup instructions for read-only folders.
 
 **New in 0.23.1** · [Six more examples](#generated-examples) show four H3 videos and two Ideogram edits with their input images. Nodes and workflows are unchanged.
 
@@ -557,6 +559,8 @@ When tools are missing on Windows or Linux x86_64, choose one of the following a
 - **Import FFmpeg…** uploads an original archive from your browser. Match the **ComfyUI server** platform ([Windows ZIP](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip) · [Linux TAR.XZ](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz)). Repacking changes the SHA-256 digest. Use **Update Tela** separately to install the Tela runtime.
 
 Both paths verify SHA-256 and test both tools before installing under the plugin’s `.runtime/ffmpeg/` directory. The tools survive Tela version changes and leave the system PATH untouched. For manual setup, place both binaries in `.runtime/ffmpeg/bin/` and grant execute permission on Linux. The plugin checks absolute `TELA_FFMPEG` and `TELA_FFPROBE` overrides first, followed by the server PATH, the Tela executable directory and plugin-managed tools. Keep the standard filenames for older Tela builds. Restart ComfyUI after changing system environment variables manually.
+
+If Windows blocks a directory move, the installer retries, then copies the files into a new directory and verifies each SHA-256 checksum. This applies to both FFmpeg and Tela. If access is still denied, check that the ComfyUI account can write and delete files there. You can also copy `ffmpeg.exe` and `ffprobe.exe` from the archive directly into the plugin’s `.runtime/ffmpeg/bin/` folder and click **Check Runtime**. For a read-only plugin folder, use a local directory, set the two overrides above and restart ComfyUI.
 
 ## Update Tela
 

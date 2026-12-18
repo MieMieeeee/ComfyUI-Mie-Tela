@@ -659,6 +659,73 @@ class RuntimeInstallTest(unittest.TestCase):
             self.assertTrue(manual.is_file())
             self.assertIn(str(manual), stderr.getvalue())
 
+    def test_windows_copy_fallback_installs_the_entire_verified_runtime(self):
+        data = self.bundle("nested/extra.txt")
+        release = self.release(data)
+        denied = PermissionError("locked")
+        denied.winerror = 32
+        with tempfile.TemporaryDirectory() as folder, patch.object(install, "sleep"), \
+             patch.object(pathlib.Path, "rename", side_effect=denied):
+            root = pathlib.Path(folder)
+            file = root / release["name"]
+            file.write_bytes(data)
+            events = []
+            target = install.install_runtime(root / ".runtime", release, offline_archive=file,
+                                             verify=lambda *_: 2, on_progress=events.append)
+            self.assertTrue(install.is_complete(target))
+            self.assertEqual((target / "nested/extra.txt").read_bytes(), b"outside")
+            self.assertTrue((target / install.INSTALLED_RELEASE).is_file())
+            self.assertFalse((target / install.COPY_PENDING).exists())
+            self.assertIn("publish_copy", [e["phase"] for e in events])
+            self.assertFalse(file.exists())
+
+    def test_copy_failure_keeps_active_selection_and_offline_package(self):
+        data = self.bundle()
+        release = self.release(data)
+        denied = PermissionError("denied")
+        denied.winerror = 5
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            runtime = root / ".runtime"
+            install.activate_runtime(runtime, "v0.4.7", "v0.4.6")
+            old = install.runtime_selection(runtime)
+            file = root / release["name"]
+            file.write_bytes(data)
+            target = install.runtime_directory(runtime, release)
+            real_hash = install.archive_sha256
+
+            def corrupt(path):
+                if path.is_relative_to(target):
+                    self.assertFalse(install.is_complete(target, (path.relative_to(target),)))
+                    return "bad"
+                return real_hash(path)
+
+            with (patch.object(install, "load_runtime_release", return_value=release),
+                  patch.object(install, "detect_cuda_driver_version", return_value=None),
+                  patch.object(pathlib.Path, "rename", side_effect=denied),
+                  patch.object(install, "sleep"), patch.object(install, "archive_sha256", side_effect=corrupt),
+                  self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch after copying")):
+                install.update_runtime(root, verify=lambda *_: 2)
+            self.assertEqual(old, install.runtime_selection(runtime))
+            self.assertFalse(target.exists())
+            self.assertEqual(file.read_bytes(), data)
+
+    def test_copy_never_merges_with_existing_directory_or_retries_unrelated_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stage = pathlib.Path(folder) / "stage"
+            stage.mkdir()
+            target = stage.with_name("target")
+            target.mkdir()
+            existing = target / "local.txt"
+            existing.write_bytes(b"custom")
+            with self.assertRaises(FileExistsError):
+                install.copy_verified_directory(stage, target)
+            self.assertEqual(existing.read_bytes(), b"custom")
+            with patch.object(pathlib.Path, "rename", side_effect=OSError("other")) as move, \
+                 self.assertRaisesRegex(OSError, "other"):
+                install.publish_directory(stage, target.with_name("other"))
+            move.assert_called_once()
+
     def test_install_retries_temporary_windows_directory_lock(self):
         data = self.bundle()
         release = self.release(data)

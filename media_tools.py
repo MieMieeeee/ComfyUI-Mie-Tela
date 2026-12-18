@@ -13,7 +13,7 @@ import time
 from tempfile import TemporaryDirectory
 import zipfile
 
-from .install import archive_sha256, download_archive
+from .install import COPY_PENDING, archive_sha256, download_archive, publish_directory, windows_access_error
 
 TOOLS = ("ffmpeg", "ffprobe")
 SOURCE = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/"
@@ -46,11 +46,12 @@ def resolve_tools(root, executable=None):
     if sys.platform == "linux":
         folders.append(Path.home() / ".local" / "bin")
     home = root / ".runtime" / "ffmpeg"
-    folders.append(home / "bin")
+    plugin_dirs = [home / "bin"]
     pkg = package()
     managed = home / pkg["folder"] / "bin" if pkg else None
-    if managed:
-        folders.append(managed)
+    if managed and not (managed.parent / COPY_PENDING).exists():
+        plugin_dirs.append(managed)
+    folders.extend(plugin_dirs)
     paths = {}
     for tool in TOOLS:
         override = os.environ.get("TELA_" + tool.upper())
@@ -60,12 +61,16 @@ def resolve_tools(root, executable=None):
         for directory in folders:
             path = directory / filename(tool)
             if path.is_file() and os.access(path, os.X_OK):
-                # An unusable binary earlier on PATH must not shadow a verified repair.
-                if managed and directory != managed:
-                    fallback = managed / filename(tool)
-                    if (fallback.is_file() and checked_tool(tool, str(path))
-                            and not checked_tool(tool, str(fallback))):
+                # A broken PATH entry must not shadow a manual or managed repair.
+                for candidate in plugin_dirs:
+                    fallback = candidate / filename(tool)
+                    if candidate == directory or not fallback.is_file():
+                        continue
+                    if not checked_tool(tool, str(path)):
+                        break
+                    if not checked_tool(tool, str(fallback)):
                         path = fallback
+                        break
                 paths[tool] = str(path)
                 break
     return paths
@@ -194,18 +199,24 @@ def retire_previous(home, current):
             continue
 
 
-def publish_tools(stage, target):
+def publish_tools(stage, target, on_progress=None):
     hashes = {name: archive_sha256(stage / name) for name in tool_files()}
     manifest = stage / MANIFEST
     manifest.write_text(json.dumps(hashes), encoding="utf8")
     if not target.exists():
-        stage.rename(target)
+        publish_directory(stage, target, on_progress)
         return
     # A user may have lost just ffprobe. Repair only missing files in a matching
     # managed build, without replacing existing binaries or touching manual installs.
     directories = (target, target / "bin")
-    if any(p.is_symlink() or getattr(p, "is_junction", lambda: False)() or not p.is_dir() for p in directories):
+    if (target / COPY_PENDING).exists():
+        raise RuntimeError(f"FFmpeg installation in progress or interrupted at {target}. "
+                           "If no installer is running, move this incomplete folder aside before retrying.")
+    if any(_linked(p) or not p.is_dir() for p in directories):
         raise RuntimeError(f"Check the existing FFmpeg installation at {target}.")
+    record = target / MANIFEST
+    if _linked(record):
+        raise RuntimeError(f"Check the existing FFmpeg installation record at {record}.")
     missing = []
     for name in tool_files():
         src, dest = stage / name, target / name
@@ -214,13 +225,35 @@ def publish_tools(stage, target):
         elif dest.is_symlink() or not dest.is_file() or archive_sha256(dest) != hashes[name]:
             raise RuntimeError(f"Existing file differs from the FFmpeg package. Check {dest}.")
     for src, dest in missing:
-        os.link(src, dest)  # Same filesystem, atomic, fails if a file appeared in the meantime.
+        try:
+            os.link(src, dest)
+        except OSError:
+            # Some Windows shares lack hard links. Windows rename also refuses to overwrite.
+            if os.name != "nt" or dest.exists() or _linked(dest):
+                raise
+            os.rename(src, dest)
     # All present files matched the verified package and missing files now point
     # to its staged copies. Publish the record last, including on pre-manifest builds.
-    manifest.replace(target / MANIFEST)
+    if not record.is_file() or record.read_bytes() != manifest.read_bytes():
+        manifest.replace(record)
 
 
 def install_tools(root, on_progress, *, archive=None):
+    try:
+        _install_tools(root, on_progress, archive=archive)
+    except OSError as error:
+        if not isinstance(error, PermissionError) and not windows_access_error(error):
+            raise
+        raise RuntimeError(media_permission_hint(root, error)) from error
+
+
+def media_permission_hint(root, error):
+    folder = root / ".runtime" / "ffmpeg" / "bin"
+    return (f"Access denied. Check folder permissions or manually place {filename('ffmpeg')} and "
+            f"{filename('ffprobe')} in {folder} on the ComfyUI server, then click Check Runtime. {error}")
+
+
+def _install_tools(root, on_progress, *, archive=None):
     pkg = package()
     if not pkg:
         raise RuntimeError("Automatic FFmpeg installation requires Windows or Linux x86_64.")
@@ -232,7 +265,7 @@ def install_tools(root, on_progress, *, archive=None):
                           f"Download {pkg['size'] / 1048576:.1f} MiB from FFmpeg-Builds on GitHub")
                          + " and install both tools in the plugin's .runtime/ffmpeg folder. System PATH stays unchanged.")))
     home.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=home, prefix="install-") as work:
+    with TemporaryDirectory(dir=home, prefix="install-", ignore_cleanup_errors=True) as work:
         stage = Path(work) / "tools"
         if archive is None:
             archive = Path(work) / pkg["name"]
@@ -251,6 +284,6 @@ def install_tools(root, on_progress, *, archive=None):
         for tool in TOOLS:
             if error := probe_tool(tool, str(stage / "bin" / filename(tool))):
                 raise RuntimeError(f"Cannot start {tool} on this host: {error}")
-        publish_tools(stage, target)
+        publish_tools(stage, target, on_progress)
         _probe_cached.cache_clear()
         retire_previous(home, target)

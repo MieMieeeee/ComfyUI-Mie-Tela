@@ -24,10 +24,11 @@ from .install import (
     approved_runtime_releases, cuda_build_error, detect_cuda_driver_version, format_cuda_driver_version,
     installed_runtimes, load_runtime_release, managed_runtime, previous_runtime, required_runtime_files,
     rollback_runtime, runtime_build, runtime_selection, update_runtime, verify_runtime,
+    discard_archive, windows_access_error,
     MANUAL_RUNTIME, activate_runtime, archive_sha256, install_runtime, runtime_catalog, runtime_key, write_selection,
 )
 from .nodes import normalize_prompt_model_paths
-from .media_tools import TOOLS, install_tools, media_status, package as media_package
+from .media_tools import TOOLS, install_tools, media_permission_hint, media_status, package as media_package
 from .residency import release_all_workers, residency_fallback_reason
 
 
@@ -357,7 +358,7 @@ def local_runtime_status(on_progress, *, action, archive=None):
             return check_runtime_status(on_progress)
     finally:
         if archive is not None:
-            archive.unlink(missing_ok=True)
+            discard_archive(archive)
 
 
 class ChangeCancelled(Exception):
@@ -451,7 +452,7 @@ def install_media_status(on_progress, archive=None):
         return check_runtime_status(on_progress)
     finally:
         if archive is not None:
-            archive.unlink(missing_ok=True)
+            discard_archive(archive)
 
 
 async def receive_archive(request, *, media=False):
@@ -487,11 +488,13 @@ async def receive_archive(request, *, media=False):
             _runtime_job = RuntimeJob("archive", operation)
         archive = None  # The job owns cleanup even if the browser disconnects.
     except (OSError, RuntimeError) as error:
-        return web.json_response({"status": str(error)}, status=400)
+        denied = isinstance(error, PermissionError) or windows_access_error(error)
+        status = media_permission_hint(root, error) if media and denied else str(error)
+        return web.json_response({"status": status}, status=400)
     finally:
         _receiving_archive = False
         if archive is not None:
-            archive.unlink(missing_ok=True)
+            discard_archive(archive)
     return await _runtime_job.stream(request, owner=True)
 
 

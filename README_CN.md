@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.24 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.24)
 
-**插件版本 0.23.1** · 2026-12-18
+**插件版本 0.23.2** · 2026-12-18
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -15,6 +15,8 @@
 [实测作品](#实测作品) · [频谱追踪实测](#spectral-实测效果) · [H3 工作流入门](#从哪份工作流开始) · [多模型与独立超分](#更多模型与独立超分) · [Windows 安装](#windows-安装) · [Linux 安装](#linux-安装)
 
 **Windows 和 Linux 新安装默认使用 Tela v0.5.24（cu128），也可选 cu134。** 更新插件会保留当前运行时。需要升级时，打开 **Tela Check Runtime → Update Tela**。[运行时清单](runtime_release.json)
+
+**0.23.2 修复** · 安装 FFmpeg 或 Tela 时，如果 Windows 拒绝移动目录，插件会先重试，再复制并逐个校验文件。插件目录只读时，参见 [Issue #17](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/17) 的手动安装说明。
 
 **0.23.1 更新** · [新增六组实测作品](#实测作品)，包括四条 H3 视频和两组 Ideogram 原图与结果对照。节点和工作流保持不变。
 
@@ -557,6 +559,8 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 - **Import FFmpeg…** 在浏览器中选择与 **ComfyUI 服务器** 匹配的原包（[Windows ZIP](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip) · [Linux TAR.XZ](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz)）。保持压缩包原样，重新打包会导致 SHA-256 校验失败。此处只导入 FFmpeg，Tela 本体仍用 **Update Tela** 安装。
 
 两种方式都会先校验 SHA-256，再验证两个程序。工具保存在插件的 `.runtime/ffmpeg/` 下，与 Tela 版本独立，不修改系统 PATH。也可手动将两个程序放进 `.runtime/ffmpeg/bin/`，Linux 需授予执行权限。查找时优先使用 `TELA_FFMPEG` 和 `TELA_FFPROBE` 指定的绝对路径，然后检查服务器 PATH、Tela 可执行文件所在目录和插件管理的目录。旧版 Tela 请保留工具标准文件名。手工修改系统环境变量后重启 ComfyUI。
+
+如果 Windows 拒绝移动安装目录，插件会先重试，再将文件复制到新目录并逐个校验 SHA-256。此处理同时适用于 FFmpeg 和 Tela。若仍提示拒绝访问，请检查运行 ComfyUI 的账户是否有目录写入和删除权限。也可把原包中的 `ffmpeg.exe` 和 `ffprobe.exe` 直接放到插件的 `.runtime/ffmpeg/bin/`，再点 **Check Runtime**。若插件目录只读，可将工具放在本机其他目录，设置上述两个环境变量并重启 ComfyUI。
 
 ## 更新 Tela
 
