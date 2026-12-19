@@ -660,6 +660,12 @@ class SamplerNodeTest(unittest.TestCase):
             sampler_node.sample_h3(**inputs)
             self.assertEqual(tuple(encode.call_args.kwargs["audio_references"]), (voice_a, voice_b))
             self.assertTrue(torch.equal(replay.call_args.kwargs["video_mask"].flatten(), latent["noise_mask"]))
+            unmasked = {"samples": latent["samples"]}
+            with self.assertRaisesRegex(ValueError, "Multiple standalone"):
+                sampler_node.sample_h3(**(inputs | {"samples": unmasked}))
+            with self.assertRaisesRegex(ValueError, "Keep Audio"):
+                sampler_node.sample_h3(**(inputs | {"samples": unmasked, "start_from": "empty latent",
+                                                   "source_audio": object()}))
             with self.assertRaisesRegex(ValueError, "input latent"):
                 sampler_node.sample_h3(**(inputs | {"start_from": "empty latent"}))
             with self.assertRaisesRegex(ValueError, "require Ref2VA"):

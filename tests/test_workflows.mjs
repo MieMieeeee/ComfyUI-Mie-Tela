@@ -6,6 +6,27 @@ import { runInNewContext } from "node:vm";
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 let extension;
 const app = { registerExtension(ext) { extension = ext; } };
+{
+    let refs;
+    runInNewContext(read("../js/ref2va_references.js").replace(/^import .*;$/gm, ""), {
+        app: { registerExtension(ext) { refs = ext; } }, queueMicrotask: fn => fn(),
+    });
+    for (const name of ["MieTelaRef2VAReferences", "MieTelaRef2VASampler", "MieTelaCreateRefMod"]) {
+        class Node {}
+        refs.beforeRegisterNodeDef(Node, { name });
+        const node = Object.assign(new Node(), {type: name, inputs: [
+            {name: "reference_audio", link: 1},
+            {name: "additional_reference_audio.audio_0", link: null},
+            {name: "additional_reference_audio.audio_1", link: 2},
+        ]});
+        node.onConfigure();
+        const prefix = name === "MieTelaCreateRefMod" ? "Audio " : "Reference Audio ";
+        assert.deepEqual(node.inputs.map(i => i.label), [prefix + 1, "Add Reference Audio", prefix + 2]);
+        node.inputs[0].link = null;
+        node.onConnectionsChange();
+        assert.equal(node.inputs[2].label, prefix + 1);
+    }
+}
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
 let migration;
 {

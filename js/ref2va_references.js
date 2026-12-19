@@ -41,11 +41,14 @@ function presentReferences(node) {
         input.label = input.link == null ? "Add Reference Picture" : prefix + (++connectedIndex);
     }
     audioSlots.sort((a, b) => a.index - b.index);
+    // A guide soundtrack can precede these clips in the model's <Audio N> tags.
+    const audioLabel = node.type === "MieTelaRef2VAReferences" || node.type === "MieTelaRef2VASampler"
+        ? "Reference Audio " : "Audio ";
     let nextAudio = 1;
     const hasAudio = audioSlots.some(({ input }) => input.link != null);
     for (const { input, index } of audioSlots) {
         if (index > 0) input.hidden = !hasAudio;
-        input.label = input.link == null ? "Add Reference Audio" : "Audio " + nextAudio++;
+        input.label = input.link == null ? "Add Reference Audio" : audioLabel + nextAudio++;
     }
     node.setDirtyCanvas?.(true, true);
 }

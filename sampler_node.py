@@ -181,15 +181,17 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
         return conditions, clip
 
     components = guide.get_components() if guide is not None else None
-    soundtrack = components.audio if components is not None and sound is None else None
-    vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
     sounds = audio_references or ((sound,) if sound is not None else ())
+    # Match native Ref2VA: only a single external clip replaces the soundtrack.
+    # With multiple clips, the paired guide audio occupies <Audio 1> before them.
+    soundtrack = components.audio if components is not None and len(sounds) != 1 else None
+    vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
     reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtrack is not None else None
     conditions = conditioner.execute(
         clip, prompt, width, height, frames, vae=vae, audio_vae=reference_vae,
         ref_images={f"ref_image_{i}": img for i, img in enumerate(pictures)},
         ref_videos={"ref_video_0": video_at_h3_fps(components)} if components is not None else None,
-        ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None and not sounds else None,
+        ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None else None,
         ref_audios={f"ref_audio_{i}": clip_audio for i, clip_audio in enumerate(sounds)} or None,
     ).args[0]
     return conditions, clip

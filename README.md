@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.24.2** · 2026-12-19
+**Plugin version 0.24.3** · 2026-12-19
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -16,13 +16,18 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 **New Windows and Linux installations default to Tela v0.5.25 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
 
+### Changes in 0.24.3 · Ref2VA audio numbering and H3 Image previews
+
+- Fixed [#19](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/19). With a guide soundtrack and two or three standalone clips, supported Ref2VA continuations now use the same audio tags as native generation. The soundtrack is `<Audio 1>` and the clips start at `<Audio 2>`. Keep the original prompt. If you lowered clip numbers specifically for Replay, restore the original numbers.
+- [H3 Image V2](example_workflows/Tela%20H3%20Image.json) now shows sampling previews when you enable **Live Preview** in **Tela Preview Settings**.
+
+<details>
+<summary>Earlier releases · 0.24.2 through 0.18.0</summary>
+
 ### Changes in 0.24.2 · Resume with a RefMod and try H3 Image with LCM
 
 - [Ref2VA RefMod Save and Resume](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json) uses the same character and voice references in both segments. Save the video and audio latents, restart ComfyUI and continue from the saved pair.
 - The four H3 Image examples now use LCM at 2048 × 2048. Try [generating a portrait](example_workflows/Tela%20H3%20Image.json) and [placing the same person in a new scene](example_workflows/Tela%20H3%20Image%20Reference.json). Node defaults and saved workflows are unchanged.
-
-<details>
-<summary>Earlier releases · 0.24.1 through 0.18.0</summary>
 
 ### Changes in 0.24.1 · Create and reuse RefMods
 
@@ -695,7 +700,7 @@ Select a model, a **Text Encoder**, a **Video VAE**, and an **Audio VAE**. For `
 - **LoRA application mode**. New nodes default to `auto`. For each stage, the plugin reads the base checkpoint’s Safetensors header and selects `fold` for recognized INT8 or BF16 models and `branch` for prequantized INT4, NVFP4 or unknown formats. It logs each automatic choice. This works for generation, refinement and still images. Saved manual choices stay unchanged. Select `ref` explicitly for reference-only adapters.
   - `fold` merges weights at load time. It can increase startup time but keeps [Tela’s fused INT8 kernels](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md#L592-L610) available. `branch` computes the LoRA separately during inference. The two modes can produce different results, so keep the original mode when reproducing a previous render.
 - **Images**. FL2VA uses **First Frame** and **Last Frame** for the opening and closing frames. In Ref2VA, connect **Add Reference Picture** to reveal the next socket, up to **nine** images. Connected images are numbered from `<Picture 1>` onward.
-- **Video and audio**. **Reference Video (Ref2VA)** takes one guide, referenced as `<Video 1>`. The sampler reads the frame rate from a `VIDEO` input and converts the guide to 24 fps. For VideoHelperSuite `IMAGE` batches, set **force_rate** to 24 when loading footage at another frame rate. **Reference Audio (Ref2VA)** requires a picture or guide video. With a Tela ABI 5 runtime in `empty latent` mode, connect the first clip to reveal sockets for up to three standalone references. With images alone, they map to `<Audio 1>` through `<Audio 3>` in socket order. One external clip replaces the guide video's soundtrack. With multiple external clips, a retained guide soundtrack can take the first audio number.
+- **Video and audio**. **Reference Video (Ref2VA)** takes one guide, referenced as `<Video 1>`. The sampler reads the frame rate from a `VIDEO` input and converts the guide to 24 fps. For VideoHelperSuite `IMAGE` batches, set **force_rate** to 24 when loading footage at another frame rate. **Reference Audio (Ref2VA)** requires a picture or guide video. With a Tela ABI 5 runtime in `empty latent` mode, connect the first clip to reveal sockets for up to three standalone references. With images alone, they map to `<Audio 1>` through `<Audio 3>` in socket order. One external clip replaces the guide video's soundtrack. The **Reference Audio** labels count connected clips. With two or three clips and a guide soundtrack, the model assigns `<Audio 1>` to the soundtrack and `<Audio 2>` onward to the clips, including in single-render continuation. Without a soundtrack, clip numbering starts at `<Audio 1>`. Ordinary unmasked second-pass refinement still accepts only one standalone clip.
 - **Ref2VA frame locks**. Connect **First Frame (Ref2VA)** or **Last Frame (Ref2VA)** on the original sampler, or **First Frame** and **Last Frame** on **Tela Ref2VA References** for V2. In `empty latent` mode, Tela pins the supplied endpoints after the ordinary reference pictures. The nine-picture limit applies to ordinary references, and their `<Picture 1>` onward numbering stays the same. You can also connect a guide video or select an existing **Persona Pack** by name or path. First-pass frame locks require Tela v0.5.1 or newer. Use v0.5.8 or newer to combine them with ordinary reference pictures in the first pass. In `input latent` mode, ComfyUI adds the endpoints as H3 guides alongside the ordinary references. **Persona Pack** applies only to first-pass generation with frame locks.
 - **Keep Audio**. In `empty latent` mode, both FL2VA and Ref2VA use this socket for a fixed soundtrack. Disconnect it to generate audio from multiple standalone references. In `input latent` mode, both samplers ignore this socket.
 
