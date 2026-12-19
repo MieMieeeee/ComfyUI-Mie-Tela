@@ -90,7 +90,7 @@ class TelaRefModOptions(io.ComfyNode):
     def define_schema(cls):
         return settings_schema("MieTelaRefModOptions", "Tela RefMod Options", [
             io.Combo.Input("refmod", options=["none", *filenames()], default="none",
-                           tooltip="Ref2VA empty latent. Select a file in models/refmods to add a row. Choose none to remove it."),
+                           tooltip="Ref2VA generation, refinement or continuation. Select a file in models/refmods to add a row. Choose none to remove it."),
             io.Float.Input("strength", default=1.0, min=0.0, max=1.0, step=0.01,
                            tooltip="0 skips this file. 1 applies full strength."),
             io.Int.Input("copies", default=1, min=1, max=10, step=1,

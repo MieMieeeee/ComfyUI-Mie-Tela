@@ -26,6 +26,27 @@ if "aiohttp" not in sys.modules:
 
 
 class RuntimeUpdateStreamTest(unittest.IsolatedAsyncioTestCase):
+    async def test_refmod_info_resolves_only_catalog_entries(self):
+        runtime = load_plugin_module("runtime_node")
+        ref = load_plugin_module("refmod_options")
+        replay = load_plugin_module("refmod_replay")
+        expected = dict(image=1, audio=1, video=0)
+        with patch.object(ref, "filenames", return_value=["dir/白猫.safetensors"]), \
+                patch.object(ref.folder_paths, "get_full_path_or_raise", return_value="cat.safetensors") as resolve, \
+                patch.object(replay, "file_counts", return_value=expected) as counts:
+            async def fetch(name):
+                response = await runtime.refmod_info_endpoint(types.SimpleNamespace(query={"file": name}))
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                return json.loads(response.text)
+
+            for name in ("none", None, "cat.safetensors", "../cat.safetensors", "/tmp/cat.safetensors"):
+                self.assertIsNone(await fetch(name))
+            resolve.assert_not_called()
+            self.assertEqual(await fetch(r"dir\白猫.safetensors"), expected)
+            resolve.assert_called_once_with("refmods", "dir/白猫.safetensors")
+            counts.side_effect = ValueError("bad file")
+            self.assertIsNone(await fetch("dir/白猫.safetensors"))
+
     async def test_build_choices_report_incompatible_driver_before_update(self):
         runtime_node = load_plugin_module("runtime_node")
         catalog = {"version": "v0.5.18", "older": [{"version": "v0.5.18", "cuda": "cu134"}]}
@@ -150,7 +171,7 @@ class RuntimeNodeTest(unittest.TestCase):
             "TelaRender", "TelaH3Sampler", "TelaPikaLatent", "TelaRefineLatent", "TelaImage",
             "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models",
             "TelaRuntimeSettings", "TelaWindowSettings", "TelaPreviewSettings", "TelaGuidanceSettings", "TelaSpectralSettings",
-            "TelaFL2VAReferences", "TelaRefModOptions",
+            "TelaFL2VAReferences", "TelaRefModOptions", "TelaCreateRefMod",
             "TelaStepCacheSettings", "TelaIdeogramCanvasV2", "TelaRefVSRSettings", "TelaRefVSRVideo", "TelaVideoEncodingOptions",
             "TelaRef2VAReferences", "TelaRef2VAFramePins", "TelaRef2VATailPins", "TelaJoinH3Segments", "TelaPrepareContinuation",
             "TelaSegmentSamplerV1", "TelaDriftControl", "TelaContinuationSettings", "TelaNativeUpscaleSettings",
@@ -160,10 +181,12 @@ class RuntimeNodeTest(unittest.TestCase):
     def test_register_routes_is_idempotent(self):
         runtime_node = load_plugin_module("runtime_node")
         post = Mock(side_effect=lambda _path: (lambda fn: fn))
-        fake_server = types.SimpleNamespace(routes=types.SimpleNamespace(post=post), add_on_prompt_handler=Mock())
+        get = Mock(side_effect=lambda _path: (lambda fn: fn))
+        fake_server = types.SimpleNamespace(routes=types.SimpleNamespace(post=post, get=get), add_on_prompt_handler=Mock())
         runtime_node.register_routes(fake_server)
         runtime_node.register_routes(fake_server)
         post.assert_called_once_with("/mie/tela/check-runtime")
+        get.assert_called_once_with("/mie/tela/refmod-info")
         fake_server.add_on_prompt_handler.assert_called_once_with(runtime_node.normalize_prompt_model_paths)
 
     def test_shared_runtime_is_authoritative_and_read_only(self):

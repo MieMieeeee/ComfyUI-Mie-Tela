@@ -469,9 +469,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
-    if refmod_entries and (model_type != "Ref2VA" or start_from != "empty latent"):
-        raise ValueError("Connect Tela RefMod Options to Ref2VA with Start From = empty latent. "
-                         "Use a separate options branch for input latent refinement and continuation replay.")
+    if refmod_entries and model_type != "Ref2VA":
+        raise ValueError("Connect Tela RefMod Options to Ref2VA. FL2VA does not support RefMods.")
     split_steps = None
     if native_upscale:
         if start_from != "empty latent" or denoise != 1.:
@@ -631,6 +630,13 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                                audio_vae=audio_vae, audio_latent=generated_audio,
                                vae_cache=vae_cache, decode_images=decode_images)
 
+    # Replay bypasses Tela's reference encoder. Validate files before loading CLIP.
+    if refmod_entries:
+        from .refmod_replay import replay_blocks
+        blocks = replay_blocks(refmod_entries)
+        logger.info("Tela Ref2VA replay: %d RefMod entries, %d reference blocks.", len(refmod_entries), len(blocks))
+    else:
+        blocks = []
     positive, clip = encode_conditions(model_type, geometry, prompt, first, last_frame, pictures,
                                        reference_video, reference_audio,
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
@@ -639,6 +645,9 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         logger.info("Persona Pack applies to empty latent generation with locked frames. Input latent refinement ignores it.")
     if locked:
         positive = add_frame_guides(positive, geometry, lock_first, lock_last, video_vae=video_vae, vae_cache=vae_cache)
+    if blocks:
+        positive = [[text, {**meta, "minimax_refs": [*(meta.get("minimax_refs") or ()), *blocks]}]
+                    for text, meta in positive]
     if audio_history_steps:
         # The input contains just the audio prefix. Decode after the joint replay.
         out_audio = None

@@ -36,6 +36,7 @@ TELA_MODEL_FIELDS = {
     "MieTelaRender": {**SAMPLER_MODEL_FIELDS, "lora": "loras"},
     "MieTelaAddLoRA": {"lora": "loras"},
     "MieTelaRefModOptions": {"refmod": "refmods"},
+    "MieTelaCreateRefMod": {"video_vae": "vae", "audio_vae": "vae"},
     "MieTelaRefVSRSettings": {"upscale_model": "latent_upscale_models"},
     "MieTelaImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders",
                      "image_vae": "vae", "video_vae": "vae"},

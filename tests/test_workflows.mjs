@@ -126,6 +126,36 @@ for (const file of graphs) {
     const isCrush = file === "Tela Ref2VA Crush Spectral Pika V2.json";
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
+    if (file === "Tela Create RefMod.json") {
+        const find = type => graph.nodes.find(n => n.type === type);
+        const create = find("MieTelaCreateRefMod");
+        const source = key => nodes.get(graph.links.find(l => l[0] === create.inputs.find(p => p.name === key).link)[1]);
+        assert.equal(source("reference_images.ref_image_0"), find("ResizeImageMaskNode"));
+        assert.equal(source("reference_audio"), find("LoadAudio"));
+        assert.deepEqual(create.widgets_values, Object.values(create.widgets_values_named));
+        assert.deepEqual(create.outputs.map(o => o.name), ["options", "filename"]);
+        assert.match(find("MarkdownNote").widgets_values[0], /中文[\s\S]+English/);
+    }
+    if (file === "Tela Ref2VA RefMod Two Stage V2.json") {
+        const samplers = graph.nodes.filter(n => n.type === "MieTelaRef2VASamplerV2");
+        const first = samplers.find(n => n.widgets_values_named.start_from === "empty latent");
+        const second = samplers.find(n => n.widgets_values_named.start_from === "input latent");
+        const source = (node, name, slot = 0) => {
+            const id = node.inputs.find(input => input.name === name).link;
+            const edge = graph.links.find(link => link[0] === id);
+            assert.equal(edge[2], slot, name);
+            return nodes.get(edge[1]);
+        };
+        const refs = source(first, "options");
+        assert.equal(refs.type, "MieTelaRefModOptions");
+        assert.equal(source(second, "options"), refs);
+        const upscale = source(second, "samples");
+        assert.equal(upscale.type, "MiniMaxH3LatentUpscaleWithModel");
+        assert.equal(source(upscale, "samples", 3), first);
+        const video = graph.nodes.find(n => n.type === "CreateVideo");
+        assert.equal(source(video, "audio", 1), first);
+        assert.equal(source(video, "images", 2), second);
+    }
     if (file === "Tela Segment Save and Resume.json") {
         const byType = (type, mode) => graph.nodes.filter(n => n.type === type && n.mode === mode);
         const upstream = (n, input, slot = 0) => {
@@ -441,7 +471,9 @@ extension.afterConfigureGraph();
 for (const widget of widgets) assert.equal(widget.value, widget.options.values[0]);
 
 // The original three widgets stay in place. Only extra_loras persists the dynamic rows.
-runInNewContext(read("../js/lora_rows.js").replace(/^import .*;$/gm, ""), { app });
+const lookups = [];
+const infoApi = { fetchApi: url => new Promise(resolve => lookups.push({url, resolve})) };
+runInNewContext(read("../js/lora_rows.js").replace(/^import .*;$/gm, ""), { app, api: infoApi });
 class LoRANode {
     inputs = [];
     size = [320, 120];
@@ -499,6 +531,7 @@ loader.edit("lora", "none");
 assert.equal(loader.get("strength_2").value, 0.4);
 assert.equal(loader.get("lora").value, "none");
 class RefModNode extends LoRANode {
+    addCustomWidget(widget) { this.widgets.push(widget); }
     widgets = [
         { name: "refmod", value: "none", options: { values: ["none", "a", "b", "c"] } },
         { name: "strength", value: 1, options: { min: 0, max: 1 } },
@@ -522,6 +555,36 @@ mods.onConfigure();
 assert.equal(mods.get("copies_2").value, 4);
 assert.equal(mods.get("refmod_3").value, "none");
 assert.equal(mods.get("refmod_4"), undefined);
+const summaryText = () => {
+    const fields = [];
+    const w = mods.get("refmod_summary");
+    assert.equal(w.serialize, false);
+    assert.equal(mods.widgets.at(-1), w);
+    w.draw({ save(){}, restore(){}, translate(){}, fillRect(){}, fillText(t){ fields.push(t); } }, mods, 320, 0);
+    return fields;
+};
+const reply = async (request, data) => {
+    request.resolve({ok: true, json: async () => data});
+    await new Promise(resolve => setImmediate(resolve));
+};
+const cat = {image: 1, audio: 1, video: 0};
+await reply(lookups.at(-2), cat);
+await reply(lookups.at(-1), {image: 0, audio: 0, video: 1});
+await reply(lookups[0], {image: 99, audio: 0, video: 0}); // late response before restore
+assert.deepEqual(summaryText().slice(-4), ["Total", 1, 1, 1]); // copies=4 does not change file contents
+mods.edit("refmod_2", "none");
+assert.deepEqual(summaryText(), ["Picture × 1", "Audio × 1", "Video × 0"]);
+mods.edit("refmod", "dir/a & b");
+assert(lookups.at(-1).url.endsWith("file=dir%2Fa%20%26%20b"));
+await reply(lookups.at(-1), null);
+assert.deepEqual(summaryText(), ["Unavailable"]);
+mods.inputs = [{name:"refmod", link:4}];
+mods.onConnectionsChange(1);
+assert.deepEqual(summaryText(), ["Linked input"]);
+mods.inputs = [];
+mods.edit("refmod", "none");
+assert.equal(mods.get("refmod_summary"), undefined);
+assert.equal(mods.get("extra_refmods").value, "[]");
 const ref = JSON.parse(read("../example_workflows/Tela Ref2VA Sampler V2.json"));
 const adapters = ref.nodes.filter(n => n.type === "MieTelaAddLoRA");
 assert.equal(adapters.length, 1);

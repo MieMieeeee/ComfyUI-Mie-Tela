@@ -72,15 +72,6 @@ def install_comfy_stubs():
     server.PromptServer = types.SimpleNamespace(instance=None)
     sys.modules.setdefault("server", server)
 
-    if "safetensors" not in sys.modules:
-        safetensors = types.ModuleType("safetensors")
-        safetensors_torch = types.ModuleType("safetensors.torch")
-        safetensors_torch.load_file = lambda path: {}
-        safetensors_torch.save_file = lambda data, path: None
-        safetensors.torch = safetensors_torch
-        sys.modules["safetensors"] = safetensors
-        sys.modules["safetensors.torch"] = safetensors_torch
-
     class _Input(dict):
         @property
         def id(self):

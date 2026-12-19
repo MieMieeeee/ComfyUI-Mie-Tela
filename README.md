@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.24.0** · 2026-12-19
+**Plugin version 0.24.1** · 2026-12-19
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -16,6 +16,15 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 **New Windows and Linux installations default to Tela v0.5.25 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
 
+### Changes in 0.24.1 · Create and reuse RefMods
+
+- [Create RefMod](example_workflows/Tela%20Create%20RefMod.json) saves pictures, video frames and audio in a reusable reference file.
+- [Tela RefMod Options](#create-and-reuse-a-refmod) shows picture, audio and video counts per file and in total. Existing workflows keep their connections.
+- Ref2VA now accepts RefMods for [independent refinement](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json) and segment continuation.
+
+<details>
+<summary>Earlier releases · 0.24.0 through 0.18.0</summary>
+
 ### Changes in 0.24.0 · Tela v0.5.25 compatibility
 
 - Existing workflows keep their settings. [Tela changed how chunked attention is calculated](https://github.com/sfumato-ai/tela/pull/458), including a fix for buzzing with Spark and Spectral. The same seed may produce different results after upgrading.
@@ -26,7 +35,7 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 **New in 0.23.1** · [Six more examples](#generated-examples) show four H3 videos and two Ideogram edits with their input images. Nodes and workflows are unchanged.
 
-## Changes in 0.23.0 · Five new workflows for Tela v0.5.24
+### Changes in 0.23.0 · Five new workflows for Tela v0.5.24
 
 Upgrade via **Tela Check Runtime → Update Tela**. Select your own files in the loader nodes. All five examples ran on Windows cu128. We also verified saved Spectral fixed schedules on Windows and Ubuntu under WSL2 with both cu128 and cu134. Existing workflows need no schedule edits.
 
@@ -39,59 +48,9 @@ Upgrade via **Tela Check Runtime → Update Tela**. Select your own files in the
 
 **Tela Video Encoding Options** selects `auto`, `h264_nvenc` or `libx264` for video files written directly by Tela. H3 samplers return image frames, so the downstream ComfyUI save node handles encoding.
 
-### Generated examples
-
-**[Viggle Remake Swap · Replace a character](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
-
-![Original dance on the left and a grey tabby following the same choreography on the right](assets/viggle-swap.webp)
-
-The source clip is on the left. The result on the right uses the same clip and a tabby reference image with Viggle Remake set to `swap`. Compare the timing of the crossed steps, hand gestures and raised feet. Watch how the slippers and keys move with the cat. The output is 512 × 896, 124 frames.
-
-| [Viggle Edit · Replace a prop](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | [FastH3 Omni · Animate a reference](example_workflows/Tela%20FastH3%20Omni%20V2.json) |
-|---|---|
-| ![Original yellow cup on the left and edited blue cup with white flowers on the right](assets/viggle-edit.webp) | ![A small robot reaches for a firefly in a field of daisies](assets/fasth3-firefly.webp) |
-| [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) changed the yellow cup in the first frame to a blue cup with white flowers. Viggle Edit used that image as a pin at frame 0. The cup stays blue as it moves, though the flower pattern changes. | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) turned a daytime scene into a moonlit meadow. Ref2VA V2 used the edited image with FastH3 Omni and eight Euler steps to animate the robot chasing a firefly. |
-
-#### H3 · References, continuation and upscaling
-
-| [RefMod · Reuse a saved reference](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · Generate and upscale](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
-|---|---|
-| ![A red and yellow tram approaches and passes the camera on a narrow street](assets/examples/refmod-tram.webp) | ![A woman in a white dress turns and walks toward a sunlit courtyard](assets/examples/refvsr-garden.webp) |
-| The tram comes from a saved `tram.safetensors` reference. Ref2VA used Pika 6 with no frame pins. Try your own RefMod file and change the subject in the prompt. | Ref2VA generated the courtyard at 960 × 544 in 20 Euler steps. In the same task, RefVSR doubled the resolution to 1920 × 1088 and refined the result for two steps at denoise 0.5. |
-| **[Segment · Continue across three clips](example_workflows/Tela%20Segment%20Continuation.json)** | **[Two Stage · Refine an existing latent](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)** |
-| ![A boy with a green backpack walks past rows of bread and doughnuts](assets/examples/segment-bakery.webp) | ![A tabby turns from the window to look at the camera](assets/examples/two-stage-cat.webp) |
-| Follow the boy’s stride as the bakery display changes. Each continuation reused 39 frames of video and audio history. The assembled clip runs for 294 frames (12.25 s) at 672 × 384. | Ref2VA generated the cat with Pika 6. The LMS upscaler enlarged the latent, then a separate FL2VA sampler ran three Euler steps at denoise 0.2. This shorter test produced 56 frames at 1344 × 768. |
-
-#### Ideogram 4.6 · From references to a finished image
-
-| Workflow | Input images | Result |
-|---|:---:|:---:|
-| [Image Edit](example_workflows/Tela%20Ideogram%20Image%20Edit.json)<br>Change the cup’s color and pattern<br>736 × 736 | <img src="assets/examples/cup-input.webp" alt="A woman holding a plain yellow cup in a café" width="290"> | <img src="assets/examples/cup-ideogram.webp" alt="The same café scene with a blue cup and a white daisy, used as the first frame for Viggle Edit above" width="290"> |
-| [Multi-Image Composition](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)<br>Furnish an empty room<br>1344 × 768 | <img src="assets/examples/room-input.webp" alt="Empty room" width="180"><br><img src="assets/examples/sofa-input.webp" alt="Leather sofa" width="88"> <img src="assets/examples/table-input.webp" alt="Oak table" width="88"> | <img src="assets/examples/room-composite.webp" alt="Furnished room with the sofa along the right wall and the table on a rug" width="406"> |
-
-All previews come from local runs. Videos are downscaled, silent loops at 12 fps. The links open workflow templates. Use your own inputs and prompts. The runs shown here also used custom sizes, durations or upscalers where noted.
-
-### Key Features
-
-- **Ideogram 4.6** for typography, single-picture edits and multi-picture composition.
-- **RelayVSR and SeedVR2** for standalone image and video upscaling.
-- **FastH3 Omni and Viggle Remake** for reference video generation, subject replacement and video edits.
-- **FL2VA** generates video with audio from text, a starting image or a pair of first and last frames.
-- **Ref2VA** combines up to nine reference images, one guide video and three independent audio references.
-- **Frame pins** guide specific moments in a Ref2VA clip with images placed at chosen frame numbers.
-- **Acceleration LoRAs** support six-step Pika sampling. Stack multiple adapters in one **Tela Add LoRA** node with independent strengths and application modes.
-- **Native and two-stage upscaling** let you upscale mid-sample or pass an upscaled AV Latent to a second model.
-- **Long video generation** supports automatic or manual windows and audio-video continuation with a new prompt per segment.
-- **Custom sampling** accepts ComfyUI samplers, schedulers and custom `SIGMAS` for supported Tela solvers.
-- **Performance controls** include Spark-H3 attention, model residency and separate VRAM and system RAM budgets.
-- **Live preview** shows one frame or a sequence of frames during first-pass sampling.
-- **MiniMax H3 Image** generates images from text and edits existing images with instructions.
-
-[Full capability matrix and runtime requirements](#capability-matrix)
-
 ### Changes in 0.22.1 · RefMod references
 
-[Tela RefMod Options](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) adds saved references to Ref2VA generation without locking frames. Select multiple files with independent strength and copy counts, connect a MiniMaxH3Mod loader, or combine both. Use the `empty latent` branch.
+[Tela RefMod Options](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) adds saved references to Ref2VA generation without locking frames. Select multiple files with independent strength and copy counts, connect a MiniMaxH3Mod loader, or combine both.
 
 ### Changes in 0.22.0 · Media tools and node controls
 
@@ -103,53 +62,7 @@ If you saved a development build's workflow after a reference link disappeared, 
 
 ### Changes in 0.21.0 · H3 spectral tracing
 
-**Tela Spectral Settings 🐑** starts sampling at lower latent resolution and returns to the target size for later steps. It requires [Tela v0.5.23](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23) or later. Existing workflows without this node omit the `spectral` parameter.
-
-- [FL2VA text to video](example_workflows/Tela%20FL2VA%20Spectral%20Pika%20V2.json) and [Ref2VA with one picture](example_workflows/Tela%20Ref2VA%20Spectral%20Pika%20V2.json) use six-step Pika, Spark and automatic spectral tracing. Choose a reference image before running Ref2VA.
-- [Crush · Ref2VA motion transfer](example_workflows/Tela%20Ref2VA%20Crush%20Spectral%20Pika%20V2.json) uses [Tela’s official scene](https://github.com/sfumato-ai/tela/blob/v0.5.23/docs/calibration/canonical_scenes.md#L47-L79). Save the [character sheet](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/refs/dama_sheet_final.png) and [guide video](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/guides/guide-crush-3s.mp4) in ComfyUI/input. The clip supplies motion and lip sync. Keep Audio preserves its soundtrack. Toggle Spectral on/off with seed 1489 at 736×1312, 73 frames.
-- [H3 text to image](example_workflows/Tela%20H3%20Image%20Spectral%20V2.json) connects the node between H3 Image Options and H3 Image V2.
-
-#### Wiring and modes
-
-Chain **Tela Spectral Settings 🐑** through `options` to the H3 sampler or image node. The modes map to [Tela’s spectral option](https://github.com/sfumato-ai/tela/blob/v0.5.24/docs/cli.md#L1101).
-
-| Mode | When to use it | Settings |
-|---|---|---|
-| `on` | Start here for automatic scaling | Tela decides when to switch. The noise threshold `delta` defaults to 0.01. With `min_scale = 0`, v0.5.23 starts at its default of 0.65 per side, rounded to the latent grid |
-| `fixed` | Compare different switch points | Try `0.65@0,1.0@2`. Steps start at 0. The first two steps run at 65% of the target width and height. The remaining four steps of a six-step run use full resolution |
-| `speed` / `speed fixed` | Automatic or manual reference scaling | Requires v0.5.24 or later. Use the same schedule format as `fixed`. Saved fixed schedules are translated for the selected runtime. |
-| `off` | Compare runs without rewiring | Explicitly sends `spectral=off`. Fix the seed and set control after generation to fixed before comparing |
-
-**Disconnect or bypass the node on older runtimes.** In tests on v0.5.20 and v0.5.22, all three modes returned `unknown option 'spectral'`, including `off`. You can also upgrade to v0.5.25 via **Tela Check Runtime → Update Tela**.
-
-- **Spectral or native upscaling?** Spectral adjusts the compute resolution during sampling without an upscaler model. For [Pika 4+2 native upscaling](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json), use the separate example. Tela rejects the two together.
-- **Refinement and continuation.** Connect Spectral only to the first pass or first segment. A three-segment audio and video continuation ran successfully with Spectral on the first segment and disconnected on the next two. Tela rejected both regular and dynamic video masks when Spectral was also connected to a continuation segment.
-- **Windowing and guidance.** Leave Window Frames at 0 and Force Single Pass off. A positive frame count or Force Single Pass sends an explicit window length, which conflicts with Spectral. Tela also rejects automatic windowing if the render actually uses multiple windows. You can keep the default linear guidance with SLG off. Zero-star, TCFG, positive CFG Norm strength and active SLG conflict with Spectral. See [Tela’s option checks](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/options.cpp#L981-L1007) and [request checks](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/dit_spectral.cpp#L160-L175). The plugin passes the settings through and reports Tela’s errors.
-
-#### Spectral performance and visual comparison
-
-**Left · Spectral off &nbsp; | &nbsp; Right · Spectral on** · Crush motion transfer · Fixed seed 1489
-
-![Crush with spectral tracing disabled on the left and enabled on the right](assets/spectral-crush.webp)
-
-This example uses [Sfumato AI’s original prompt](https://huggingface.co/datasets/sfumato-ai/tela-showcase/blob/main/canonical/prompts/01_dama_crush_ref2va.txt) unchanged and keeps the guide soundtrack. Compare the timing of the head turns, blinks and lip movements with the same character and motion references. The downscaled 12 fps preview is silent.
-
-We ran [Tela’s four test scenes](https://github.com/sfumato-ai/tela/pull/289#issuecomment-7754227621) on Windows V9 with an RTX 5080 16 GB and Tela v0.5.23 cu128. Each clip used Ref2VA INT8 ConvRot, Pika Flex at strength 1, six steps, Spark, 73 frames and 24 fps. After warming up each scene we fixed the inputs and seed, ran each setting once and alternated which setting ran first.
-
-| Scene | Output | DiT denoising, off → on | Full workflow, off → on |
-|---|---|---|---|
-| Crush | 736 × 1312 | 40.89 → 32.19 s | 53.42 → 40.52 s |
-| Night Car | 1120 × 864 | 41.00 → 32.93 s | 48.00 → 43.35 s |
-| Milan Café | 736 × 1024 | 20.31 → 16.41 s | 29.10 → 22.06 s |
-| Cara Bed Whisper | 736 × 1312 | 34.95 → 30.89 s | 42.27 → 42.66 s |
-| **Combined** | | **137.15 → 112.42 s (18.0% less time)** | **172.79 → 148.59 s (14.0% less time)** |
-
-DiT time isolates denoising more closely. Full workflow times include loading, cache effects, decoding and saving. For example, loading alone took 4.06 s with Spectral off and 0.87 s with it on for Crush. The last scene finished denoising sooner but took 0.39 s longer overall. These measurements cover a single run per setting on this machine. Motion, details and generated audio can change even at a fixed seed.
-
-Separate FL2VA tests on Windows cu134 received **TAEH3 Native** still and four-frame animated previews before and after the latent resolution changed. A separate Ubuntu WSL2 test ran FL2VA with spectral tracing through the plugin’s native worker and Linux cu128. It returned 56 frames at 672 × 384, 32 kHz stereo audio, and both video and audio latents. This worker test did not cover a full Linux ComfyUI installation or UI.
-
-<details>
-<summary>Earlier changes · 0.18.0 through 0.20.1</summary>
+Added H3 spectral tracing. [Workflows and wiring](#h3-spectral-tracing) · [Test results](#spectral-performance-and-visual-comparison)
 
 ### Changes in 0.20.1 · More models and standalone upscaling
 
@@ -192,10 +105,6 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 
 - **Tela Add LoRA 🐑** adds a new row when you select a file. Each adapter has its own application mode and a strength from −10 to 10. Set the strength to `0` to mute a row or select `none` to remove it.
 - [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) shows how to combine Pika and a character swap LoRA in one node. Existing workflows that chain nodes through `stack` still work.
-- [Ref2VA RefMod V2](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) reuses saved image, video and audio references without frame locks. Place RefMod `.safetensors` files in `ComfyUI/models/refmods/`, refresh and select a file in **Tela RefMod Options**. Bring your own RefMod and replace the tram in the example prompt.
-  - Selecting a file adds a row. Choose `none` to remove it. Set `strength` from 0 to 1 (0 skips the row) and `copies` from 1 to 10. Each copy uses more reference tokens.
-  - Optionally connect the `mods` output of [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) **Load H3 RefMods** or **Load H3 RefMod Axis** to `refmods`. Each node appends the loader's selected members first, followed by its own files. Duplicate references stack. Direct file selection works without the third-party plugin.
-  - Chain `options` into **Tela Ref2VA Sampler V2** for `empty latent` generation, including native upscale. Branch off before this node for separate refinement or continuation replay. Legacy **Persona Pack** still applies only to generation with locked frames.
 
 ### Changes in 0.18.2
 
@@ -214,6 +123,57 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 [Windows results and recommendations](#windows-results-and-recommendations)
 
 </details>
+
+### Generated examples
+
+**[Viggle Remake Swap · Replace a character](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
+
+![Original dance on the left and a grey tabby following the same choreography on the right](assets/viggle-swap.webp)
+
+The source clip is on the left. The result on the right uses the same clip and a tabby reference image with Viggle Remake set to `swap`. Compare the timing of the crossed steps, hand gestures and raised feet. Watch how the slippers and keys move with the cat. The output is 512 × 896, 124 frames.
+
+| [Viggle Edit · Replace a prop](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | [FastH3 Omni · Animate a reference](example_workflows/Tela%20FastH3%20Omni%20V2.json) |
+|---|---|
+| ![Original yellow cup on the left and edited blue cup with white flowers on the right](assets/viggle-edit.webp) | ![A small robot reaches for a firefly in a field of daisies](assets/fasth3-firefly.webp) |
+| [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) changed the yellow cup in the first frame to a blue cup with white flowers. Viggle Edit used that image as a pin at frame 0. The cup stays blue as it moves, though the flower pattern changes. | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) turned a daytime scene into a moonlit meadow. Ref2VA V2 used the edited image with FastH3 Omni and eight Euler steps to animate the robot chasing a firefly. |
+
+#### H3 · References, continuation and upscaling
+
+| [RefMod · Reuse a saved reference](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · Generate and upscale](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
+|---|---|
+| [![The kitten turns from the projector and speaks. Click to hear her voice.](assets/examples/refmod-cinema.webp)](assets/examples/refmod-cinema.mp4) | ![A woman in a white dress turns and walks toward a sunlit courtyard](assets/examples/refvsr-garden.webp) |
+| One RefMod contains a kitten picture and a voice clip. [Separate refinement](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json) upscaled the Pika 6 result to 1920 × 1088 and kept the first-pass audio.<br>[First pass with sound](assets/examples/refmod-cinema.mp4) · [Prompt](assets/examples/refmod-cinema.txt) · [Setup](#create-and-reuse-a-refmod) | Ref2VA generated the courtyard at 960 × 544 in 20 Euler steps. In the same task, RefVSR doubled the resolution to 1920 × 1088 and refined the result for two steps at denoise 0.5. |
+| **[Segment · Continue across three clips](example_workflows/Tela%20Segment%20Continuation.json)** | **[Two Stage · Refine an existing latent](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)** |
+| ![A boy with a green backpack walks past rows of bread and doughnuts](assets/examples/segment-bakery.webp) | ![A tabby turns from the window to look at the camera](assets/examples/two-stage-cat.webp) |
+| Follow the boy’s stride as the bakery display changes. Each continuation reused 39 frames of video and audio history. The assembled clip runs for 294 frames (12.25 s) at 672 × 384. | Ref2VA generated the cat with Pika 6. The LMS upscaler enlarged the latent, then a separate FL2VA sampler ran three Euler steps at denoise 0.2. This shorter test produced 56 frames at 1344 × 768. |
+
+#### Ideogram 4.6 · From references to a finished image
+
+| Workflow | Input images | Result |
+|---|:---:|:---:|
+| [Image Edit](example_workflows/Tela%20Ideogram%20Image%20Edit.json)<br>Change the cup’s color and pattern<br>736 × 736 | <img src="assets/examples/cup-input.webp" alt="A woman holding a plain yellow cup in a café" width="290"> | <img src="assets/examples/cup-ideogram.webp" alt="The same café scene with a blue cup and a white daisy, used as the first frame for Viggle Edit above" width="290"> |
+| [Multi-Image Composition](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)<br>Furnish an empty room<br>1344 × 768 | <img src="assets/examples/room-input.webp" alt="Empty room" width="180"><br><img src="assets/examples/sofa-input.webp" alt="Leather sofa" width="88"> <img src="assets/examples/table-input.webp" alt="Oak table" width="88"> | <img src="assets/examples/room-composite.webp" alt="Furnished room with the sofa along the right wall and the table on a rug" width="406"> |
+
+All previews come from local runs. Videos are downscaled, silent loops at 12 fps. The links open workflow templates. Use your own inputs and prompts. The runs shown here also used custom sizes, durations or upscalers where noted.
+
+### Key Features
+
+- **Ideogram 4.6** for typography, single-picture edits and multi-picture composition.
+- **RelayVSR and SeedVR2** for standalone image and video upscaling.
+- **FastH3 Omni and Viggle Remake** for reference video generation, subject replacement and video edits.
+- **FL2VA** generates video with audio from text, a starting image or a pair of first and last frames.
+- **Ref2VA** combines up to nine reference images, one guide video and three independent audio references.
+- **[RefMod](#create-and-reuse-a-refmod)** saves encoded pictures, video and audio. Inspect file contents before sampling and reuse the same references for generation and refinement.
+- **Frame pins** guide specific moments in a Ref2VA clip with images placed at chosen frame numbers.
+- **Acceleration LoRAs** support six-step Pika sampling. Stack multiple adapters in one **Tela Add LoRA** node with independent strengths and application modes.
+- **Native and two-stage upscaling** let you upscale mid-sample or pass an upscaled AV Latent to a second model.
+- **Long video generation** supports automatic or manual windows and audio-video continuation with a new prompt per segment.
+- **Custom sampling** accepts ComfyUI samplers, schedulers and custom `SIGMAS` for supported Tela solvers.
+- **Performance controls** include Spark-H3 attention, model residency and separate VRAM and system RAM budgets.
+- **Live preview** shows one frame or a sequence of frames during first-pass sampling.
+- **MiniMax H3 Image** generates images from text and edits existing images with instructions.
+
+[Full capability matrix and runtime requirements](#capability-matrix)
 
 ### Which workflow should I start with?
 
@@ -373,6 +333,30 @@ For continuation, use **VAE Decode → Color Match → H3 Soft → Create Video*
 - **Color Match** protects the opening 12 frames of each shot by default, capped at half the shot. It adjusts subsequent frames toward the opening RGB means and standard deviations. The smoothing radius is 12 frames on either side. Default strength is 0.5. Set it to 0 to bypass. An optional `reference` still or the first `reference_frames` frames of an external batch provide a fixed target across shots. Cut detection resets smoothing and automatic references. Flashes or rapid motion can trigger false cuts. Lower the strength for deliberate lighting or framing changes.
 - **H3 Soft** follows the [OpenJutsu H3 soft preset](https://github.com/D3voz/openjutsu/blob/main/lib/color.ts). It reduces high-frequency contrast, then blends in a Reinhard tone curve. Both strengths default to 0.2. Set `detail_softening` to 0 to preserve detail or `tone_strength` to 0 to disable grading. Advanced exposure, contrast and saturation apply only to the tone layer. The effects follow [Image Detail Contrast](https://github.com/D3voz/comfyui-image-detail-contrast) and [Orion4D FXMax](https://github.com/orion4d/Orion4D_FXMax) without requiring either extension.
 
+## Create and reuse a RefMod
+
+A RefMod stores encoded reference material. Use a positive prompt to describe the character, scene, action and dialogue. For an image and voice bundle, identify the character with `<Picture 1>` and assign the voice with `<Audio 1>`.
+
+- [Create RefMod](example_workflows/Tela%20Create%20RefMod.json) runs on its own. Choose your own images, video or audio and disconnect unused inputs. Images are packed in socket and batch order. Video contributes visuals only. Frame batches run at 24 fps. Connect audio separately for the voice. Select a Video VAE for visuals and an Audio VAE for sound. Creating a reference needs no main model, text encoder or prompt.
+  - Set a filename and run to save under `ComfyUI/models/refmods/`. Existing names receive a suffix such as `_001`. The `filename` output gives the actual name. The file stores `retention` (default 1). Advanced controls set reference megapixels, maximum video frames and maximum audio duration (30 seconds by default).
+  - Connect **Tela Create RefMod** directly to Ref2VA via `options` to use the new reference immediately. For independent strengths, save the visual and voice separately and select both in **Tela RefMod Options**. Avoid loading the combined bundle as well.
+- [Ref2VA RefMod V2](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) reuses saved image, video and audio references without frame locks. Refresh the model list and select a file in **Tela RefMod Options**. Bring your own RefMod and replace the tram in the example prompt.
+  - Selecting a file adds a row. Choose `none` to remove it. Set `strength` from 0 to 1 (0 skips the row) and `copies` from 1 to 10. Each copy uses more reference tokens.
+  - The node shows picture, audio and video counts for each selected file and totals for multiple files. Counts describe file contents before strength or copies and exclude upstream references. A connected filename shows `Linked input`. Unreadable files show `Unavailable`. Totals stay blank if any count is unknown. This read-only display works before sampling and leaves workflow inputs unchanged.
+  - Optionally connect the `mods` output of [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) **Load H3 RefMods** or **Load H3 RefMod Axis** to `refmods`. Each node appends the loader's selected members first, followed by its own files. Duplicate references stack. Direct file selection works without the third-party plugin.
+  - Connect `options` to **Tela Ref2VA Sampler V2** or **Tela Segment Sampler** in Ref2VA mode. Tela reads the files directly for generation and native upscale. For `input latent` refinement and continuation replay, the plugin appends the RefMod blocks after the regular references in the packed H3 request. An audio RefMod is a reference, not a replacement soundtrack. FL2VA does not accept RefMods. Legacy **Persona Pack** still applies only to generation with locked frames.
+- [Ref2VA RefMod Two Stage V2](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json) connects **one RefMod Options output to both samplers**. Pika 6 generates the first pass. LMS doubles the spatial dimensions of the AV latent, then Ref2VA refines the video with three Euler steps at denoise 0.2. Create Video keeps the original first-pass audio. To change only the second pass, branch a separate RefMod Options from Preview Settings. Chaining two RefMod nodes stacks the references.
+
+### Reading the file counts
+
+White Cat Cinema uses **one file**. Selecting it shows `Picture × 1 · Audio × 1 · Video × 0`. With no other references connected, `<Picture 1>` refers to the kitten and `<Audio 1>` to her voice. The prompt assigns that voice to the speaker and supplies the dialogue.
+
+The screenshot adds a video file and a separate voice file to demonstrate the table. Row 2 has `copies` set to 2, but the file still contains one video. The three files contain **one picture, two audio clips and one video** in total.
+
+<img src="assets/examples/refmod-files.png" width="424" alt="Tela RefMod Options showing picture, audio and video counts for three files and their totals">
+
+**A single file can hold multiple references.** A [v5 bundle in Tela v0.5.25](https://github.com/sfumato-ai/tela/blob/v0.5.25/docs/cli.md#reusable-latent-modules-tela-refmod--refmod) can hold up to 256 items. You can add more files to the node. Each reference and copy uses context. When mixing ordinary references and RefMods, use the table as a local inventory only. It does not assign prompt indices across the workflow.
+
 ## Ref2VA frame pins
 
 Connect **Tela Ref2VA Frame Pins** to **Frame Pins** on **Tela Ref2VA References** and use **Tela Ref2VA Sampler V2** with **Start From** set to `empty latent`. Choose `Consecutive` and set Start Frame to 0 to pin a batch of three images to frames 0, 1 and 2. Choose `Custom` to supply one index per image, such as `0,12,24`. Chain multiple Frame Pins nodes to combine individual images of different sizes. Each index must be within the output frame count and unique across Frame Pins, First Frame and Last Frame.
@@ -449,6 +433,53 @@ FL2VA and Ref2VA let you choose the sampler and scheduler independently for gene
 | `pika_6` | The matching Pika FL2VA or Ref2VA LoRA. | Fixed LCM preset with 6 steps and 1.0 denoise. |
 | `piflow` | Supported for pi-H3 adapters. | [Tela pi-H3 example](https://github.com/sfumato-ai/tela/blob/v0.5.1/docs/cli.md#L450-L465) |
 | `res_multistep` | A matching adapter such as LightX2V Ref2V 4-step. | Select it through **KSamplerSelect** on a Tela ABI 5 runtime. |
+
+### H3 spectral tracing
+
+**Tela Spectral Settings 🐑** starts sampling at lower latent resolution and returns to the target size for later steps. It requires [Tela v0.5.23](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23) or later. Existing workflows without this node omit the `spectral` parameter.
+
+- [FL2VA text to video](example_workflows/Tela%20FL2VA%20Spectral%20Pika%20V2.json) and [Ref2VA with one picture](example_workflows/Tela%20Ref2VA%20Spectral%20Pika%20V2.json) use six-step Pika, Spark and automatic spectral tracing. Choose a reference image before running Ref2VA.
+- [Crush · Ref2VA motion transfer](example_workflows/Tela%20Ref2VA%20Crush%20Spectral%20Pika%20V2.json) uses [Tela’s official scene](https://github.com/sfumato-ai/tela/blob/v0.5.23/docs/calibration/canonical_scenes.md#L47-L79). Save the [character sheet](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/refs/dama_sheet_final.png) and [guide video](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/guides/guide-crush-3s.mp4) in ComfyUI/input. The clip supplies motion and lip sync. Keep Audio preserves its soundtrack. Toggle Spectral on/off with seed 1489 at 736×1312, 73 frames.
+- [H3 text to image](example_workflows/Tela%20H3%20Image%20Spectral%20V2.json) connects the node between H3 Image Options and H3 Image V2.
+
+#### Wiring and modes
+
+Chain **Tela Spectral Settings 🐑** through `options` to the H3 sampler or image node. The modes map to [Tela’s spectral option](https://github.com/sfumato-ai/tela/blob/v0.5.24/docs/cli.md#L1101).
+
+| Mode | When to use it | Settings |
+|---|---|---|
+| `on` | Start here for automatic scaling | Tela decides when to switch. The noise threshold `delta` defaults to 0.01. With `min_scale = 0`, v0.5.23 starts at its default of 0.65 per side, rounded to the latent grid |
+| `fixed` | Compare different switch points | Try `0.65@0,1.0@2`. Steps start at 0. The first two steps run at 65% of the target width and height. The remaining four steps of a six-step run use full resolution |
+| `speed` / `speed fixed` | Automatic or manual reference scaling | Requires v0.5.24 or later. Use the same schedule format as `fixed`. Saved fixed schedules are translated for the selected runtime. |
+| `off` | Compare runs without rewiring | Explicitly sends `spectral=off`. Fix the seed and set control after generation to fixed before comparing |
+
+**Disconnect or bypass the node on older runtimes.** In tests on v0.5.20 and v0.5.22, all three modes returned `unknown option 'spectral'`, including `off`. You can also upgrade to v0.5.25 via **Tela Check Runtime → Update Tela**.
+
+- **Spectral or native upscaling?** Spectral adjusts the compute resolution during sampling without an upscaler model. For [Pika 4+2 native upscaling](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json), use the separate example. Tela rejects the two together.
+- **Refinement and continuation.** Connect Spectral only to the first pass or first segment. A three-segment audio and video continuation ran successfully with Spectral on the first segment and disconnected on the next two. Tela rejected both regular and dynamic video masks when Spectral was also connected to a continuation segment.
+- **Windowing and guidance.** Leave Window Frames at 0 and Force Single Pass off. A positive frame count or Force Single Pass sends an explicit window length, which conflicts with Spectral. Tela also rejects automatic windowing if the render actually uses multiple windows. You can keep the default linear guidance with SLG off. Zero-star, TCFG, positive CFG Norm strength and active SLG conflict with Spectral. See [Tela’s option checks](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/options.cpp#L981-L1007) and [request checks](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/dit_spectral.cpp#L160-L175). The plugin passes the settings through and reports Tela’s errors.
+
+#### Spectral performance and visual comparison
+
+**Left · Spectral off &nbsp; | &nbsp; Right · Spectral on** · Crush motion transfer · Fixed seed 1489
+
+![Crush with spectral tracing disabled on the left and enabled on the right](assets/spectral-crush.webp)
+
+This example uses [Sfumato AI’s original prompt](https://huggingface.co/datasets/sfumato-ai/tela-showcase/blob/main/canonical/prompts/01_dama_crush_ref2va.txt) unchanged and keeps the guide soundtrack. Compare the timing of the head turns, blinks and lip movements with the same character and motion references. The downscaled 12 fps preview is silent.
+
+We ran [Tela’s four test scenes](https://github.com/sfumato-ai/tela/pull/289#issuecomment-7754227621) on Windows V9 with an RTX 5080 16 GB and Tela v0.5.23 cu128. Each clip used Ref2VA INT8 ConvRot, Pika Flex at strength 1, six steps, Spark, 73 frames and 24 fps. After warming up each scene we fixed the inputs and seed, ran each setting once and alternated which setting ran first.
+
+| Scene | Output | DiT denoising, off → on | Full workflow, off → on |
+|---|---|---|---|
+| Crush | 736 × 1312 | 40.89 → 32.19 s | 53.42 → 40.52 s |
+| Night Car | 1120 × 864 | 41.00 → 32.93 s | 48.00 → 43.35 s |
+| Milan Café | 736 × 1024 | 20.31 → 16.41 s | 29.10 → 22.06 s |
+| Cara Bed Whisper | 736 × 1312 | 34.95 → 30.89 s | 42.27 → 42.66 s |
+| **Combined** | | **137.15 → 112.42 s (18.0% less time)** | **172.79 → 148.59 s (14.0% less time)** |
+
+DiT time isolates denoising more closely. Full workflow times include loading, cache effects, decoding and saving. For example, loading alone took 4.06 s with Spectral off and 0.87 s with it on for Crush. The last scene finished denoising sooner but took 0.39 s longer overall. These measurements cover a single run per setting on this machine. Motion, details and generated audio can change even at a fixed seed.
+
+Separate FL2VA tests on Windows cu134 received **TAEH3 Native** still and four-frame animated previews before and after the latent resolution changed. A separate Ubuntu WSL2 test ran FL2VA with spectral tracing through the plugin’s native worker and Linux cu128. It returned 56 frames at 672 × 384, 32 kHz stereo audio, and both video and audio latents. This worker test did not cover a full Linux ComfyUI installation or UI.
 
 ### Custom scheduler and connections
 
@@ -633,6 +664,8 @@ The test machine stored weights on local disk and used `H3_HOST_RAM_MB=18432` an
 | **Tela Viggle Remake V2 🐑** | Choose Swap or Edit in Tela Viggle Options. Connect a source clip and a character picture or edited first frame. |
 | **Tela FL2VA Sampler 🐑** | Text-to-video and keyframe generation. Connect an optional `First Frame` or `Last Frame`. |
 | **Tela Ref2VA Sampler 🐑** | Multimodal reference-to-video. Connect ordered reference images, a guide video, and reference audio. |
+| **Tela Create RefMod 🐑** | Save pictures, video frames and audio under `models/refmods/` or connect `options` directly to Ref2VA. |
+| **Tela RefMod Options 🐑** | Inspect file contents and set strength and copies for each file. |
 | **Tela Segment Sampler 🐑** | Returns video latent, audio, AV latent and the render call count. The output retains the overlap for trimming and decoding after assembly. |
 | **Tela Continuation Settings 🐑** | Calculates both trims from the shared canvas. Controls continuation mode, history length and drift correction across segments. |
 | **Tela Add LoRA 🐑** | Selecting a file adds another row. Each row has its own strength (−10 to 10, default 1) and application mode. |

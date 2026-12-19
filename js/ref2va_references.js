@@ -1,7 +1,7 @@
 import { app } from "../../scripts/app.js";
 
 const BATCH_REFERENCES = new Set(["MieTelaIdeogramImage", "MieTelaViggleRemake",
-    "MieTelaIdeogramImageV2", "MieTelaViggleRemakeV2"]);
+    "MieTelaIdeogramImageV2", "MieTelaViggleRemakeV2", "MieTelaCreateRefMod"]);
 const REFERENCE_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaImage",
     "MieTelaImageV2", ...BATCH_REFERENCES]);
 const PICTURE_SOCKET = /^reference_images[.]ref_image_(\d+)$/;
@@ -54,6 +54,16 @@ app.registerExtension({
     name: "Mie.TelaRef2VAReferences",
     beforeRegisterNodeDef(nodeType, nodeData) {
         if (!REFERENCE_NODES.has(nodeData.name)) return;
+        if (nodeData.name === "MieTelaCreateRefMod") {
+            const original = nodeType.prototype.onExecuted;
+            nodeType.prototype.onExecuted = function (output) {
+                original?.apply(this, arguments);
+                const message = output?.text?.[0];
+                if (message) app.extensionManager?.toast?.add({
+                    severity: "success", summary: "Tela Create RefMod", detail: message, life: 6000,
+                });
+            };
+        }
         for (const hook of ["onNodeCreated", "onConfigure", "onConnectionsChange"]) {
             const original = nodeType.prototype[hook];
             nodeType.prototype[hook] = function (...args) {

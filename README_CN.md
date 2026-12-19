@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.24.0** · 2026-12-19
+**插件版本 0.24.1** · 2026-12-19
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -16,6 +16,15 @@
 
 **Windows 和 Linux 新安装默认使用 Tela v0.5.25（cu128），也可选 cu134。** 更新插件会保留当前运行时。需要升级时，打开 **Tela Check Runtime → Update Tela**。[运行时清单](runtime_release.json)
 
+### 0.24.1 更新 · RefMod 制作与复用
+
+- [制作 RefMod](example_workflows/Tela%20Create%20RefMod.json) 将图片、视频画面和声音保存为可复用的参考文件。
+- [Tela RefMod Options](#制作和复用-refmod) 显示每份文件的图片、音频和视频数量及合计。旧工作流无需重新接线。
+- Ref2VA [独立二采](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json)和分段续接也可复用 RefMod。
+
+<details>
+<summary>历史更新记录 · 0.24.0 至 0.18.0</summary>
+
 ### 0.24.0 更新 · Tela v0.5.25 适配
 
 - 旧工作流沿用原有设置。[上游调整了分块注意力的计算方式](https://github.com/sfumato-ai/tela/pull/458)，修复了 Spark 和 Spectral 同时启用时可能出现的嗡鸣。升级后相同种子的生成结果可能发生变化。
@@ -26,7 +35,7 @@
 
 **0.23.1 更新** · [新增六组实测作品](#实测作品)，包括四条 H3 视频和两组 Ideogram 原图与结果对照。节点和工作流保持不变。
 
-## 0.23.0 更新 · Tela v0.5.24 的五份新工作流
+### 0.23.0 更新 · Tela v0.5.24 的五份新工作流
 
 先在 **Tela Check Runtime → Update Tela** 更新运行时，再在加载节点中选择自己的素材。五份示例均已在 Windows cu128 实跑。旧工作流的 Spectral 固定调度无需修改，已在 Windows 和 Ubuntu WSL2 的 cu128、cu134 四种组合下验证。
 
@@ -39,59 +48,9 @@
 
 **Tela Video Encoding Options** 控制 Tela 直接写出的视频，可选择 `auto`、`h264_nvenc` 或 `libx264`。H3 采样器输出图像帧，后面的 ComfyUI 保存节点自行决定编码。
 
-### 实测作品
-
-**[Viggle Remake Swap · 视频换角](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
-
-![左侧是原始舞蹈，右侧是跟着相同动作跳舞的灰猫](assets/viggle-swap.webp)
-
-左边是驱动视频，右边是生成结果。把视频和灰猫参考图接到 Viggle Remake，选择 `swap`。可以对照交叉步、挥手和抬脚时机，也可以观察蓝拖鞋和钥匙串能否一直跟住角色。输出为 512 × 896、124 帧。
-
-| [Viggle Edit · 更换道具](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | [FastH3 Omni · 参考图生视频](example_workflows/Tela%20FastH3%20Omni%20V2.json) |
-|---|---|
-| ![左侧原片为黄杯，右侧编辑后为蓝底白花杯](assets/viggle-edit.webp) | ![小机器人在雏菊丛中伸手接住萤火虫](assets/fasth3-firefly.webp) |
-| 用 [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) 把首帧的黄杯改成蓝底白花杯，再把编辑图钉在第 0 帧。举杯时蓝色保留，白花的数量和位置有变化。 | 先用 [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) 将日景改为月夜，再把夜景图接到 Ref2VA V2。FastH3 Omni 用 Euler 8 步生成小机器人追逐萤火虫的动作。 |
-
-#### H3 · 参考生成、分段续接与放大
-
-| [RefMod · 复用已保存的参考](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · 生成并放大](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
-|---|---|
-| ![红黄电车沿窄街驶来，贴近镜头经过](assets/examples/refmod-tram.webp) | ![白裙女子转身走向阳光下的庭院](assets/examples/refvsr-garden.webp) |
-| 电车来自已保存的 `tram.safetensors` 参考文件。Ref2VA 使用 Pika 6 生成，全程没有钉帧。试用时换成自己的 RefMod 文件，并修改提示词中的主体。 | Ref2VA 用 Euler 20 步生成 960 × 544 的庭院画面，再由 RefVSR 在同一次任务中放大到 1920 × 1088，以 0.5 的降噪强度精修两步。 |
-| **[Segment · 三段音画续接](example_workflows/Tela%20Segment%20Continuation.json)** | **[独立二采 · 放大并精修已有 latent](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)** |
-| ![背绿色书包的男孩走过摆满面包和甜甜圈的柜台](assets/examples/segment-bakery.webp) | ![窗台上的狸花猫从窗外转头看向镜头](assets/examples/two-stage-cat.webp) |
-| 可以跟着男孩的脚步，看柜台上的面包如何逐渐换成甜甜圈。后两段各继承上一段末尾 39 帧的画面和对应音频。拼接后为 672 × 384、294 帧，共 12.25 秒。 | 先用 Ref2VA 和 Pika 6 生成猫咪，再用 LMS 放大 latent，交给独立的 FL2VA 采样器以 0.2 的降噪强度跑 Euler 3 步。本次缩短了测试时长，输出为 1344 × 768、56 帧。 |
-
-#### Ideogram 4.6 · 单图编辑与多图合成
-
-| 工作流 | 输入图 | 实测结果 |
-|---|:---:|:---:|
-| [单图编辑](example_workflows/Tela%20Ideogram%20Image%20Edit.json)<br>更换纸杯颜色和图案<br>736 × 736 | <img src="assets/examples/cup-input.webp" alt="咖啡店里，女孩手持纯黄色纸杯" width="290"> | <img src="assets/examples/cup-ideogram.webp" alt="纸杯改为蓝底白色雏菊图案，这张图也用于上方 Viggle Edit 的首帧" width="290"> |
-| [多图合成](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)<br>用三张图布置客厅<br>1344 × 768 | <img src="assets/examples/room-input.webp" alt="空房间" width="180"><br><img src="assets/examples/sofa-input.webp" alt="皮沙发" width="88"> <img src="assets/examples/table-input.webp" alt="橡木桌" width="88"> | <img src="assets/examples/room-composite.webp" alt="沙发靠右墙摆放，木桌放在地毯上的客厅" width="406"> |
-
-以上均为本地实跑结果，视频预览已缩小并转为 12 fps 无声循环动图。链接指向示例工作流，运行时请换成自己的素材和提示词。部分实测调整了尺寸、时长或放大模型，具体设置见各条说明。
-
-### 核心功能
-
-- **Ideogram 4.6** 支持文字海报、单图编辑和多图合成。
-- **RelayVSR 与 SeedVR2** 可独立放大图片和视频。
-- **FastH3 Omni 与 Viggle Remake** 支持参考图生成有声视频、视频换角和视频编辑。
-- **FL2VA 有声视频生成** 支持文生视频、图生视频和首尾帧控制。
-- **Ref2VA 全能参考** 最多可接 9 张参考图、1 路引导视频和 3 路独立参考音频。
-- **多帧钉帧** 可在 Ref2VA 中指定帧号，用参考图控制关键时刻的画面。
-- **加速 LoRA** 支持 Pika 六步采样。一个 **Tela Add LoRA** 节点就能叠加多个 LoRA，分别设置权重和应用方式。
-- **原生放大与二采放大** 可在采样中途放大，也可放大 AV Latent 后换模型二采。
-- **长视频生成** 支持自动或手动分窗，也可逐段更换提示词，续接上一段的画面和声音。
-- **自定义采样** 可为 Tela 支持的采样算法接入 ComfyUI 采样器、调度器和自定义 `SIGMAS`。
-- **性能调优** 支持 Spark-H3 注意力优化、模型常驻，以及独立的显存和系统内存预算。
-- **实时预览** 可在一采过程中查看单帧画面或连续多帧动作。
-- **MiniMax H3 Image** 支持文生图和按指令编辑已有图片。
-
-[查看完整功能与运行时版本要求](#功能与版本支持)
-
 ### 0.22.1 更新 · 复用 RefMod 参考素材
 
-[Tela RefMod Options](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) 让 Ref2VA 在不锁帧的情况下复用参考素材。可以选择多个文件，分别设置强度和副本数，也可以接入 MiniMaxH3Mod 加载器，或将两种方式叠加。请接到 `empty latent` 一采分支。
+[Tela RefMod Options](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) 让 Ref2VA 在不锁帧的情况下复用参考素材。可以选择多个文件，分别设置强度和副本数，也可以接入 MiniMaxH3Mod 加载器，或将两种方式叠加。
 
 ### 0.22.0 更新 · 媒体工具与节点控件
 
@@ -103,53 +62,7 @@
 
 ### 0.21.0 更新 · H3 频谱追踪
 
-用 **Tela Spectral Settings 🐑** 在采样前期降低潜空间分辨率，后期恢复到目标尺寸。需要 [Tela v0.5.23](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23) 或更高版本。原有工作流不接这个节点就不会发送 `spectral` 参数。
-
-- [FL2VA 文生视频](example_workflows/Tela%20FL2VA%20Spectral%20Pika%20V2.json) 和 [Ref2VA 单图参考](example_workflows/Tela%20Ref2VA%20Spectral%20Pika%20V2.json) 使用 Pika 六步、Spark 和自动频谱追踪。Ref2VA 运行前先选择自己的参考图。
-- [Crush · Ref2VA 动作迁移](example_workflows/Tela%20Ref2VA%20Crush%20Spectral%20Pika%20V2.json) 使用 [Tela 官方场景](https://github.com/sfumato-ai/tela/blob/v0.5.23/docs/calibration/canonical_scenes.md#L47-L79)。将[角色图](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/refs/dama_sheet_final.png)和[驱动视频](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/guides/guide-crush-3s.mp4)存入 ComfyUI/input。视频提供动作、表情和口型，Keep Audio 保留原声。固定 736×1312、73 帧、种子 1489，切换 Spectral 的 on/off 即可对比。
-- [H3 文生图](example_workflows/Tela%20H3%20Image%20Spectral%20V2.json) 将该节点串在 H3 Image Options 和 H3 Image V2 之间。
-
-#### 如何接线
-
-把 **Tela Spectral Settings 🐑** 串在 `options` 链中，接到 H3 的采样或图像节点。下面的模式对应 [Tela 的 spectral 参数](https://github.com/sfumato-ai/tela/blob/v0.5.24/docs/cli.md#L1101)。
-
-| 模式 | 适用场景 | 设置 |
-|---|---|---|
-| `on` | 第一次使用，建议先从这里开始 | Tela 自动决定何时切换。`delta` 是噪声阈值，默认 0.01。`min_scale = 0` 采用 v0.5.23 默认的 0.65 倍边长，实际潜空间网格会对齐 |
-| `fixed` | 对比不同切换时机 | 例如 `0.65@0,1.0@2`。从第 0 步开始以 65% 的高和宽采样，从第 2 步起恢复全尺寸。六步采样中前两步低分辨率、后四步全尺寸 |
-| `speed` / `speed fixed` | 自动或手动缩放参考 | 需要 v0.5.24 或更高版本。手动格式同 `fixed`，旧图的固定调度会按运行时自动转换参数写法 |
-| `off` | 接线不变，做开关对照 | 显式向 Tela 发送 `spectral=off`。固定种子和生成后控制，再切换比较 |
-
-**旧运行时请断开或旁路该节点。** 在 v0.5.20 和 v0.5.22 实测，三个模式都会返回 `unknown option 'spectral'`，包括 `off`。也可以先在 **Tela Check Runtime → Update Tela** 升级到 v0.5.25。
-
-- **低分辨率起步还是原生放大？** Spectral 在同一次采样中调整计算尺度，不需要放大模型。要用 [Pika 4+2 原生放大](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，请使用独立示例。Tela 不允许两者同时开启。
-- **二采与续接。** 建议只把 Spectral 接到一采或首段的 `options`。已实测 Segment Sampler 首段开启、后两段不接，三段音画续接成功。把 Spectral 传给带视频遮罩的续接段时，普通和动态遮罩均被 Tela 拒绝。
-- **窗口与引导。** Window Settings 可保持自动（Window Frames 为 0，Force Single Pass 关闭）。指定正数帧数或打开 Force Single Pass 都会发送显式窗口长度，与 Spectral 冲突。自动模式下若实际分窗，Tela 也会拒绝。Guidance Settings 的默认 linear、SLG 关闭可以保留。zero-star、TCFG、非零 CFG Norm 或启用 SLG 会冲突。详见 [Tela 参数校验](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/options.cpp#L981-L1007) 和 [采样请求校验](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/dit_spectral.cpp#L160-L175)。插件原样传递选项并显示 Tela 的错误。
-
-#### Spectral 实测效果
-
-**左侧关闭，右侧开启** · Crush 动作迁移 · 固定种子 1489
-
-![Crush 开关对照，左侧关闭，右侧开启](assets/spectral-crush.webp)
-
-这组使用 [Sfumato AI 的原始提示词](https://huggingface.co/datasets/sfumato-ai/tela-showcase/blob/main/canonical/prompts/01_dama_crush_ref2va.txt)，沿用驱动视频原声。两边使用同一角色和动作参考，可以对比转头、眨眼和口型时机。动图为缩小的 12 fps 无声预览。
-
-在 Windows V9、RTX 5080 16 GB、Tela v0.5.23 cu128 上，按 [Tela 的四个测试场景](https://github.com/sfumato-ai/tela/pull/289#issuecomment-7754227621) 运行 Ref2VA INT8 ConvRot、Pika Flex 权重 1、六步、Spark。每条 73 帧、24 fps。每组先预热，再固定输入与种子，开关各运行一次，交替先后顺序。
-
-| 场景 | 输出尺寸 | DiT 去噪，关 → 开 | 整条工作流，关 → 开 |
-|---|---|---|---|
-| Crush | 736 × 1312 | 40.89 → 32.19 秒 | 53.42 → 40.52 秒 |
-| Night Car | 1120 × 864 | 41.00 → 32.93 秒 | 48.00 → 43.35 秒 |
-| Milan Café | 736 × 1024 | 20.31 → 16.41 秒 | 29.10 → 22.06 秒 |
-| Cara Bed Whisper | 736 × 1312 | 34.95 → 30.89 秒 | 42.27 → 42.66 秒 |
-| **四组合计** | | **137.15 → 112.42 秒（减少 18.0%）** | **172.79 → 148.59 秒（减少 14.0%）** |
-
-DiT 一列更直接地反映去噪计算量。完整工作流还受模型加载、缓存、解码和保存影响。例如 Crush 关闭和开启时的加载时间分别为 4.06 秒和 0.87 秒。最后一组去噪更快，整条工作流却多用 0.39 秒。以上为本机单轮观察，固定种子也可能产生不同的动作、细节或生成音轨。
-
-Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览，潜空间尺寸切换前后均能收到预览。 另用 Ubuntu WSL2、Linux cu128 和插件的原生 worker 完成 FL2VA 频谱追踪测试，输出 672 × 384、56 帧、32 kHz 双声道音频及音视频 latent。WSL2 测试直接调用 worker，未覆盖 Linux 下完整的 ComfyUI 安装和前端。
-
-<details>
-<summary>历史更新记录 · 0.18.0 至 0.20.1</summary>
+新增 H3 频谱追踪。[工作流和接线](#h3-频谱追踪) · [实测效果](#spectral-实测效果)
 
 ### 0.20.1 更新 · 多模型与独立超分
 
@@ -192,10 +105,6 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 - **Tela Add LoRA 🐑** 选完文件后自动增加下一行。每个 LoRA 可单独选择应用模式，权重范围扩大到 −10 至 10。设为 `0` 可暂时停用，选 `none` 可删除该行。
 - [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) 演示如何在一个节点中叠加 Pika 和角色替换 LoRA。旧工作流的 `stack` 串联方式仍然可用。
-- [Ref2VA 复用 RefMod V2](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) 可以直接复用已保存的图片、视频或音频参考，无需锁定首尾帧。将 RefMod 的 `.safetensors` 放入 `ComfyUI/models/refmods/`，刷新后在 **Tela RefMod Options** 里选文件。示例未附带权重，请选择自己的参考并修改电车提示词。
-  - 选择文件会自动新增一行，选 `none` 删除该行。`strength` 为 0–1，0 跳过该行。`copies` 为 1–10，增加副本也会增加参考 token 数。
-  - 可选接入 [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) 的 **Load H3 RefMods** 或 **Load H3 RefMod Axis**，将 `mods` 连到 `refmods`。每个节点先追加加载器选中的成员，再追加本地文件。同一参考接两次会叠加。直接选文件无需安装第三方插件。
-  - 将 `options` 串到 **Tela Ref2VA Sampler V2** 的 `empty latent` 分支，可搭配原生放大。独立二采和续接回放请从 RefMod 节点之前分出另一条 options。旧版 **Persona Pack** 仍只在带锁帧的一采生效。
 
 ### 0.18.2 更新
 
@@ -214,6 +123,57 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 [查看 Windows 实测与设置建议](#windows-实测与设置建议)
 
 </details>
+
+### 实测作品
+
+**[Viggle Remake Swap · 视频换角](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
+
+![左侧是原始舞蹈，右侧是跟着相同动作跳舞的灰猫](assets/viggle-swap.webp)
+
+左边是驱动视频，右边是生成结果。把视频和灰猫参考图接到 Viggle Remake，选择 `swap`。可以对照交叉步、挥手和抬脚时机，也可以观察蓝拖鞋和钥匙串能否一直跟住角色。输出为 512 × 896、124 帧。
+
+| [Viggle Edit · 更换道具](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | [FastH3 Omni · 参考图生视频](example_workflows/Tela%20FastH3%20Omni%20V2.json) |
+|---|---|
+| ![左侧原片为黄杯，右侧编辑后为蓝底白花杯](assets/viggle-edit.webp) | ![小机器人在雏菊丛中伸手接住萤火虫](assets/fasth3-firefly.webp) |
+| 用 [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) 把首帧的黄杯改成蓝底白花杯，再把编辑图钉在第 0 帧。举杯时蓝色保留，白花的数量和位置有变化。 | 先用 [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) 将日景改为月夜，再把夜景图接到 Ref2VA V2。FastH3 Omni 用 Euler 8 步生成小机器人追逐萤火虫的动作。 |
+
+#### H3 · 参考生成、分段续接与放大
+
+| [RefMod · 复用已保存的参考](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · 生成并放大](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
+|---|---|
+| [![白猫从放映机旁转向镜头说话，点击听原声](assets/examples/refmod-cinema.webp)](assets/examples/refmod-cinema.mp4) | ![白裙女子转身走向阳光下的庭院](assets/examples/refvsr-garden.webp) |
+| 一张白猫图和一段声样打包成同一份 RefMod。Pika 6 一采后，[独立二采](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json)放大至 1920 × 1088，保留一采原声。<br>[听一采原声](assets/examples/refmod-cinema.mp4) · [提示词](assets/examples/refmod-cinema.txt) · [制作方法](#制作和复用-refmod) | Ref2VA 用 Euler 20 步生成 960 × 544 的庭院画面，再由 RefVSR 在同一次任务中放大到 1920 × 1088，以 0.5 的降噪强度精修两步。 |
+| **[Segment · 三段音画续接](example_workflows/Tela%20Segment%20Continuation.json)** | **[独立二采 · 放大并精修已有 latent](example_workflows/Tela%20H3%20Two%20Stage%20V2.json)** |
+| ![背绿色书包的男孩走过摆满面包和甜甜圈的柜台](assets/examples/segment-bakery.webp) | ![窗台上的狸花猫从窗外转头看向镜头](assets/examples/two-stage-cat.webp) |
+| 可以跟着男孩的脚步，看柜台上的面包如何逐渐换成甜甜圈。后两段各继承上一段末尾 39 帧的画面和对应音频。拼接后为 672 × 384、294 帧，共 12.25 秒。 | 先用 Ref2VA 和 Pika 6 生成猫咪，再用 LMS 放大 latent，交给独立的 FL2VA 采样器以 0.2 的降噪强度跑 Euler 3 步。本次缩短了测试时长，输出为 1344 × 768、56 帧。 |
+
+#### Ideogram 4.6 · 单图编辑与多图合成
+
+| 工作流 | 输入图 | 实测结果 |
+|---|:---:|:---:|
+| [单图编辑](example_workflows/Tela%20Ideogram%20Image%20Edit.json)<br>更换纸杯颜色和图案<br>736 × 736 | <img src="assets/examples/cup-input.webp" alt="咖啡店里，女孩手持纯黄色纸杯" width="290"> | <img src="assets/examples/cup-ideogram.webp" alt="纸杯改为蓝底白色雏菊图案，这张图也用于上方 Viggle Edit 的首帧" width="290"> |
+| [多图合成](example_workflows/Tela%20Ideogram%20Multi-Image%20Composition.json)<br>用三张图布置客厅<br>1344 × 768 | <img src="assets/examples/room-input.webp" alt="空房间" width="180"><br><img src="assets/examples/sofa-input.webp" alt="皮沙发" width="88"> <img src="assets/examples/table-input.webp" alt="橡木桌" width="88"> | <img src="assets/examples/room-composite.webp" alt="沙发靠右墙摆放，木桌放在地毯上的客厅" width="406"> |
+
+以上均为本地实跑结果，视频预览已缩小并转为 12 fps 无声循环动图。链接指向示例工作流，运行时请换成自己的素材和提示词。部分实测调整了尺寸、时长或放大模型，具体设置见各条说明。
+
+### 核心功能
+
+- **Ideogram 4.6** 支持文字海报、单图编辑和多图合成。
+- **RelayVSR 与 SeedVR2** 可独立放大图片和视频。
+- **FastH3 Omni 与 Viggle Remake** 支持参考图生成有声视频、视频换角和视频编辑。
+- **FL2VA 有声视频生成** 支持文生视频、图生视频和首尾帧控制。
+- **Ref2VA 全能参考** 最多可接 9 张参考图、1 路引导视频和 3 路独立参考音频。
+- **[RefMod 角色复用](#制作和复用-refmod)** 把图片、视频或声音编码到文件中。选文件后可查看各类素材数量，一采和独立二采都能使用同一份参考。
+- **多帧钉帧** 可在 Ref2VA 中指定帧号，用参考图控制关键时刻的画面。
+- **加速 LoRA** 支持 Pika 六步采样。一个 **Tela Add LoRA** 节点就能叠加多个 LoRA，分别设置权重和应用方式。
+- **原生放大与二采放大** 可在采样中途放大，也可放大 AV Latent 后换模型二采。
+- **长视频生成** 支持自动或手动分窗，也可逐段更换提示词，续接上一段的画面和声音。
+- **自定义采样** 可为 Tela 支持的采样算法接入 ComfyUI 采样器、调度器和自定义 `SIGMAS`。
+- **性能调优** 支持 Spark-H3 注意力优化、模型常驻，以及独立的显存和系统内存预算。
+- **实时预览** 可在一采过程中查看单帧画面或连续多帧动作。
+- **MiniMax H3 Image** 支持文生图和按指令编辑已有图片。
+
+[查看完整功能与运行时版本要求](#功能与版本支持)
 
 ### 从哪份工作流开始？
 
@@ -373,6 +333,30 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 - **Color Match** 默认参考每个镜头的前 12 帧，最多保留镜头前半段不变。根据前后各 12 帧（`smoothing`）的 RGB 均值和标准差缓慢修正后续画面。默认强度 0.5，设为 0 关闭。外接 `reference` 时，取参考批次开头的 `reference_frames` 帧作为所有镜头的共同目标，单张图也可以。自动切镜检测会在画面突变时重置平滑和自动参考，可能误判闪光或剧烈运动。刻意变光或构图变化大时可降低强度。
 - **H3 Soft** 参考 [OpenJutsu](https://github.com/D3voz/openjutsu/blob/main/lib/color.ts) 的 H3 soft 预设。先降低高频细节对比度，再混合 Reinhard 色调映射。效果参考 [Image Detail Contrast](https://github.com/D3voz/comfyui-image-detail-contrast) 和 [Orion4D FXMax](https://github.com/orion4d/Orion4D_FXMax)，无需另装这两个插件。两个强度默认均为 0.2。`detail_softening` 设为 0 保留原有细节，`tone_strength` 设为 0 关闭调色层。高级设置中的曝光、对比度和饱和度只影响调色层。
 
+## 制作和复用 RefMod
+
+RefMod 保存参考素材的潜空间数据。正向提示词仍负责指定角色、场景、动作和对白。图片与音色合包时，可用 `<Picture 1>` 描述角色外形，用 `<Audio 1>` 指定声音。
+
+- [制作 RefMod](example_workflows/Tela%20Create%20RefMod.json) 可独立运行。换成自己的图片、视频或声音，断开不用的输入。图片按接口和批次顺序打包。视频只取画面，帧批次按 24 fps 处理。要保留视频里的音色，请另接音频。图片和视频需要 Video VAE，音频需要 Audio VAE。只制作参考无需主模型、文本编码器或提示词。
+  - 设置文件名，运行后保存到 `ComfyUI/models/refmods/`。同名文件会自动加 `_001` 等后缀，`filename` 输出实际文件名。`retention` 随文件保存，默认 1。高级选项可调整参考像素、视频帧数和音频时长（默认最多 30 秒）。
+  - 同一工作流中可将 **Tela Create RefMod** 的 `options` 直连 Ref2VA。要分别控制外形和声样的权重，分两次保存，再在 **Tela RefMod Options** 中分别选取。不要同时加载包含它们的合包。
+- [Ref2VA 复用 RefMod V2](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) 可以直接复用已保存的图片、视频或音频参考，无需锁定首尾帧。刷新模型列表后在 **Tela RefMod Options** 里选文件。示例未附带权重，请选择自己的参考并修改电车提示词。
+  - 选择文件会自动新增一行，选 `none` 删除该行。`strength` 为 0–1，0 跳过该行。`copies` 为 1–10，增加副本也会增加参考 token 数。
+  - 节点底部显示每个文件内的图片、音频和视频数量。多文件时按行列出并合计，只统计本节点选中的文件内容，不按强度或副本数调整，也不包含上游输入。文件由接线决定时显示 `Linked input`，无法读取时显示 `Unavailable`。有未知项时不显示合计数值。统计无需运行采样器，不改变工作流参数。
+  - 可选接入 [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod) 的 **Load H3 RefMods** 或 **Load H3 RefMod Axis**，将 `mods` 连到 `refmods`。每个节点先追加加载器选中的成员，再追加本地文件。同一参考接两次会叠加。直接选文件无需安装第三方插件。
+  - 将 `options` 接到 **Tela Ref2VA Sampler V2** 或 Ref2VA 模式的 **Tela Segment Sampler**。一采和原生放大由 Tela 直接读取文件。独立二采（`input latent`）和续接回放由插件把 RefMod 追加在普通参考之后，打包进 H3 请求。音频 RefMod 只提供参考，不会替换原音轨。FL2VA 不支持 RefMod。旧版 **Persona Pack** 仍只在带锁帧的一采生效。
+- [Ref2VA RefMod 独立二采 V2](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json) 将**同一个 RefMod Options 输出接到两个采样器**。一采用 Pika 6，LMS 将 AV latent 的宽高各放大两倍，二采用 Ref2VA、Euler 3 步、降噪 0.2 精修画面。合成视频时保留一采原音轨。想单独调二采强度，从 Preview Settings 另接一个 RefMod Options 到二采。串联两个 RefMod 节点会叠加参考。
+
+### 怎么看一个 RefMod 里有哪些素材？
+
+白猫放映室只用了 **一个文件**。选中后，节点底部显示 `Picture × 1 · Audio × 1 · Video × 0`。没有接其他参考时，提示词中的 `<Picture 1>` 对应白猫图片，`<Audio 1>` 对应声样。提示词还要写明由谁说话，以及具体台词。
+
+下图另加了一个视频文件和一个音色文件，演示多文件统计。第二行的 `copies` 设为 2，文件里仍然只有一段视频，因此合计为 **1 张图、2 段音频、1 段视频**。
+
+<img src="assets/examples/refmod-files.png" width="424" alt="Tela RefMod Options 中三个文件的图片、音频、视频数量与合计">
+
+**一个文件可以包含多项素材。** [Tela v0.5.25 的 v5 组合包](https://github.com/sfumato-ai/tela/blob/v0.5.25/docs/cli.md#reusable-latent-modules-tela-refmod--refmod)最多容纳 256 项。节点可以继续添加文件，实际消耗随参考内容和副本数增加。混用普通参考和多个 RefMod 时，表格只统计本节点选中的文件，不能直接当作整条工作流的提示词编号。
+
 ## Ref2VA 多帧钉帧
 
 把 **Tela Ref2VA Frame Pins** 接到 **Tela Ref2VA References** 的 **Frame Pins** 插口，并将 **Tela Ref2VA Sampler V2** 的 **Start From** 设为 `empty latent`。`Consecutive` 只需设置起始帧，三张图从 0 开始就会依次钉在第 0、1、2 帧。`Custom` 可按批次顺序指定不连续的帧号，例如 `0,12,24`。不同来源、尺寸各异的单图可以通过串联多个 Frame Pins 节点接入。所有帧号必须在成片范围内，且不能与其他钉帧或首尾帧重复。
@@ -449,6 +433,53 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 | `pika_6` | 对应的 Pika FL2VA 或 Ref2VA LoRA。 | 固定的 LCM 六步预设，降噪 1.0。 |
 | `piflow` | 支持 pi-H3 适配器。 | [Tela 的 pi-H3 示例](https://github.com/sfumato-ai/tela/blob/v0.5.1/docs/cli.md#L450-L465) |
 | `res_multistep` | 匹配的加速 LoRA，例如 LightX2V Ref2V 四步版。 | 使用 Tela ABI 5 运行时，通过 **KSamplerSelect** 接入。 |
+
+### H3 频谱追踪
+
+用 **Tela Spectral Settings 🐑** 在采样前期降低潜空间分辨率，后期恢复到目标尺寸。需要 [Tela v0.5.23](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23) 或更高版本。原有工作流不接这个节点就不会发送 `spectral` 参数。
+
+- [FL2VA 文生视频](example_workflows/Tela%20FL2VA%20Spectral%20Pika%20V2.json) 和 [Ref2VA 单图参考](example_workflows/Tela%20Ref2VA%20Spectral%20Pika%20V2.json) 使用 Pika 六步、Spark 和自动频谱追踪。Ref2VA 运行前先选择自己的参考图。
+- [Crush · Ref2VA 动作迁移](example_workflows/Tela%20Ref2VA%20Crush%20Spectral%20Pika%20V2.json) 使用 [Tela 官方场景](https://github.com/sfumato-ai/tela/blob/v0.5.23/docs/calibration/canonical_scenes.md#L47-L79)。将[角色图](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/refs/dama_sheet_final.png)和[驱动视频](https://huggingface.co/datasets/sfumato-ai/tela-showcase/resolve/main/canonical/guides/guide-crush-3s.mp4)存入 ComfyUI/input。视频提供动作、表情和口型，Keep Audio 保留原声。固定 736×1312、73 帧、种子 1489，切换 Spectral 的 on/off 即可对比。
+- [H3 文生图](example_workflows/Tela%20H3%20Image%20Spectral%20V2.json) 将该节点串在 H3 Image Options 和 H3 Image V2 之间。
+
+#### 如何接线
+
+把 **Tela Spectral Settings 🐑** 串在 `options` 链中，接到 H3 的采样或图像节点。下面的模式对应 [Tela 的 spectral 参数](https://github.com/sfumato-ai/tela/blob/v0.5.24/docs/cli.md#L1101)。
+
+| 模式 | 适用场景 | 设置 |
+|---|---|---|
+| `on` | 第一次使用，建议先从这里开始 | Tela 自动决定何时切换。`delta` 是噪声阈值，默认 0.01。`min_scale = 0` 采用 v0.5.23 默认的 0.65 倍边长，实际潜空间网格会对齐 |
+| `fixed` | 对比不同切换时机 | 例如 `0.65@0,1.0@2`。从第 0 步开始以 65% 的高和宽采样，从第 2 步起恢复全尺寸。六步采样中前两步低分辨率、后四步全尺寸 |
+| `speed` / `speed fixed` | 自动或手动缩放参考 | 需要 v0.5.24 或更高版本。手动格式同 `fixed`，旧图的固定调度会按运行时自动转换参数写法 |
+| `off` | 接线不变，做开关对照 | 显式向 Tela 发送 `spectral=off`。固定种子和生成后控制，再切换比较 |
+
+**旧运行时请断开或旁路该节点。** 在 v0.5.20 和 v0.5.22 实测，三个模式都会返回 `unknown option 'spectral'`，包括 `off`。也可以先在 **Tela Check Runtime → Update Tela** 升级到 v0.5.25。
+
+- **低分辨率起步还是原生放大？** Spectral 在同一次采样中调整计算尺度，不需要放大模型。要用 [Pika 4+2 原生放大](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，请使用独立示例。Tela 不允许两者同时开启。
+- **二采与续接。** 建议只把 Spectral 接到一采或首段的 `options`。已实测 Segment Sampler 首段开启、后两段不接，三段音画续接成功。把 Spectral 传给带视频遮罩的续接段时，普通和动态遮罩均被 Tela 拒绝。
+- **窗口与引导。** Window Settings 可保持自动（Window Frames 为 0，Force Single Pass 关闭）。指定正数帧数或打开 Force Single Pass 都会发送显式窗口长度，与 Spectral 冲突。自动模式下若实际分窗，Tela 也会拒绝。Guidance Settings 的默认 linear、SLG 关闭可以保留。zero-star、TCFG、非零 CFG Norm 或启用 SLG 会冲突。详见 [Tela 参数校验](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/options.cpp#L981-L1007) 和 [采样请求校验](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/src/models/h3/dit_spectral.cpp#L160-L175)。插件原样传递选项并显示 Tela 的错误。
+
+#### Spectral 实测效果
+
+**左侧关闭，右侧开启** · Crush 动作迁移 · 固定种子 1489
+
+![Crush 开关对照，左侧关闭，右侧开启](assets/spectral-crush.webp)
+
+这组使用 [Sfumato AI 的原始提示词](https://huggingface.co/datasets/sfumato-ai/tela-showcase/blob/main/canonical/prompts/01_dama_crush_ref2va.txt)，沿用驱动视频原声。两边使用同一角色和动作参考，可以对比转头、眨眼和口型时机。动图为缩小的 12 fps 无声预览。
+
+在 Windows V9、RTX 5080 16 GB、Tela v0.5.23 cu128 上，按 [Tela 的四个测试场景](https://github.com/sfumato-ai/tela/pull/289#issuecomment-7754227621) 运行 Ref2VA INT8 ConvRot、Pika Flex 权重 1、六步、Spark。每条 73 帧、24 fps。每组先预热，再固定输入与种子，开关各运行一次，交替先后顺序。
+
+| 场景 | 输出尺寸 | DiT 去噪，关 → 开 | 整条工作流，关 → 开 |
+|---|---|---|---|
+| Crush | 736 × 1312 | 40.89 → 32.19 秒 | 53.42 → 40.52 秒 |
+| Night Car | 1120 × 864 | 41.00 → 32.93 秒 | 48.00 → 43.35 秒 |
+| Milan Café | 736 × 1024 | 20.31 → 16.41 秒 | 29.10 → 22.06 秒 |
+| Cara Bed Whisper | 736 × 1312 | 34.95 → 30.89 秒 | 42.27 → 42.66 秒 |
+| **四组合计** | | **137.15 → 112.42 秒（减少 18.0%）** | **172.79 → 148.59 秒（减少 14.0%）** |
+
+DiT 一列更直接地反映去噪计算量。完整工作流还受模型加载、缓存、解码和保存影响。例如 Crush 关闭和开启时的加载时间分别为 4.06 秒和 0.87 秒。最后一组去噪更快，整条工作流却多用 0.39 秒。以上为本机单轮观察，固定种子也可能产生不同的动作、细节或生成音轨。
+
+Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览，潜空间尺寸切换前后均能收到预览。 另用 Ubuntu WSL2、Linux cu128 和插件的原生 worker 完成 FL2VA 频谱追踪测试，输出 672 × 384、56 帧、32 kHz 双声道音频及音视频 latent。WSL2 测试直接调用 worker，未覆盖 Linux 下完整的 ComfyUI 安装和前端。
 
 ### 自定义调度和接线
 
@@ -633,6 +664,8 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 | **Tela Viggle Remake V2 🐑** | 在 Tela Viggle Options 中选择 Swap 或 Edit，接入源视频和角色图或编辑后的首帧。 |
 | **Tela FL2VA Sampler 🐑** | 文生视频及首尾帧生成。可按需接 `First Frame` 和 `Last Frame`。 |
 | **Tela Ref2VA Sampler 🐑** | 全能参考。接入有序参考图、参考视频和参考音频。 |
+| **Tela Create RefMod 🐑** | 把图片、视频画面和声音编码到 `models/refmods/`，也可通过 `options` 直接接入 Ref2VA。 |
+| **Tela RefMod Options 🐑** | 查看每个文件的素材数量，分别调节强度和副本数。 |
 | **Tela Segment Sampler 🐑** | 逐段采样，返回视频 latent、音频、AV latent 和渲染调用次数。保留重叠区，方便统一裁切和解码。 |
 | **Tela Continuation Settings 🐑** | 从共用画布计算画面和音频裁切值，同时控制各段的续接模式、历史帧数和画面漂移校正。 |
 | **Tela Add LoRA 🐑** | 选中一个文件后自动出现下一行。每行可独立设置权重（−10 至 10，默认 1）和应用方式。 |

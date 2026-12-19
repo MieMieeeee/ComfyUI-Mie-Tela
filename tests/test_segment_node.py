@@ -182,6 +182,19 @@ class SegmentTest(unittest.TestCase):
         self.assertTrue(torch.all(sound == 3))
         self.assertTrue(torch.all(segment.split_latents(prior)[0] == 7))
 
+    def test_refmod_options_reach_both_segment_replay_paths(self):
+        entries = (object(),)
+        opts = {"refmod_entries": entries}
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "sample_h3", side_effect=self.fake) as render):
+            self.run_node(options=opts, start_from="input latent", samples=latent(2), original_audio=self.track)
+            self.run_node(options=opts, previous=latent(2), history_frames=22, continuation_mode="audio_video")
+        self.assertEqual(render.call_count, 2)
+        for call in render.call_args_list:
+            self.assertEqual(call.kwargs["start_from"], "input latent")
+            self.assertIs(call.kwargs["refmod_entries"], entries)
+        self.assertGreater(render.call_args.kwargs["audio_history_steps"], 0)
+
     def test_anchor_auto_replay_never_edits_the_original_samples(self):
         reference = latent(1)
         records = []

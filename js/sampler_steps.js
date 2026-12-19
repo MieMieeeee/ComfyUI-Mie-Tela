@@ -4,7 +4,7 @@ import { api } from "../../scripts/api.js";
 const SAMPLERS = new Set(["MieTelaFL2VASampler", "MieTelaRef2VASampler"]);
 const V2_SAMPLERS = new Set(["MieTelaFL2VASamplerV2", "MieTelaRef2VASamplerV2", "MieTelaSegmentSamplerV1"]);
 const TELA_WEIGHT_NODES = new Set([
-    "MieTelaIdeogramImage", "MieTelaViggleRemake",
+    "MieTelaIdeogramImage", "MieTelaViggleRemake", "MieTelaCreateRefMod",
     "MieTelaIdeogramOptions", "MieTelaViggleOptions", "MieTelaH3ImageOptions",
     ...SAMPLERS, "MieTelaH3Sampler", "MieTelaPikaLatent", "MieTelaRefineLatent",
     "MieTelaRender", "MieTelaAddLoRA", "MieTelaRefModOptions", "MieTelaH3Models", "MieTelaImage", "MieTelaRefVSRSettings",

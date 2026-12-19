@@ -595,6 +595,25 @@ async def check_runtime_endpoint(request):
     return response
 
 
+async def refmod_info_endpoint(request):
+    from safetensors import SafetensorError
+    from .refmod_options import file_entries
+    from .refmod_replay import file_counts
+
+    name = request.query.get("file")
+
+    def inspect_file():
+        # Reuse the node's catalog lookup. Never open a path supplied by the client.
+        entry = next(file_entries(name, 1., 1, "[]"), None)
+        return file_counts(entry.source) if entry else None
+
+    try:
+        counts = await asyncio.to_thread(inspect_file)
+    except (OSError, ValueError, TypeError, SafetensorError, RecursionError):
+        counts = None
+    return web.json_response(counts, headers={"Cache-Control": "no-store"})
+
+
 def register_routes(server_instance=None):
     instance = server_instance if server_instance is not None else getattr(PromptServer, "instance", None)
     if instance is None or getattr(instance, "routes", None) is None:
@@ -603,6 +622,7 @@ def register_routes(server_instance=None):
     if key in _registered_servers:
         return False
     instance.routes.post("/mie/tela/check-runtime")(check_runtime_endpoint)
+    instance.routes.get("/mie/tela/refmod-info")(refmod_info_endpoint)
     instance.add_on_prompt_handler(normalize_prompt_model_paths)
     _registered_servers.add(key)
     return True
