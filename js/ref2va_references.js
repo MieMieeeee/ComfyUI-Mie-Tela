@@ -2,7 +2,8 @@ import { app } from "../../scripts/app.js";
 
 const BATCH_REFERENCES = new Set(["MieTelaIdeogramImage", "MieTelaViggleRemake",
     "MieTelaIdeogramImageV2", "MieTelaViggleRemakeV2", "MieTelaCreateRefMod"]);
-const REFERENCE_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaImage",
+const REF2VA_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaRef2VAReferencesV2"]);
+const REFERENCE_NODES = new Set([...REF2VA_NODES, "MieTelaImage",
     "MieTelaImageV2", ...BATCH_REFERENCES]);
 const PICTURE_SOCKET = /^reference_images[.]ref_image_(\d+)$/;
 const AUDIO_SOCKET = /^additional_reference_audio[.]audio_(\d+)$/;
@@ -42,8 +43,7 @@ function presentReferences(node) {
     }
     audioSlots.sort((a, b) => a.index - b.index);
     // A guide soundtrack can precede these clips in the model's <Audio N> tags.
-    const audioLabel = node.type === "MieTelaRef2VAReferences" || node.type === "MieTelaRef2VASampler"
-        ? "Reference Audio " : "Audio ";
+    const audioLabel = REF2VA_NODES.has(node.type) ? "Reference Audio " : "Audio ";
     let nextAudio = 1;
     const hasAudio = audioSlots.some(({ input }) => input.link != null);
     for (const { input, index } of audioSlots) {

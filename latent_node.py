@@ -135,7 +135,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
-                    cfg=1.0, negative_prompt=""):
+                    cfg=1.0, negative_prompt="", include_guide_audio=True):
     executable = find_executable()
     if native_upscale:
         stat = executable.stat()
@@ -166,7 +166,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             rgb = (video_at_h3_fps(components)[..., :3].detach().cpu().clamp(0, 1) * 255).byte()
             np.save(guide, rgb.numpy(), allow_pickle=False)
             media.update(guide=str(guide), guide_fps=H3_FPS)
-            guide_audio = components.audio
+            if include_guide_audio:
+                guide_audio = components.audio
         for key, audio in (("guide_sound", guide_audio), ("sound", reference_audio)):
             if audio is not None:
                 sound = work / f"{key}.npy"

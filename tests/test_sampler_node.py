@@ -487,6 +487,61 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual(references, {"frame_locks": (None, "last"), "persona_pack": "hero"})
         self.assertNotIn("frame_locks", v2.TelaRef2VAReferences.execute().args[0])
 
+    def test_video_audio_policy_is_opt_in_without_migrating_existing_references(self):
+        v2 = load_plugin_module("sampler_v2")
+        old = v2.TelaRef2VAReferences
+        new = v2.TelaRef2VAReferencesV2
+        legacy, current = old.define_schema(), new.define_schema()
+        self.assertTrue(legacy.is_deprecated)
+        self.assertFalse(current.is_deprecated)
+        self.assertEqual(current.node_id, "MieTelaRef2VAReferencesV2")
+        self.assertEqual(current.inputs[0]["default"], "Ignore")
+        self.assertEqual(current.inputs[0]["options"], ["Ignore", "Include"])
+        self.assertEqual([i["id"] for i in current.inputs[1:]], [i["id"] for i in legacy.inputs])
+        self.assertEqual(old.execute().args[0], {})
+        self.assertEqual(new.execute().args[0], {"include_guide_audio": False})
+        self.assertEqual(new.execute(video_audio="Include", lock_first_frame="pic").args[0],
+                         {"include_guide_audio": True, "frame_locks": ("pic", None)})
+        with self.assertRaisesRegex(ValueError, "Video Audio"):
+            new.execute(video_audio="automatic")
+
+    def test_native_guide_audio_policy_and_fixed_track(self):
+        node = load_plugin_module("sampler_v2").TelaRef2VAReferencesV2
+        guide, voice, fixed = object(), object(), object()
+        settings = dict(samples={"samples": torch.zeros(1, 24, 12, 2, 4)}, start_from="empty latent",
+                        model_type="Ref2VA", checkpoint="base", prompt="test", sampler="euler", steps=4,
+                        denoise=1., seed=1, text_encoder="text", video_vae="video", audio_vae="audio")
+        with (patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as render,
+              patch.object(sampler_node, "sampler_outputs")):
+            for mode in ("Ignore", "Include"):
+                refs = node.execute(video_audio=mode, reference_video=guide).args[0]
+                for count in range(4):
+                    clips = [voice] + [object() for _ in range(2)]
+                    sampler_node.sample_h3(**settings, **refs, reference_audio=voice if count else None,
+                                           additional_reference_audio={f"audio_{i-1}": clips[i] for i in range(1, count)})
+                    call = render.call_args
+                    self.assertIs(call.args[9], guide)
+                    self.assertEqual(call.kwargs["include_guide_audio"], mode == "Include")
+                    self.assertEqual(call.kwargs["audio_mode"], "generate")
+                    single = count == 1 and mode == "Ignore"
+                    self.assertIs(call.args[10], voice if single else None)
+                    self.assertEqual(call.kwargs["audio_refs"], () if single else tuple(clips[:count]))
+                sampler_node.sample_h3(**settings, **refs, source_audio=fixed)
+                self.assertIs(render.call_args.args[10], fixed)
+                self.assertEqual(render.call_args.kwargs["audio_mode"], "forced")
+                self.assertFalse(render.call_args.kwargs["include_guide_audio"])
+                self.assertEqual(render.call_args.kwargs["audio_refs"], ())
+                batch = torch.zeros(5, 32, 64, 3)
+                refs = node.execute(video_audio=mode, reference_video=batch).args[0]
+                sampler_node.sample_h3(**settings, **refs, reference_audio=voice)
+                self.assertIs(render.call_args.args[10], voice)
+                self.assertFalse(render.call_args.kwargs["include_guide_audio"])
+                self.assertEqual(render.call_args.kwargs["audio_refs"], ())
+            sampler_node.sample_h3(**settings, reference_video=guide, reference_audio=voice)
+            self.assertTrue(render.call_args.kwargs["include_guide_audio"])
+            self.assertIs(render.call_args.args[10], voice)
+            self.assertEqual(render.call_args.kwargs["audio_refs"], ())
+
     def test_v2_frame_pins_can_chain_images_of_different_sizes(self):
         v2 = load_plugin_module("sampler_v2")
         first = torch.rand((2, 8, 12, 3))

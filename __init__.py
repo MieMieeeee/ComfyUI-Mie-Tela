@@ -20,7 +20,7 @@ from .sampler_node import TelaFL2VASampler, TelaH3Sampler, TelaRef2VASampler
 from .sampler_v2 import (
     TelaNativeUpscaleSettings, TelaSpectralSettings,
     TelaRuntimeSettingsV2, TelaRef2VAFramePinsV2,
-    TelaFL2VAReferences, TelaFL2VASamplerV2, TelaGuidanceSettings, TelaH3Models, TelaPreviewSettings, TelaRef2VAFramePins, TelaRef2VAReferences,
+    TelaFL2VAReferences, TelaFL2VASamplerV2, TelaGuidanceSettings, TelaH3Models, TelaPreviewSettings, TelaRef2VAFramePins, TelaRef2VAReferences, TelaRef2VAReferencesV2,
     TelaJoinH3Segments, TelaPrepareContinuation, TelaRef2VASamplerV2, TelaRef2VATailPins, TelaRuntimeSettings, TelaWindowSettings,
 )
 
@@ -54,7 +54,7 @@ class TelaExtension(ComfyExtension):
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
                 TelaFL2VAReferences, TelaRefModOptions, TelaCreateRefMod,
                 TelaStepCacheSettings, TelaIdeogramCanvasV2, TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingOptions,
-                TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,
+                TelaRef2VAReferencesV2, TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,
                 TelaPrepareContinuation, TelaSegmentSamplerV1, TelaDriftControl,
                 TelaContinuationSettings, TelaNativeUpscaleSettings, TelaColorMatch, TelaH3Soft,
                 TelaIdeogramImage, TelaImageUpscaler, TelaVideoUpscaler, TelaViggleRemake,

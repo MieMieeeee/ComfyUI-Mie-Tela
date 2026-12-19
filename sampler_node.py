@@ -163,7 +163,8 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
 
 
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
-                      text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=()):
+                      text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=(),
+                      include_guide_audio=None):
     (conditioner,) = require_h3("comfy_extras.nodes_minimax_h3",
                                 "MiniMaxH3ImageToVideo" if mode == "FL2VA" else "MiniMaxH3ReferenceToVideo")
     if not hasattr(comfy.sd.CLIPType, "MINIMAX"):
@@ -182,9 +183,9 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
 
     components = guide.get_components() if guide is not None else None
     sounds = audio_references or ((sound,) if sound is not None else ())
-    # Match native Ref2VA: only a single external clip replaces the soundtrack.
-    # With multiple clips, the paired guide audio occupies <Audio 1> before them.
-    soundtrack = components.audio if components is not None and len(sounds) != 1 else None
+    if include_guide_audio is None:
+        include_guide_audio = len(sounds) != 1
+    soundtrack = components.audio if components is not None and include_guide_audio else None
     vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
     reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtrack is not None else None
     conditions = conditioner.execute(
@@ -467,7 +468,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
-              step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default"):
+              step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
+              include_guide_audio=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -567,6 +569,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     if last_frame is not None and model_type != "FL2VA":
         raise ValueError("The last frame socket is for FL2VA. Use Reference Pictures in Ref2VA.")
     if isinstance(reference_video, torch.Tensor):
+        # IMAGE batches never have a soundtrack, even with Include selected.
+        include_guide_audio = False
         reference_video = InputImpl.VideoFromComponents(Types.VideoComponents(
             images=reference_video, frame_rate=Fraction(H3_FPS),
         ))
@@ -595,6 +599,13 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         precision = ".9g" if explicit_schedule else ".8g"
         knots = ",".join(format(sigma, precision) for sigma in schedule.tolist())
         audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio)
+        # The single sound slot replaces guide audio. Use the ABI 5 reference array
+        # even for one voice when the user explicitly wants both tracks.
+        separate_clips = len(audio_references) > 1 or (
+            include_guide_audio and reference_video is not None and reference_audio is not None
+            and source_audio is None)
+        if separate_clips:
+            audio_input = None
         if audio_prefix is not None:
             if source_audio is not None or audio_references:
                 raise ValueError("Windowed audio history needs its single forced audio track for the previous segment. "
@@ -621,7 +632,9 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             explicit_schedule=explicit_schedule, audio_shift=audio_shift, live_preview=live_preview,
             preview_settings={"interval": preview_interval, "size": preview_size, "frames": preview_frames,
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
-            audio_refs=audio_references if len(audio_references) > 1 else (),
+            audio_refs=audio_references if separate_clips else (),
+            # Legacy graphs leave soundtrack selection to the original ABI-specific worker.
+            include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_mode == "generate"),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
             host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
@@ -642,7 +655,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     positive, clip = encode_conditions(model_type, geometry, prompt, first, last_frame, pictures,
                                        reference_video, reference_audio,
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
-                                       vae_cache=vae_cache, audio_references=audio_references)
+                                       vae_cache=vae_cache, audio_references=audio_references,
+                                       include_guide_audio=include_guide_audio)
     if persona_pack and persona_pack.strip():
         logger.info("Persona Pack applies to empty latent generation with locked frames. Input latent refinement ignores it.")
     if locked:

@@ -549,6 +549,7 @@ class TelaRef2VAReferences(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MieTelaRef2VAReferences", display_name="Tela Ref2VA References 🐑", category=CATEGORY,
+            is_deprecated=True,
             inputs=[*ref2va_inputs(accept_image_batches=True), additional_reference_audio_input(),
                     io.Audio.Input("source_audio", optional=True, display_name="Keep Audio"),
                     *ref2va_frame_inputs(suffix=""), persona_pack_input(),
@@ -562,6 +563,27 @@ class TelaRef2VAReferences(io.ComfyNode):
         if lock_first_frame is not None or lock_last_frame is not None:
             references["frame_locks"] = (lock_first_frame, lock_last_frame)
         return io.NodeOutput(references)
+
+
+class TelaRef2VAReferencesV2(TelaRef2VAReferences):
+    @classmethod
+    def define_schema(cls):
+        schema = super().define_schema()
+        schema.node_id = "MieTelaRef2VAReferencesV2"
+        schema.display_name = "Tela Ref2VA References V2 🐑"
+        schema.is_deprecated = False
+        schema.inputs.insert(0, io.Combo.Input(
+            "video_audio", display_name="Video Audio", options=["Ignore", "Include"], default="Ignore",
+            socketless=True, tooltip="Ignore uses only video frames. Include puts the guide soundtrack, if present, "
+                                     "before standalone voices as <Audio 1>. Keep Audio fixes the output track separately.",
+        ))
+        return schema
+
+    @classmethod
+    def execute(cls, video_audio="Ignore", **references):
+        if video_audio not in ("Ignore", "Include"):
+            raise ValueError("Video Audio must be Ignore or Include.")
+        return super().execute(include_guide_audio=video_audio == "Include", **references)
 
 
 class TelaSamplerV2(TelaRuntimeNode):

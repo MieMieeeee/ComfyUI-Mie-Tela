@@ -11,7 +11,7 @@ const app = { registerExtension(ext) { extension = ext; } };
     runInNewContext(read("../js/ref2va_references.js").replace(/^import .*;$/gm, ""), {
         app: { registerExtension(ext) { refs = ext; } }, queueMicrotask: fn => fn(),
     });
-    for (const name of ["MieTelaRef2VAReferences", "MieTelaRef2VASampler", "MieTelaCreateRefMod"]) {
+    for (const name of ["MieTelaRef2VAReferences", "MieTelaRef2VAReferencesV2", "MieTelaRef2VASampler", "MieTelaCreateRefMod"]) {
         class Node {}
         refs.beforeRegisterNodeDef(Node, { name });
         const node = Object.assign(new Node(), {type: name, inputs: [
@@ -164,6 +164,18 @@ for (const file of graphs) {
     const isCrush = file === "Tela Ref2VA Crush Spectral Pika V2.json";
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
+    if (file === "Tela Ref2VA Video Audio V2.json") {
+        const refs = graph.nodes.find(n => n.type === "MieTelaRef2VAReferencesV2");
+        assert.equal(refs.widgets_values_named.video_audio, "Ignore");
+        assert.deepEqual(refs.widgets_values, Object.values(refs.widgets_values_named));
+        const socket = key => refs.inputs.find(p => p.name === key);
+        const source = key => nodes.get(graph.links.find(l => l[0] === socket(key).link)[1]);
+        assert.equal(source("reference_video").type, "LoadVideo");
+        assert.equal(source("reference_audio").type, "LoadAudio");
+        assert.equal(socket("source_audio").link, null);
+        assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0], /<Audio 1>/);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+Include[\s\S]+English[\s\S]+Include/.test(n.widgets_values[0])));
+    }
     if (file === "Tela Create RefMod.json") {
         const find = type => graph.nodes.find(n => n.type === type);
         const create = find("MieTelaCreateRefMod");

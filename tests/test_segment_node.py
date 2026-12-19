@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -402,20 +403,23 @@ class SegmentTest(unittest.TestCase):
               patch.object(sampler.comfy.sd, "load_clip", create=True),
               patch.object(sampler, "load_vae", return_value=decoder),
               patch.object(sampler, "refine_latent", side_effect=replay)):
-            for mode in ("audio_only", "audio_video", "video_only"):
+            for mode, policy in product(("audio_only", "audio_video", "video_only"), (None, False, True)):
                 for soundtrack in (None, audio()):
                     guide.audio = soundtrack
                     for count, extras in enumerate(({}, {}, {"audio_1": voices[1]},
                                                      {"audio_0": voices[1], "audio_1": voices[2]})):
-                        with self.subTest(mode=mode, soundtrack=guide.audio is not None, voices=count):
+                        with self.subTest(mode=mode, policy=policy, soundtrack=guide.audio is not None, voices=count):
                             refs = dict(reference_video=video, reference_audio=voices[0] if count else None,
                                         additional_reference_audio=extras)
+                            if policy is not None:
+                                refs["include_guide_audio"] = policy
                             result = self.run_node(previous=latent(7), history_frames=22,
                                                    continuation_mode=mode, references=refs)
                             self.assertEqual(result[3], 1)
                             args = conditioner.execute.call_args.kwargs
                             tracks = args["ref_video_audios"] or {}
-                            expected = guide.audio if count != 1 else None
+                            include = (count != 1) if policy is None else policy
+                            expected = guide.audio if include else None
                             self.assertIs(tracks.get("ref_video_audio_0"), expected)
                             clips = args["ref_audios"] or {}
                             self.assertEqual(list(clips), [f"ref_audio_{i}" for i in range(count)])
