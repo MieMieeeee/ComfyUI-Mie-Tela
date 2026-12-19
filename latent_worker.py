@@ -786,7 +786,13 @@ def render(job, output, session=None):
     with ExitStack() as resources, (nullcontext(session) if session is not None else EngineSession()) as active:
         library, abi, input_type = active.load(path)
         print(f"render_settings H3 ABI {abi} library={path}", file=sys.stderr, flush=True)
-        options = generation_options(job, abi) if "sampler" in job else pika_options(job, abi)
+        still = "image_options" in job
+        if still:
+            if abi < 4:
+                raise ValueError(f"H3 Image live preview requires ABI 4 or newer. {UPGRADE_TELA_HINT}")
+            options = [*job["image_options"], preview_option(job)]
+        else:
+            options = generation_options(job, abi) if "sampler" in job else pika_options(job, abi)
         references = []
         for image_path in job["references"]:
             with Image.open(image_path) as image:
@@ -845,11 +851,20 @@ def render(job, output, session=None):
         try:
             if abi >= 4:
                 spec = OutputSpec()
-                if library.h3_get_output_spec(engine, c.byref(spec)) or (spec.family, spec.latent_c, spec.fps) != (b"h3", 24, 24):
+                # The still model has 24 latent channels like video, but no frame rate.
+                expected = (b"h3", 24, 0 if still else 24)
+                if library.h3_get_output_spec(engine, c.byref(spec)) or (spec.family, spec.latent_c, spec.fps) != expected:
                     raise RuntimeError(f"Tela ABI {abi} did not report the expected MiniMax H3 output spec.")
             result = Outputs()
             if library.h3_render(engine, c.byref(inputs), c.byref(result)):
                 raise RuntimeError(native_error(library.h3_error(engine)))
+            if still:
+                if not result.frames or result.frame_count != 1 or (result.width, result.height) != (job["width"], job["height"]):
+                    raise RuntimeError("Tela did not return one H3 image at the requested size.")
+                # The RGB pointer belongs to the engine. Finish writing before the session closes.
+                Image.frombytes("RGB", (result.width, result.height),
+                                c.string_at(result.frames, result.width * result.height * 3)).save(output)
+                return
             shape = video_shape(result.width, result.height, result.frame_count, result.latent_floats)
             silent_mode = job.get("audio_mode") == "none"
             if not result.latent or not result.frames or (not silent_mode and (not result.audio or result.audio_samples < 1)):

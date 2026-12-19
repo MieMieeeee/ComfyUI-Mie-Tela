@@ -3,13 +3,13 @@
 Renders a single still with the external Sfumato Tela runtime and returns it as a
 native ComfyUI IMAGE tensor, so the result can feed any downstream image node.
 
-The video samplers call `latent_worker.py` (a ctypes binding to Tela) and get a
-.npz latent back. Stills are different: Tela's CLI writes a PNG directly when it is
-given `--image-vae` and a `.png` output path, so this module drives `tela render`
-through the same subprocess helpers the deprecated `TelaRender` node uses.
+Stills use the CLI by default. Live preview uses the worker's native step
+callback and writes the final Image VAE output to the same PNG handoff.
 """
 
+import json
 from pathlib import Path
+import sys
 
 import numpy as np
 import torch
@@ -20,7 +20,8 @@ import folder_paths
 
 from .backend import (
     MAX_REFERENCE_IMAGES,
-    allocate_comfy_task_directory, find_executable, prepare_vram_for_subprocess,
+    allocate_comfy_task_directory, find_executable, find_h3_library, make_comfy_progress_callback,
+    prepare_vram_for_subprocess, runtime_root, spectral_wire_options,
     run_output_process, tela_subprocess_env, temporary_inputs,
 )
 from .lora_modes import lora_arguments
@@ -45,32 +46,77 @@ def image_checkpoint_names() -> list[str]:
     return preferred + rest
 
 
-def image_command(*, executable, checkpoint, text_encoder, image_vae, prompt_file, output,
-                  width, height, steps, seed, sampler, vram_budget, extra_loras=(),
-                  reference_images=(), video_vae=None, runtime_args=()) -> list[str]:
+def image_options(*, checkpoint, text_encoder, image_vae, steps, sampler, vram_budget,
+                  extra_loras=(), video_vae=None):
+    # Keep explicit LoRA order and omit steps=0 to use the checkpoint schedule.
+    options = [
+        ("checkpoint", str(checkpoint)), ("text-encoder", str(text_encoder)),
+        ("image-vae", str(image_vae)), ("sampler", sampler), ("audio", "none"),
+        ("vram-budget", vram_budget), ("lora", "none"),
+    ]
+    if steps:
+        options.append(("steps", str(steps)))
+    options.extend(("lora", spec) for spec in lora_arguments(checkpoint, extra_loras))
+    if video_vae is not None:
+        options.append(("video-vae", str(video_vae)))
+    return options
+
+
+def image_command(*, executable, prompt_file, output, width, height, seed,
+                  reference_images=(), video_vae=None, runtime_args=(), **model) -> list[str]:
     if width <= 0 or height <= 0 or width % 32 or height % 32:
         raise ValueError("Width and height must be positive multiples of 32.")
-    command = [
-        str(executable), "render",
-        "--checkpoint", str(checkpoint),
-        "--text-encoder", str(text_encoder),
-        "--image-vae", str(image_vae),
-        "--prompt", f"@{prompt_file}",
-        "--width", str(width), "--height", str(height),
-        "--seed", str(seed), "--sampler", sampler,
-        *([] if "--cfg" in runtime_args else ["--cfg", "1.0"]), "--audio", "none",
-        "--vram-budget", vram_budget, "--preview", "off", "--lora", "none",
-        *runtime_args, "-o", str(output),
+    options = image_options(**model, video_vae=video_vae if reference_images else None)
+    return [
+        str(executable), "render", *(v for k, val in options for v in ("--" + k, val)),
+        "--prompt", f"@{prompt_file}", "--width", str(width), "--height", str(height),
+        "--seed", str(seed), *([] if "--cfg" in runtime_args else ["--cfg", "1.0"]),
+        "--preview", "off", *runtime_args, "-o", str(output),
+        *(v for picture in reference_images for v in ("--ref", str(picture))),
     ]
-    if steps != 0:
-        command.extend(["--steps", str(steps)])
-    for spec in lora_arguments(checkpoint, extra_loras):
-        command.extend(["--lora", spec])
-    if reference_images and video_vae is not None:
-        command.extend(["--video-vae", str(video_vae)])
-    for picture in reference_images:
-        command.extend(["--ref", str(picture)])
-    return command
+
+
+def run_image_preview(executable, work, output, settings, pictures, prompt, width, height, seed, model):
+    from .cli_media import runtime_values
+    from .latent_node import prepare_live_preview
+    from .latent_worker import PREVIEW_DEFAULTS
+
+    if width <= 0 or height <= 0 or width % 32 or height % 32:
+        raise ValueError("Width and height must be positive multiples of 32.")
+    library = find_h3_library(executable)
+    tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
+    if not (tokenizer / "vocab.json").is_file():
+        raise FileNotFoundError("H3 Image live preview requires the bundled tokenizer.")
+    values = runtime_values({**settings, "live_preview": False}, h3=True)
+    cfg = float(values.pop("cfg", 1.0))
+    negative = values.pop("prompt-neg", "")
+    options = [*image_options(**model), ("tokenizer", str(tokenizer)), *values.items()]
+    config = work / "image.json"
+    progress_file = work / "progress.json"
+    preview_file = work / "preview.json"
+    preview_settings = {k: settings.get("preview_" + k, v) for k, v in PREVIEW_DEFAULTS.items()}
+    preview_settings["frames"] = 1
+    params, preview, media = prepare_live_preview(executable, preview_file, preview_settings)
+    try:
+        config.write_text(json.dumps({
+            "library": str(library), "image_options": [f"{k}={v}" for k, v in options],
+            "prompt": prompt, "negative_prompt": negative, "cfg": cfg,
+            "width": width, "height": height, "frames": 1, "seed": seed,
+            "references": [str(p) for p in pictures], "vram_budget": model["vram_budget"],
+            "live_preview": preview, "progress_file": str(progress_file),
+        }), encoding="utf-8")
+        prepare_vram_for_subprocess(model_management)
+        run_output_process(
+            [sys.executable, str(Path(__file__).with_name("latent_worker.py")), str(config), str(output)],
+            output, model_management.throw_exception_if_processing_interrupted, "a rendered still",
+            env=tela_subprocess_env(executable, library=library), cwd=work,
+            progress_file=progress_file, preview_file=preview_file if preview else None,
+            on_progress=make_comfy_progress_callback(params["size"] != PREVIEW_DEFAULTS["size"]),
+            on_media=media.show if media else None,
+        )
+    finally:
+        if media is not None:
+            media.close()
 
 
 def load_still(path: Path) -> torch.Tensor:
@@ -157,34 +203,30 @@ class TelaImage(TelaRuntimeNode):
         task = allocate_comfy_task_directory("mie-tela-image-")
         output = task / "tela.png"
         with temporary_inputs("inputs-", parent=task) as work:
-            prompt_file = work / "prompt.txt"
-            prompt_file.write_text(prompt, encoding="utf-8")
-            pictures = [save_reference(image, work / (f"ref-{index}.png"))
-                        for index, image in enumerate(references, start=1)]
             from .cli_media import runtime_args
-            from .backend import spectral_wire_options
-            command = image_command(
-                executable=executable,
-                checkpoint=checkpoint_path,
-                text_encoder=encoder_path,
-                image_vae=vae_path,
-                video_vae=video_path,
-                prompt_file=prompt_file.relative_to(task),
-                output=Path(output.name),
-                width=width, height=height, steps=steps, seed=seed,
-                sampler=sampler, vram_budget=vram_budget,
-                extra_loras=tuple(lora_stack or ()),
-                reference_images=[picture.relative_to(task) for picture in pictures],
-                runtime_args=runtime_args(spectral_wire_options(runtime_options, executable), h3=True, work=work),
-            )
-            prepare_vram_for_subprocess(model_management)
+            pictures = [save_reference(image, work / f"ref-{index}.png")
+                        for index, image in enumerate(references, start=1)]
+            settings = spectral_wire_options(runtime_options, executable)
+            model = dict(checkpoint=checkpoint_path, text_encoder=encoder_path, image_vae=vae_path,
+                         video_vae=video_path, steps=steps, sampler=sampler, vram_budget=vram_budget,
+                         extra_loras=tuple(lora_stack or ()))
             try:
-                run_output_process(
-                    command, output,
-                    model_management.throw_exception_if_processing_interrupted,
-                    "a rendered still",
-                    env=tela_subprocess_env(executable), cwd=task,
-                )
+                if settings.get("live_preview"):
+                    run_image_preview(executable, work, output, settings, pictures, prompt, width, height, seed, model)
+                else:
+                    prompt_file = work / "prompt.txt"
+                    prompt_file.write_text(prompt, encoding="utf-8")
+                    command = image_command(
+                        executable=executable, prompt_file=prompt_file.relative_to(task), output=Path(output.name),
+                        width=width, height=height, seed=seed, **model,
+                        reference_images=[picture.relative_to(task) for picture in pictures],
+                        runtime_args=runtime_args(settings, h3=True, work=work),
+                    )
+                    prepare_vram_for_subprocess(model_management)
+                    run_output_process(
+                        command, output, model_management.throw_exception_if_processing_interrupted,
+                        "a rendered still", env=tela_subprocess_env(executable), cwd=task,
+                    )
             except BaseException:
                 output.unlink(missing_ok=True)
                 raise

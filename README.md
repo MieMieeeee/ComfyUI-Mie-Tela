@@ -498,7 +498,10 @@ Separate FL2VA tests on Windows cu134 received **TAEH3 Native** still and four-f
 
 ### Live preview and VRAM
 
-- **Live Preview** is off by default. Enable it in `empty latent` mode on Tela ABI 4 or 5 to show **Preview Refresh Interval** (default 1 s), **Preview Long Edge** (256 px), **Preview Frames** (1), and **Preview Decoder**. Set **Preview Frames** above 1 to play a silent animated preview and reveal **Preview Playback FPS** (12). Each update previews the current sampling window.
+- **H3 Image V2** shows a still while sampling. In the four [H3 Image examples](example_workflows/Tela%20H3%20Image.json), **Tela Preview Settings** enables Latent2RGB with a 512 px long edge and a 1 s refresh interval. Add this node anywhere in the options chain of an existing H3 Image V2 workflow and enable **Live Preview** to try it. Frames and Playback FPS only affect video. The final image still comes from the selected Image VAE.
+- With preview enabled, H3 Image uses the native Tela library. With it off or disconnected, the original CLI path runs. Native TAEH3 can skip previews if its VRAM budget is too small. Latent2RGB needs no extra weights.
+
+- **Video sampling** defaults to Live Preview off. Enable it in `empty latent` mode on Tela ABI 4 or 5 to show **Preview Refresh Interval** (default 1 s), **Preview Long Edge** (256 px), **Preview Frames** (1), and **Preview Decoder**. Set **Preview Frames** above 1 to play a silent animated preview and reveal **Preview Playback FPS** (12). Each update previews the current sampling window.
 - **Latent2RGB** is the default preview decoder. For a short CPU-decoded preview with the Tiny VAE, place `taeh3.safetensors` in `models/vae_approx` and select it under **Preview Decoder**. The decoder falls back to Latent2RGB when the Tiny VAE is unavailable.
 - **VRAM Budget** defaults to `auto` and offers `24gb` and `32gb`. In V2, choose `Custom` and set the amount and unit separately, for example `7230` and `MB`. V1 retains the **Custom VRAM Budget** text field. Selected Windows jobs passed at `3gb` or `4gb`. Lower VRAM budgets can increase system RAM use. The `3gb` test on an RTX 3060 Linux instance with 24 GiB of system RAM ran out of system memory. ComfyUI's reference encoding and VAE decoding have their own memory use.
 

@@ -50,7 +50,7 @@ app.registerExtension({
         });
         api.addEventListener("mie_tela_live_preview", ({ detail }) => {
             const node = previewNode(detail.node_id);
-            if (!V2_SAMPLERS.has(node?.type) &&
+            if (node?.type !== "MieTelaImageV2" && !V2_SAMPLERS.has(node?.type) &&
                 (!SAMPLERS.has(node?.type) || !node.widgets?.find(w => w.name === "live_preview")?.value)) return;
             if (detail.mime !== "image/webp" && detail.mime !== "image/jpeg") return;
             let panel = previewPanels.get(node);

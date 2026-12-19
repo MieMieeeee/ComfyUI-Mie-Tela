@@ -18,10 +18,21 @@ SELECT = "Choose a model"
 
 def runtime_args(settings, *, h3=False, work=None, frames=None):
     """Translate the connected settings into CLI arguments. VRAM is resolved by the caller."""
+    opts = runtime_values(settings, h3=h3, frames=frames)
+    if "prompt-neg" in opts:
+        path = work / "negative.txt"
+        path.write_text(opts["prompt-neg"], encoding="utf-8")
+        opts["prompt-neg"] = "@" + str(path.relative_to(work.parent))
+    return [value for key, val in opts.items() for value in ("--" + key, str(val))]
+
+
+def runtime_values(settings, *, h3=False, frames=None):
     if not settings:
-        return []
-    if settings.get("native_upscale") or settings.get("live_preview"):
-        raise ValueError("Native latent upscale and live previews need an H3 sampler, not a CLI render.")
+        return {}
+    if settings.get("native_upscale"):
+        raise ValueError("Native latent upscale needs an H3 video sampler.")
+    if settings.get("live_preview"):
+        raise ValueError("Live previews require H3 Image V2 or an H3 video sampler.")
     opts = host_memory_options(settings.get("preload_codecs", "default"), settings.get("ram_budget", "auto"),
                                settings.get("strict_fastpath", "default"))
     if "spectral" in settings:
@@ -40,9 +51,7 @@ def runtime_args(settings, *, h3=False, work=None, frames=None):
             raise ValueError("Tela Guidance Settings requires an H3 render.")
         opts["cfg"] = str(settings["cfg"])
         if settings.get("negative_prompt"):
-            path = work / "negative.txt"
-            path.write_text(settings["negative_prompt"], encoding="utf-8")
-            opts["prompt-neg"] = "@" + str(path.relative_to(work.parent))
+            opts["prompt-neg"] = settings["negative_prompt"]
         for key, default in (("guidance", "linear"), ("slg", "off")):
             if settings.get(key) and settings[key] != default:
                 opts[key] = settings[key]
@@ -64,7 +73,7 @@ def runtime_args(settings, *, h3=False, work=None, frames=None):
             for key in ("window_frames", "window_overlap", "window_blend", "window_rope"):
                 if key in windows:
                     opts[key.replace("_", "-")] = windows[key]
-    return [value for key, val in opts.items() for value in ("--" + key, str(val))]
+    return opts
 
 
 def weight_input(name, category, label):

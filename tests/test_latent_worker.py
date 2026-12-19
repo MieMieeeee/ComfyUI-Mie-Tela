@@ -14,6 +14,44 @@ import latent_worker
 
 
 class TelaLatentTest(unittest.TestCase):
+    def test_image_preview_accepts_zero_fps_and_saves_only_the_final_rgb(self):
+        from PIL import Image
+
+        worker = latent_worker
+        session = Mock()
+        lib = Mock()
+        session.load.return_value = lib, 5, worker.InputsV5
+        lib.h3_progress_event_bytes.return_value = worker.c.sizeof(worker.ProgressEvent)
+        spec = worker.OutputSpec(fps=0, family=b"h3", latent_c=24)
+        rgb = np.full((32, 64, 3), (16, 32, 64), dtype=np.uint8)
+        result = worker.Outputs(frames=rgb.ctypes.data_as(worker.RGB), frame_count=1, width=64, height=32)
+
+        def copy_to(ptr, obj):
+            worker.c.memmove(ptr, worker.c.byref(obj), worker.c.sizeof(obj))
+            return 0
+
+        lib.h3_get_output_spec.side_effect = lambda engine, ptr: copy_to(ptr, spec)
+        lib.h3_render.side_effect = lambda engine, inputs, ptr: copy_to(ptr, result)
+        with tempfile.TemporaryDirectory() as d, patch.object(worker, "LivePreview"):
+            output = pathlib.Path(d) / "image.png"
+            job = dict(library="tela.dll", prompt="portrait", seed=42, references=[],
+                       width=64, height=32, frames=1, image_options=["image-vae=2d", "audio=none"],
+                       vram_budget="8gb", progress_file=str(output.with_suffix(".json")),
+                       live_preview={"frames": 1, "native_path": "tiny.safetensors"})
+            worker.render(job, output, session)
+            session.configure.assert_called_once_with(["image-vae=2d", "audio=none", "preview=tiny.safetensors:fps=24"])
+            self.assertEqual(lib.h3_set_progress.call_count, 2)
+            with Image.open(output) as image:
+                np.testing.assert_array_equal(np.asarray(image), rgb)
+            spec.fps = 24
+            with self.assertRaisesRegex(RuntimeError, "output spec"):
+                worker.render(job, output, session)
+            lib.h3_render.assert_called_once()
+            spec.fps = 0
+            result.frame_count = 2
+            with self.assertRaisesRegex(RuntimeError, "one H3 image"):
+                worker.render(job, output, session)
+
     def test_progress_keeps_last_good_file_when_windows_denies_replace(self):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "progress.json"

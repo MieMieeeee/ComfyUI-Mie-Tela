@@ -87,6 +87,47 @@ def video_at_h3_fps(components):
     return resampled
 
 
+def prepare_live_preview(executable, preview_file, preview_settings):
+    """Share decoder setup and preview transport between H3 video and still renders."""
+    preview = None
+    preview_media = None
+    settings = {**PREVIEW_DEFAULTS, **(preview_settings or {})}
+    if preview_file is not None and settings["decoder"] == NATIVE_TAEH3:
+        stat = executable.stat()
+        identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
+        if "native_preview" not in runtime_features(*identity):
+            raise ValueError("TAEH3 Native needs the Tela 0.5.22 preview interface.")
+        path = next((p for name in ("taeh3_decoder_int8.safetensors", TAEH3_NAME)
+                     if (p := folder_paths.get_full_path("vae_approx", name))), None)
+        if not path:
+            raise FileNotFoundError("TAEH3 Native needs taeh3_decoder_int8.safetensors or "
+                                    "taeh3.safetensors in models/vae_approx.")
+        settings["native_path"] = Path(path).as_posix()
+    if preview_file is not None:
+        try:
+            from comfy.latent_formats import MiniMaxH3Video
+
+            tiny_path = None
+            if settings["decoder"] == TAEH3_NAME:
+                tiny_path = folder_paths.get_full_path("vae_approx", TAEH3_NAME)
+                if tiny_path is None:
+                    logger.warning("Tela preview could not find %s in vae_approx; using Latent2RGB.", TAEH3_NAME)
+            if tiny_path or settings["frames"] > 1:
+                preview_media = PreviewMedia(settings, tiny_path)
+                if preview_media.sender is None:
+                    settings["frames"] = 1
+            preview = {
+                **settings,
+                "path": str(preview_file), "factors": MiniMaxH3Video.latent_rgb_factors,
+                "bias": MiniMaxH3Video.latent_rgb_factors_bias,
+                "tiny_vae": bool(tiny_path and preview_media.sender),
+            }
+        except (ImportError, AttributeError):
+            logger.warning("The MiniMax H3 color transform is unavailable. Rendering without live preview.")
+            preview_file = None
+    return settings, preview, preview_media
+
+
 def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
                     images, reference_video, reference_audio, first=None, last=None, *, preview=False,
                     video_shift=12.0, audio_mode="generate", text_encoder="auto", video_vae="auto", audio_vae="auto",
@@ -144,41 +185,11 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         output = output_dir / "tela.npz"
         progress_file = output_dir / "progress.json"
         preview_file = work / "preview.json" if live_preview else None
-        preview_media = None
-        settings = {**PREVIEW_DEFAULTS, **(preview_settings or {})}
-        if preview_file is not None and settings["decoder"] == NATIVE_TAEH3:
-            stat = executable.stat()
-            identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
-            if "native_preview" not in runtime_features(*identity):
-                raise ValueError("TAEH3 Native needs the Tela 0.5.22 preview interface.")
-            path = next((p for name in ("taeh3_decoder_int8.safetensors", TAEH3_NAME)
-                         if (p := folder_paths.get_full_path("vae_approx", name))), None)
-            if not path:
-                raise FileNotFoundError("TAEH3 Native needs taeh3_decoder_int8.safetensors or "
-                                        "taeh3.safetensors in models/vae_approx.")
-            settings["native_path"] = Path(path).as_posix()
-        if preview_file is not None:
-            try:
-                from comfy.latent_formats import MiniMaxH3Video
-
-                tiny_path = None
-                if settings["decoder"] == TAEH3_NAME:
-                    tiny_path = folder_paths.get_full_path("vae_approx", TAEH3_NAME)
-                    if tiny_path is None:
-                        logger.warning("Tela preview could not find %s in vae_approx; using Latent2RGB.", TAEH3_NAME)
-                if tiny_path or settings["frames"] > 1:
-                    preview_media = PreviewMedia(settings, tiny_path)
-                    if preview_media.sender is None:
-                        settings["frames"] = 1
-                media["live_preview"] = {
-                    **settings,
-                    "path": str(preview_file), "factors": MiniMaxH3Video.latent_rgb_factors,
-                    "bias": MiniMaxH3Video.latent_rgb_factors_bias,
-                    "tiny_vae": bool(tiny_path and preview_media.sender),
-                }
-            except (ImportError, AttributeError):
-                logger.warning("The MiniMax H3 color transform is unavailable. Rendering without live preview.")
-                preview_file = None
+        settings, preview_config, preview_media = prepare_live_preview(executable, preview_file, preview_settings)
+        if preview_config:
+            media["live_preview"] = preview_config
+        else:
+            preview_file = None
         config = work / "render.json"
         # Tela uses these paths both in its filesystem API and as FFmpeg arguments.
         first_frame = save_reference(first, work / "first.png")

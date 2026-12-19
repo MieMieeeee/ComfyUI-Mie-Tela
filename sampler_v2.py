@@ -338,7 +338,7 @@ class TelaPreviewSettings(io.ComfyNode):
     def define_schema(cls):
         return settings_schema("MieTelaPreviewSettings", "Tela Preview Settings", [
             io.Boolean.Input("live_preview", display_name="Live Preview", default=False,
-                             tooltip="Enable ComfyUI previews while sampling from an empty latent."),
+                             tooltip="Preview H3 Image V2 or empty-latent video sampling. Stills ignore Frames and Playback FPS."),
             io.Float.Input("preview_interval", display_name="Refresh Interval (s)",
                            default=PREVIEW_DEFAULTS["interval"], min=0.25, max=10.0, step=0.25),
             io.Int.Input("preview_size", display_name="Long Edge", default=PREVIEW_DEFAULTS["size"], min=64, max=1024, step=8),

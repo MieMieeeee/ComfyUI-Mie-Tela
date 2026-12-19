@@ -8,6 +8,23 @@ let extension;
 const app = { registerExtension(ext) { extension = ext; } };
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
 let migration;
+{
+    const events = {};
+    const image = { style: {}, removeAttribute(key) { delete this[key]; } };
+    const node = {
+        type: "MieTelaImageV2", size: [460, 750],
+        addDOMWidget: () => ({}), setSize() {}, computeSize() { return this.size; }, setDirtyCanvas() {},
+    };
+    runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), {
+        app: { registerExtension(ext) { ext.setup(); }, graph: { getNodeById: () => node } },
+        api: { addEventListener(name, fn) { events[name] = fn; } },
+        document: { createElement: () => image },
+    });
+    events.mie_tela_live_preview({detail: {node_id: "5", mime: "image/jpeg", data: "test"}});
+    assert.equal(image.src, "data:image/jpeg;base64,test");
+    events.execution_start();
+    assert.equal(image.src, undefined);
+}
 runInNewContext(read("../js/structured_inputs.js").replace(/^import .*;$/gm, ""), {
     app: { registerExtension(ext) { migration = ext; } },
 });
@@ -297,7 +314,14 @@ for (const file of graphs) {
         const direct = sourceOptions(node);
         const config = file.includes("Spectral") ? sourceOptions(direct) : direct;
         assert.equal(config.type, configTypes[node.type], file);
-        assert.equal(sourceOptions(config).type, "MieTelaRuntimeSettingsV2", file);
+        const upstream = sourceOptions(config);
+        if (node.type === "MieTelaImageV2") {
+            assert.equal(upstream.type, "MieTelaPreviewSettings", file);
+            assert.deepEqual(upstream.widgets_values, [true, 1, 512, 1, 12, "Latent2RGB"], file);
+            assert.equal(sourceOptions(upstream).type, "MieTelaRuntimeSettingsV2", file);
+        } else {
+            assert.equal(upstream.type, "MieTelaRuntimeSettingsV2", file);
+        }
         const values = config.widgets_values_named;
         const video = node.type === "MieTelaVideoUpscalerV2" || node.type === "MieTelaViggleRemakeV2";
         assert.ok(graph.links.some(([, from,, to]) => from === node.id &&

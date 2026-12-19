@@ -694,6 +694,7 @@ def run_output_process(
                 except subprocess.TimeoutExpired:
                     continue
             last_reported = _read_progress(progress_file, last_reported, on_progress)
+            _read_live_preview(preview_file, last_sequence, last_reported, on_progress, on_media)
         finally:
             if process.poll() is None:
                 _terminate_process_tree(process)
