@@ -302,7 +302,7 @@
         0,
         42,
         "fixed",
-        "euler"
+        "lcm"
       ],
       "widgets_values_named": {
         "prompt": "A cobalt-blue glazed ceramic teapot beside two small cream-colored cups on a wooden table. Soft morning light through a window, steam above the teapot, understated warm tones, shallow depth of field, and fine detail in the glossy glaze.",
@@ -311,7 +311,7 @@
         "steps": 0,
         "seed": 42,
         "control_after_generate": "fixed",
-        "sampler": "euler"
+        "sampler": "lcm"
       }
     },
     {
@@ -331,14 +331,14 @@
       "inputs": [],
       "outputs": [],
       "widgets_values_named": {
-        "text": "**中文**　选择 H3 图像模型、文本编码器和 H3 2D 图片 VAE，修改提示词后运行。默认生成 2048 × 2048 的蓝色茶壶图。Euler 的 Steps = 0 让 Tela 使用模型内置调度。\n\n**English**　Choose the H3 image model, text encoder and H3 2D image VAE, then edit the prompt and run. The default is a 2048 × 2048 blue teapot image. Euler with Steps = 0 uses the model’s built-in schedule."
+        "text": "**中文**　选择 H3 图片模型、文本编码器和 2D 图片 VAE。LCM，2048 × 2048，Steps = 0 使用模型内置调度。将蓝茶壶成图载入 H3 Image Edit 即可尝试改色。\n\n**English**　Choose the H3 image model, text encoder and 2D image VAE. LCM at 2048 × 2048 with Steps = 0 uses the native schedule. Load the blue teapot result in H3 Image Edit to change its color."
       },
       "type": "MarkdownNote",
       "title": "使用说明 / Quick Guide",
       "color": "#253a47",
       "bgcolor": "#192a35",
       "widgets_values": [
-        "**中文**　选择 H3 图像模型、文本编码器和 H3 2D 图片 VAE，修改提示词后运行。默认生成 2048 × 2048 的蓝色茶壶图。Euler 的 Steps = 0 让 Tela 使用模型内置调度。\n\n**English**　Choose the H3 image model, text encoder and H3 2D image VAE, then edit the prompt and run. The default is a 2048 × 2048 blue teapot image. Euler with Steps = 0 uses the model’s built-in schedule."
+        "**中文**　选择 H3 图片模型、文本编码器和 2D 图片 VAE。LCM，2048 × 2048，Steps = 0 使用模型内置调度。将蓝茶壶成图载入 H3 Image Edit 即可尝试改色。\n\n**English**　Choose the H3 image model, text encoder and 2D image VAE. LCM at 2048 × 2048 with Steps = 0 uses the native schedule. Load the blue teapot result in H3 Image Edit to change its color."
       ]
     },
     {

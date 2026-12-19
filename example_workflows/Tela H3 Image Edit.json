@@ -59,11 +59,11 @@
       ],
       "title": "01  Original · 原图",
       "widgets_values": [
-        "H3_Image_00001_.png",
+        "H3_Image_Spectral_00001_.png",
         "image"
       ],
       "widgets_values_named": {
-        "image": "H3_Image_00001_.png",
+        "image": "H3_Image_Spectral_00001_.png",
         "upload": "image"
       }
     },
@@ -144,10 +144,10 @@
       "outputs": [],
       "title": "使用说明 / Quick Guide",
       "widgets_values": [
-        "**中文**　加载蓝茶壶或自己的图片，宽高按原图比例取 32 的倍数。\n\nVideo VAE 负责读入参考图，请选完整的 H3 INT8 ConvRot 或 FP16 视频 VAE。Image VAE 负责输出图片，请保留 H3 2D 图片 VAE。auto 让 Tela 自行查找视频 VAE。\n\n用 `<Picture 1>` 指代原图。示例将蓝茶壶改为亮红色。换图后记得改写指令。整图重新生成，其他细节也可能变化。\n\n**English**　Load the blue teapot or your own photo. Match its aspect ratio using multiples of 32.\n\nVideo VAE encodes references. Choose a full H3 INT8 ConvRot or FP16 video VAE, or use auto for Tela's own lookup. Image VAE decodes the result. Keep the H3 2D image VAE selected.\n\nUse `<Picture 1>` for the original. Here the teapot turns bright red. Rewrite the prompt for your photo. Other details may change."
+        "**中文**　加载 H3 Image Spectral V2 生成的蓝茶壶或自己的图片，宽高按原图比例取 32 的倍数。\n\nVideo VAE 负责读入参考图，请选完整的 H3 INT8 ConvRot 或 FP16 视频 VAE。Image VAE 负责输出图片，请保留 H3 2D 图片 VAE。auto 让 Tela 自行查找视频 VAE。\n\n用 `<Picture 1>` 指代原图。示例将蓝茶壶改为亮红色。换图后记得改写指令。整图重新生成，其他细节也可能变化。\n\n**English**　Load the blue teapot from H3 Image Spectral V2 or your own photo. Match its aspect ratio using multiples of 32.\n\nVideo VAE encodes references. Choose a full H3 INT8 ConvRot or FP16 video VAE, or use auto for Tela's own lookup. Image VAE decodes the result. Keep the H3 2D image VAE selected.\n\nUse `<Picture 1>` for the original. Here the teapot turns bright red. Rewrite the prompt for your photo. Other details may change."
       ],
       "widgets_values_named": {
-        "text": "**中文**　加载蓝茶壶或自己的图片，宽高按原图比例取 32 的倍数。\n\nVideo VAE 负责读入参考图，请选完整的 H3 INT8 ConvRot 或 FP16 视频 VAE。Image VAE 负责输出图片，请保留 H3 2D 图片 VAE。auto 让 Tela 自行查找视频 VAE。\n\n用 `<Picture 1>` 指代原图。示例将蓝茶壶改为亮红色。换图后记得改写指令。整图重新生成，其他细节也可能变化。\n\n**English**　Load the blue teapot or your own photo. Match its aspect ratio using multiples of 32.\n\nVideo VAE encodes references. Choose a full H3 INT8 ConvRot or FP16 video VAE, or use auto for Tela's own lookup. Image VAE decodes the result. Keep the H3 2D image VAE selected.\n\nUse `<Picture 1>` for the original. Here the teapot turns bright red. Rewrite the prompt for your photo. Other details may change."
+        "text": "**中文**　加载 H3 Image Spectral V2 生成的蓝茶壶或自己的图片，宽高按原图比例取 32 的倍数。\n\nVideo VAE 负责读入参考图，请选完整的 H3 INT8 ConvRot 或 FP16 视频 VAE。Image VAE 负责输出图片，请保留 H3 2D 图片 VAE。auto 让 Tela 自行查找视频 VAE。\n\n用 `<Picture 1>` 指代原图。示例将蓝茶壶改为亮红色。换图后记得改写指令。整图重新生成，其他细节也可能变化。\n\n**English**　Load the blue teapot from H3 Image Spectral V2 or your own photo. Match its aspect ratio using multiples of 32.\n\nVideo VAE encodes references. Choose a full H3 INT8 ConvRot or FP16 video VAE, or use auto for Tela's own lookup. Image VAE decodes the result. Keep the H3 2D image VAE selected.\n\nUse `<Picture 1>` for the original. Here the teapot turns bright red. Rewrite the prompt for your photo. Other details may change."
       },
       "color": "#253a47",
       "bgcolor": "#192a35"
@@ -474,7 +474,7 @@
         0,
         314159,
         "fixed",
-        "euler"
+        "lcm"
       ],
       "widgets_values_named": {
         "prompt": "In <Picture 1>, change the teapot from blue to bright red. Keep everything else unchanged.",
@@ -483,7 +483,7 @@
         "steps": 0,
         "seed": 314159,
         "control_after_generate": "fixed",
-        "sampler": "euler"
+        "sampler": "lcm"
       }
     }
   ],

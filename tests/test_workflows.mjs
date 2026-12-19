@@ -156,7 +156,8 @@ for (const file of graphs) {
         assert.equal(source(video, "audio", 1), first);
         assert.equal(source(video, "images", 2), second);
     }
-    if (file === "Tela Segment Save and Resume.json") {
+    const refmodResume = file === "Tela Ref2VA RefMod Save and Resume.json";
+    if (file === "Tela Segment Save and Resume.json" || refmodResume) {
         const byType = (type, mode) => graph.nodes.filter(n => n.type === type && n.mode === mode);
         const upstream = (n, input, slot = 0) => {
             const link = n.inputs.find(i => i.name === input)?.link;
@@ -167,6 +168,13 @@ for (const file of graphs) {
         for (const mode of [0, 2]) {
             const samplers = byType("MieTelaSegmentSamplerV1", mode);
             assert.equal(samplers.length, 1);
+            if (refmodResume) {
+                const refs = byType("MieTelaRefModOptions", 0);
+                assert.equal(refs.length, 1);
+                assert.equal(upstream(samplers[0], "options"), refs[0]);
+                assert.equal(samplers[0].widgets_values_named.mode, "Ref2VA");
+                assert.match(upstream(samplers[0], "model").widgets_values_named.checkpoint, /ref2va/i);
+            }
             assert.equal(byType("SaveVideo", mode).length, 1);
             const saves = byType("SaveLatent", mode);
             assert.equal(saves.length, 2);
@@ -184,7 +192,7 @@ for (const file of graphs) {
             const load = upstream(pair, stream + "_latent");
             assert.equal(load.type, "LoadLatent");
             assert.equal(load.mode, 2);
-            assert.ok(load.widgets_values[0].startsWith("A_" + stream + "_"));
+            assert.ok(load.widgets_values[0].startsWith((refmodResume ? "Cinema_A_" : "A_") + stream + "_"));
         }
         const overlap = upstream(resume, "history_frames");
         assert.equal(overlap.widgets_values[0], 39);
@@ -282,8 +290,7 @@ for (const file of graphs) {
             assert.equal(sourceOptions(settings).type, "MieTelaPreviewSettings", file);
             assert.equal(graph.nodes.find(n => n.type === "MieTelaRuntimeSettingsV2").widgets_values_named.attention_mode, "spark", file);
         } else {
-            const { width, height, steps, sampler } = renderer.widgets_values_named;
-            assert.deepEqual([width, height, steps, sampler], [2048, 2048, 0, "euler"], file);
+            assert.match(renderer.widgets_values_named.prompt, /blue.*teapot/i, file);
         }
     }
     for (const node of renderers) {
@@ -430,13 +437,19 @@ for (const file of graphs) {
         assert.deepEqual(source("CreateVideo", "audio"), ["GetVideoComponents", 1]);
         assert.deepEqual(source("CreateVideo", "fps"), ["GetVideoComponents", 2]);
     }
+    const imageReference = ["Tela H3 Image Edit.json", "Tela H3 Image Reference.json"].includes(file);
     for (const image of graph.nodes.filter(node => node.type === "MieTelaH3ImageOptions")) {
-        const expected = file === "Tela H3 Image Edit.json"
+        const render = graph.nodes.find(n => n.type === "MieTelaImageV2");
+        const {sampler, width, height, steps} = render.widgets_values_named;
+        assert.deepEqual([sampler, width, height, steps], ["lcm", 2048, 2048, 0], file);
+        assert.equal(render.widgets_values.at(-1), sampler, file);
+        assert.equal(graph.nodes.find(n => n.type === "MieTelaRuntimeSettingsV2").widgets_values_named.vram_budget, "8gb");
+        const expected = imageReference
             ? "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors" : "auto";
         assert.equal(image.widgets_values[3], expected);
         assert.equal(image.widgets_values_named.video_vae, expected);
     }
-    if (file === "Tela H3 Image Edit.json") {
+    if (imageReference) {
         const edit = graph.nodes.find(n => n.type === "MieTelaImageV2");
         const original = edit.inputs.find(i => i.name === "reference_images.ref_image_0");
         const connection = graph.links.find(([id]) => id === original.link);
@@ -444,6 +457,10 @@ for (const file of graphs) {
         assert.equal(resize.type, "ResizeImageMaskNode");
         const originalLink = graph.links.find(([id]) => id === resize.inputs[0].link);
         assert.equal(nodes.get(originalLink[1]).type, "LoadImage");
+        const sourceFile = file === "Tela H3 Image Edit.json" ? "Tela H3 Image Spectral V2.json" : "Tela H3 Image.json";
+        const generator = JSON.parse(read("../example_workflows/" + sourceFile));
+        const prefix = generator.nodes.find(n => n.type === "SaveImage").widgets_values_named.filename_prefix;
+        assert.equal(nodes.get(originalLink[1]).widgets_values_named.image, prefix.split("/").at(-1) + "_00001_.png", file);
         assert.equal(connection[2], 0);
         assert.match(edit.widgets_values[0], /<Picture 1>/);
         assert.equal(edit.widgets_values_named.prompt, edit.widgets_values[0]);

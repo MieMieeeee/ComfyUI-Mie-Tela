@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.24.1** · 2026-12-19
+**Plugin version 0.24.2** · 2026-12-19
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -16,14 +16,19 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 **New Windows and Linux installations default to Tela v0.5.25 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
 
+### Changes in 0.24.2 · Resume with a RefMod and try H3 Image with LCM
+
+- [Ref2VA RefMod Save and Resume](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json) uses the same character and voice references in both segments. Save the video and audio latents, restart ComfyUI and continue from the saved pair.
+- The four H3 Image examples now use LCM at 2048 × 2048. Try [generating a portrait](example_workflows/Tela%20H3%20Image.json) and [placing the same person in a new scene](example_workflows/Tela%20H3%20Image%20Reference.json). Node defaults and saved workflows are unchanged.
+
+<details>
+<summary>Earlier releases · 0.24.1 through 0.18.0</summary>
+
 ### Changes in 0.24.1 · Create and reuse RefMods
 
 - [Create RefMod](example_workflows/Tela%20Create%20RefMod.json) saves pictures, video frames and audio in a reusable reference file.
 - [Tela RefMod Options](#create-and-reuse-a-refmod) shows picture, audio and video counts per file and in total. Existing workflows keep their connections.
 - Ref2VA now accepts RefMods for [independent refinement](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json) and segment continuation.
-
-<details>
-<summary>Earlier releases · 0.24.0 through 0.18.0</summary>
 
 ### Changes in 0.24.0 · Tela v0.5.25 compatibility
 
@@ -221,7 +226,8 @@ Native upscale and both three-segment examples need no external media. **Windowi
 | Goal | Workflow | How to use it |
 | --- | --- | --- |
 | Correct color drift or soften detail | [Color Match and H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | Choose your video and use one or both filters. No Tela runtime or weights required. |
-| Generate an image from text | [H3 Image](example_workflows/Tela%20H3%20Image.json) | Create a blue teapot with an H3 Image checkpoint and a 2D image VAE. Set `Steps = 0` for the native schedule. |
+| Generate an image from text | [H3 Image](example_workflows/Tela%20H3%20Image.json) | Create a window-lit portrait at 2048 × 2048 with LCM. `Steps = 0` uses the native schedule. |
+| Use a reference in a new scene | [H3 Image Reference](example_workflows/Tela%20H3%20Image%20Reference.json) | Load that portrait and describe the subject holding a cup in a pottery studio. |
 | Edit an image with instructions | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | Load the original as `<Picture 1>`. The example turns a blue teapot bright red. |
 
 ### More models and standalone upscaling
@@ -400,6 +406,8 @@ To review a first pass and upscale later, use H3 Engine or a separate storage no
 **Share settings across segments.** The three-segment examples connect the shared canvas to **Tela Continuation Settings 🐑**. This controls the continuation mode, overlap, drift correction and trims for B and C. Each `previous` receives the immediately preceding segment. Both `anchor_latent` inputs can stay wired to A. Apply drift correction only to the first pass of B and C. Separate refinement uses the same continuation mode and overlap. To share only drift mode and strength, use **Tela Drift Control 🐑**.
 
 ### Save and resume
+
+**For RefMods, use [Ref2VA Save and Resume](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json)** (plugin 0.24.1+). Both segments share one RefMod. Select your own image and voice bundle and adapt both prompts. In step 2 below, copy `Cinema_A_video_*.latent` and `Cinema_A_audio_*.latent` from `latents/Tela/RefMod/`. The original FL2VA example does not support RefMods.
 
 [Save and resume](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) uses built-in ComfyUI nodes. **Keep the shared settings on the left enabled and run only one group at a time.** The example uses six Pika steps and 124 frames per segment.
 
@@ -755,7 +763,7 @@ Both upscale examples need H3 3D-Conv weights under `models/latent_upscale_model
 
 **[Image editing workflow](example_workflows/Tela%20H3%20Image%20Edit.json)** also needs a full H3 video VAE to encode references. In **Tela H3 Image Options**, set **Video VAE** directly below **Image VAE** to INT8 ConvRot or FP16. Keep the 2D **Image VAE** for decoding. Text-only generation ignores Video VAE. Older workflows default to `auto`, which uses Tela's own model lookup. Select the file explicitly for custom folders or renamed files.
 
-In **Load Image** on the left, upload the blue teapot saved by the previous example or choose your own photo. Match its aspect ratio using multiples of 32 for both dimensions. The example uses 2048 × 2048 and a fixed seed of 314159.
+In **Load Image** on the left, upload the blue teapot from [H3 Image Spectral V2](example_workflows/Tela%20H3%20Image%20Spectral%20V2.json) or choose your own photo. Match its aspect ratio using multiples of 32 for both dimensions. The example uses 2048 × 2048 and a fixed seed of 314159.
 
 > In `<Picture 1>`, change the teapot from blue to bright red. Keep everything else unchanged.
 

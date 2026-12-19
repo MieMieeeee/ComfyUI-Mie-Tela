@@ -296,22 +296,22 @@
         }
       ],
       "widgets_values": [
-        "A cobalt-blue glazed ceramic teapot beside two small cream-colored cups on a wooden table. Soft morning light through a window, steam above the teapot, understated warm tones, shallow depth of field, and fine detail in the glossy glaze.",
+        "A naturalistic portrait photograph of a young East Asian woman with soft shoulder-length black hair, wearing a cream linen shirt, standing by a window in a quiet studio. Shot on an 85 mm lens at f/1.8, focus on her eyes. Muted cream, grey and pale blue palette, fine film grain, skin with visible pores, no smoothing.",
         2048,
         2048,
         0,
         42,
         "fixed",
-        "euler"
+        "lcm"
       ],
       "widgets_values_named": {
-        "prompt": "A cobalt-blue glazed ceramic teapot beside two small cream-colored cups on a wooden table. Soft morning light through a window, steam above the teapot, understated warm tones, shallow depth of field, and fine detail in the glossy glaze.",
+        "prompt": "A naturalistic portrait photograph of a young East Asian woman with soft shoulder-length black hair, wearing a cream linen shirt, standing by a window in a quiet studio. Shot on an 85 mm lens at f/1.8, focus on her eyes. Muted cream, grey and pale blue palette, fine film grain, skin with visible pores, no smoothing.",
         "width": 2048,
         "height": 2048,
         "steps": 0,
         "seed": 42,
         "control_after_generate": "fixed",
-        "sampler": "euler"
+        "sampler": "lcm"
       }
     },
     {
@@ -331,14 +331,14 @@
       "inputs": [],
       "outputs": [],
       "widgets_values_named": {
-        "text": "**中文**　选择 H3 图像模型、文本编码器和 H3 2D 图片 VAE，修改提示词和尺寸后运行。默认生成一张 2048 × 2048 的蓝色茶壶图片，可用于图像编辑示例。\n\n**English**　Select the H3 image model, text encoder and H3 2D image VAE. Edit the prompt and dimensions, then queue the workflow. The default 2048 × 2048 blue teapot image can be used in the image editing example."
+        "text": "**中文**　选择 H3 图片模型、文本编码器和 2D 图片 VAE。LCM，2048 × 2048，Steps = 0 使用模型内置调度。保存人像后可用于 H3 Image Reference。蓝茶壶底图见 H3 Image Spectral V2。\n\n**English**　Select an H3 image model, text encoder and 2D image VAE. LCM at 2048 × 2048 with Steps = 0 uses the native schedule. Save this portrait for H3 Image Reference. For the teapot, run H3 Image Spectral V2."
       },
       "type": "MarkdownNote",
       "title": "使用说明 / Quick Guide",
       "color": "#253a47",
       "bgcolor": "#192a35",
       "widgets_values": [
-        "**中文**　选择 H3 图像模型、文本编码器和 H3 2D 图片 VAE，修改提示词和尺寸后运行。默认生成一张 2048 × 2048 的蓝色茶壶图片，可用于图像编辑示例。\n\n**English**　Select the H3 image model, text encoder and H3 2D image VAE. Edit the prompt and dimensions, then queue the workflow. The default 2048 × 2048 blue teapot image can be used in the image editing example."
+        "**中文**　选择 H3 图片模型、文本编码器和 2D 图片 VAE。LCM，2048 × 2048，Steps = 0 使用模型内置调度。保存人像后可用于 H3 Image Reference。蓝茶壶底图见 H3 Image Spectral V2。\n\n**English**　Select an H3 image model, text encoder and 2D image VAE. LCM at 2048 × 2048 with Steps = 0 uses the native schedule. Save this portrait for H3 Image Reference. For the teapot, run H3 Image Spectral V2."
       ]
     }
   ],

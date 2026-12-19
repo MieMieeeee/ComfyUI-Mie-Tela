@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.24.1** · 2026-12-19
+**插件版本 0.24.2** · 2026-12-19
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -16,14 +16,19 @@
 
 **Windows 和 Linux 新安装默认使用 Tela v0.5.25（cu128），也可选 cu134。** 更新插件会保留当前运行时。需要升级时，打开 **Tela Check Runtime → Update Tela**。[运行时清单](runtime_release.json)
 
+### 0.24.2 更新 · RefMod 存档续接与 H3 Image 示例
+
+- 新增 [Ref2VA RefMod 存档与续接](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json)。两段共用同一份角色图和声样。保存视频和音频 latent 后，即使重启 ComfyUI，也能从这对存档继续生成。
+- 四份 H3 Image 示例统一使用 LCM 和 2048 × 2048 分辨率。可以先[生成人像](example_workflows/Tela%20H3%20Image.json)，再[让同一人物出现在新场景里](example_workflows/Tela%20H3%20Image%20Reference.json)。节点默认值和已保存的工作流保持不变。
+
+<details>
+<summary>历史更新记录 · 0.24.1 至 0.18.0</summary>
+
 ### 0.24.1 更新 · RefMod 制作与复用
 
 - [制作 RefMod](example_workflows/Tela%20Create%20RefMod.json) 将图片、视频画面和声音保存为可复用的参考文件。
 - [Tela RefMod Options](#制作和复用-refmod) 显示每份文件的图片、音频和视频数量及合计。旧工作流无需重新接线。
 - Ref2VA [独立二采](example_workflows/Tela%20Ref2VA%20RefMod%20Two%20Stage%20V2.json)和分段续接也可复用 RefMod。
-
-<details>
-<summary>历史更新记录 · 0.24.0 至 0.18.0</summary>
 
 ### 0.24.0 更新 · Tela v0.5.25 适配
 
@@ -221,7 +226,8 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | 目标 | 工作流 | 怎么用 |
 | --- | --- | --- |
 | 缓解颜色漂移、柔化过锐纹理 | [Color Match 与 H3 Soft](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) | 加载自己的视频，两个节点可以单独使用。无需 Tela 运行时或模型。 |
-| 文生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 生成蓝色茶壶。选择 H3 Image 主模型和 2D 图像 VAE，`Steps = 0` 使用模型内置调度。 |
+| 文生图 | [H3 Image](example_workflows/Tela%20H3%20Image.json) | 生成窗边人像。默认 LCM、2048 × 2048，`Steps = 0` 使用模型内置调度。 |
+| 参考图生成新场景 | [H3 Image Reference](example_workflows/Tela%20H3%20Image%20Reference.json) | 加载上面的人像，用描述性提示词让画中人在陶艺工作室端起茶杯。 |
 | 按指令编辑图片 | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | 加载原图，用 `<Picture 1>` 指代它。示例把蓝色茶壶改成亮红色。 |
 
 ### 更多模型与独立超分
@@ -400,6 +406,8 @@ RefMod 保存参考素材的潜空间数据。正向提示词仍负责指定角�
 **多段共用设置**。三段示例使用 **Tela Continuation Settings 🐑**，接入共用画布后同时控制 B、C 两段的模式、重叠帧数、漂移校正和裁切。各段的 `previous` 接紧邻的上一段，`anchor_latent` 可一直连接 A 段。一采漂移校正只接 B、C。独立二采沿用相同的续接模式和重叠帧数。只需要共享漂移模式和强度时，也可以使用 **Tela Drift Control 🐑**。
 
 ### 保存后再续接
+
+**使用 RefMod 时选 [Ref2VA 存档与续接](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json)**（插件 0.24.1+）。两段共用一份 RefMod。选择自己的角色图音合包，修改两段提示词。下面第 2 步改从 `latents/Tela/RefMod/` 复制 `Cinema_A_video_*.latent` 和 `Cinema_A_audio_*.latent`。原版 FL2VA 示例不支持 RefMod。
 
 [保存与续接](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) 使用 ComfyUI 原生节点。**左侧共用设置保持开启，每次只开 A、B 中的一组**。示例使用 Pika 6 步，每段 124 帧。
 
@@ -755,7 +763,7 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 
 **[图像编辑工作流](example_workflows/Tela%20H3%20Image%20Edit.json)** 在文生图的三份模型之外，还需要完整的 H3 视频 VAE 编码参考图。请在 **Tela H3 Image Options** 的 **Image VAE** 下方，用 **Video VAE** 选择 INT8 ConvRot 或 FP16 文件，保留 **Image VAE** 的 2D 图片模型用于解码。纯文生图忽略 Video VAE。旧工作流缺少此选项时沿用 `auto`，由 Tela 在自己的模型目录查找。外置目录、子目录或改过文件名时建议手动选择。
 
-在左侧 **加载图像** 中上传上个示例保存的蓝茶壶，或换成自己的图片。按原图比例设置宽高，两个数都取 32 的倍数。示例使用 2048 × 2048，固定种子 314159。
+在左侧 **加载图像** 中上传 [H3 Image Spectral V2](example_workflows/Tela%20H3%20Image%20Spectral%20V2.json) 生成的蓝茶壶，或换成自己的图片。按原图比例设置宽高，两个数都取 32 的倍数。示例使用 2048 × 2048，固定种子 314159。
 
 > In `<Picture 1>`, change the teapot from blue to bright red. Keep everything else unchanged.
 
