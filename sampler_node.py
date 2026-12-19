@@ -67,13 +67,17 @@ def parse_gpu_limit(value):
     raise ValueError("GPU Limit must be blank or an integer from 10 to 100, e.g. 60 or 60%.")
 
 
-def host_memory_options(preload_codecs, ram_budget):
+def host_memory_options(preload_codecs, ram_budget, strict_fastpath="default"):
     # Omit defaults so old workflows still respect the runtime's environment.
     if preload_codecs not in ("default", "on", "off"):
         raise ValueError("Preload Codecs must be default, on or off.")
     options = {}
     if preload_codecs != "default":
         options["preload-codecs"] = preload_codecs
+    if strict_fastpath not in ("default", "on", "off"):
+        raise ValueError("Strict Fastpath must be default, on or off.")
+    if strict_fastpath != "default":
+        options["strict-fastpath"] = strict_fastpath
     budget = ram_budget.strip().lower()
     if budget and budget != "auto":
         options["ram-budget"] = _memory_size(budget, "RAM")
@@ -461,7 +465,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               preserved_audio=None, audio_history_steps=0, audio_prefix=None, drift_steps=0, native_upscale=None,
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
-              step_cache=None, video_codec=None, video_preset=None):
+              step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default"):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -521,7 +525,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     if not prompt.strip():
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
-    host_options = host_memory_options(preload_codecs, ram_budget)
+    host_options = host_memory_options(preload_codecs, ram_budget, strict_fastpath)
     if step_cache is not None:
         host_options["step-cache"] = step_cache
     if spectral is not None:

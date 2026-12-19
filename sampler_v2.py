@@ -160,6 +160,10 @@ class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
             io.Combo.Input("refiner_residency", display_name="Text Refiner Residency", options=["auto", "host"],
                            default="auto", optional=True, socketless=True, advanced=True,
                            tooltip="Host places the H3 text refiner and conditioning projection in system RAM."),
+            io.Combo.Input("strict_fastpath", display_name="Strict Fastpath", options=["default", "on", "off"],
+                           default="default", optional=True, socketless=True, advanced=True,
+                           tooltip="Diagnostics (Tela v0.5.25+). On makes Tela fail a render on performance "
+                                   "warnings. Default inherits TELA_STRICT_FASTPATH. Off explicitly disables it."),
         ])
 
     @classmethod

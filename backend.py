@@ -727,6 +727,11 @@ def _emit_tela_summary(log_path: Path) -> None:
                     if line not in warnings_seen:
                         warnings_seen.add(line)
                         logger.warning("[Mie-Tela] %s", line)
+                elif "[tela:perf:strict]" in line:
+                    logger.error("[Mie-Tela] %s", line)
+                elif re.match(r"^[ .:+=#-]*attention\s+\S", line):
+                    # The startup banner prefixes the attention row with ASCII art.
+                    logger.info("[Mie-Tela] %s", line[line.index("attention"):])
                 elif line.startswith((*TELA_SUMMARY_PREFIXES, "tela_worker ", "preview ", "audio_latent ")) or "preload_codecs degraded to disk" in line:
                     logger.info("[Mie-Tela] %s", line)
                 elif line.startswith("window_step "):

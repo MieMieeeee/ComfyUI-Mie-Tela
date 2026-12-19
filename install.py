@@ -50,6 +50,7 @@ COPY_PENDING = ".mie-copy-pending"
 # here for both CUDA builds. Unlisted identities get no optional native features.
 _FEATURES_0522 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
                             "ram_budget", "gpu_limit", "refiner_residency", "guidance", "native_preview"})
+_FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
 RUNTIME_FEATURES = {
     ("0.4.8", 2): frozenset(),
     ("0.5.1", 4): frozenset(),
@@ -60,7 +61,8 @@ RUNTIME_FEATURES = {
     ("0.5.20", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library", "ram_budget", "gpu_limit"}),
     ("0.5.22", 5): _FEATURES_0522,
     ("0.5.23", 5): _FEATURES_0522 | {"spectral"},
-    ("0.5.24", 5): _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"},
+    ("0.5.24", 5): _FEATURES_0524,
+    ("0.5.25", 5): _FEATURES_0524 | {"strict_fastpath", "hf_cache"},
 }
 
 

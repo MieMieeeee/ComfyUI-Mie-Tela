@@ -106,6 +106,18 @@ class TelaSummaryTest(unittest.TestCase):
         self.assertIn("heap_host_pageable", pageable)
         self.assertNotIn("pageable host memory", pageable)
 
+    def test_attention_banner_and_strict_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = pathlib.Path(directory) / "tela.log"
+            log.write_text("  . : = +###   attention  Spark fidelity | top-k 20 %\n"
+                           "tela: [tela:perf:strict] graph fallback\n"
+                           "  . : = +###   weights  internal\n", encoding="utf-8")
+            with self.assertLogs(backend.logger, level="INFO") as records:
+                backend._emit_tela_summary(log)
+            self.assertEqual([r.levelname for r in records.records], ["INFO", "ERROR"])
+            self.assertIn("attention  Spark fidelity", records.output[0])
+            self.assertIn("[tela:perf:strict] graph fallback", records.output[1])
+
     def test_window_plan_prompt_and_warning_survive_long_worker_logs(self):
         with tempfile.TemporaryDirectory() as directory:
             log = pathlib.Path(directory) / "tela.log"

@@ -154,7 +154,9 @@ class SamplerNodeTest(unittest.TestCase):
         inputs = v2.TelaRuntimeSettingsV2.define_schema().inputs
         self.assertEqual([i["id"] for i in inputs], [
             "vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
-            "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "options"])
+            "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "strict_fastpath", "options"])
+        self.assertEqual(inputs[8]["default"], "default")
+        self.assertTrue(inputs[8]["optional"] and inputs[8]["advanced"] and inputs[8]["socketless"])
         self.assertEqual(inputs[4]["default"], "default")
         self.assertTrue(inputs[4]["advanced"] and inputs[4]["socketless"])
         for field, default in zip(inputs[5:7], ("auto", "default"), strict=True):

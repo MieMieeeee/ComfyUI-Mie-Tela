@@ -20,7 +20,7 @@ sampler = load_plugin_module("sampler_node")
 class Tela0524Tests(unittest.TestCase):
     def test_fixed_schedule_depends_on_selected_runtime_without_mutating_graph(self):
         opts = {"spectral": "fixed:0.65@0,1@2", "ram-budget": "16gb"}
-        for version, prefix in [("0.5.23", "fixed"), ("0.5.24", "on")]:
+        for version, prefix in [("0.5.23", "fixed"), ("0.5.24", "on"), ("0.5.25", "on")]:
             with patch.object(backend, "manual_runtime_identity", return_value=(version, 5)):
                 new = backend.spectral_wire_options(opts, Path(__file__))
                 self.assertEqual(new["spectral"], prefix + ":0.65@0,1@2")
@@ -49,6 +49,25 @@ class Tela0524Tests(unittest.TestCase):
             for start, fn in (("empty latent", gen), ("input latent", replay)):
                 v2.TelaFL2VASamplerV2.execute(model, "prompt", latent, options={"step_cache": "liteca"}, start_from=start)
                 self.assertEqual(fn.call_args.kwargs["host_options"]["step-cache"], "liteca")
+
+    def test_strict_fastpath_runtime_settings(self):
+        settings = v2.TelaRuntimeSettingsV2.execute
+        model = v2.TelaH3Models.execute("base", "text", "video", "audio").args[0]
+        latent = {"samples": torch.zeros((1, 24, 7, 12, 20))}
+        options = {}
+        with (patch.object(sampler, "encode_conditions", return_value=([], None)),
+              patch.object(sampler, "generate_latent", return_value=({}, {}, None)) as gen,
+              patch.object(sampler, "refine_latent", return_value={}) as replay,
+              patch.object(sampler, "sampler_outputs")):
+            for mode in (None, "on", "off", "default"):
+                options = settings(options=options, **({"strict_fastpath": mode} if mode else {})).args[0]
+                expected = {} if mode in (None, "default") else {"strict-fastpath": mode}
+                self.assertEqual(media.runtime_args(options), ["--strict-fastpath", mode] if expected else [])
+                for start, fn in (("empty latent", gen), ("input latent", replay)):
+                    v2.TelaFL2VASamplerV2.execute(model, "prompt", latent, options=options, start_from=start)
+                    self.assertEqual(fn.call_args.kwargs["host_options"], expected)
+        with self.assertRaisesRegex(ValueError, "Strict Fastpath"):
+            media.runtime_args({"strict_fastpath": True})
 
     def test_codec_switch_drops_old_preset(self):
         build = ref.TelaVideoEncodingOptions.execute
