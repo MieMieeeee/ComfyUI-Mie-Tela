@@ -7,6 +7,35 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 let extension;
 const app = { registerExtension(ext) { extension = ext; } };
 {
+    const name = "MieTelaLoadLatentFromOutput";
+    const options = ["Select a .latent file", "video.latent", "audio.latent", "new.latent"];
+    const api = { async fetchApi(url) {
+        assert.equal(url, "/object_info/" + name);
+        return { ok: true, json: async () => ({ [name]: { input: { required: { latent: ["COMBO", { options }] } } } }) };
+    } };
+    runInNewContext(read("../js/output_latent.js").replace(/^import .*;$/gm, ""), { app, api });
+    class Loader {
+        type = name;
+        addWidget(type, name, value, callback) {
+            return this.button = { type, name, callback };
+        }
+        setDirtyCanvas() {}
+    }
+    extension.beforeRegisterNodeDef(Loader, { name });
+    const graph = { _nodes: [new Loader(), new Loader()] };
+    for (const [i, node] of graph._nodes.entries()) {
+        node.graph = graph;
+        node.widgets = [{ name: "latent", value: options[i + 1], options: { values: [] } }];
+        node.onNodeCreated();
+        assert.equal(node.button.serialize, false);
+    }
+    await graph._nodes[0].button.callback();
+    for (const [i, node] of graph._nodes.entries()) {
+        assert.deepEqual([...node.widgets[0].options.values], options);
+        assert.equal(node.widgets[0].value, options[i + 1]);
+    }
+}
+{
     let refs;
     runInNewContext(read("../js/ref2va_references.js").replace(/^import .*;$/gm, ""), {
         app: { registerExtension(ext) { refs = ext; } }, queueMicrotask: fn => fn(),
@@ -254,10 +283,17 @@ for (const file of graphs) {
         assert.equal(pair.type, "LTXVConcatAVLatent");
         for (const stream of ["video", "audio"]) {
             const load = upstream(pair, stream + "_latent");
-            assert.equal(load.type, "LoadLatent");
+            assert.equal(load.type, "MieTelaLoadLatentFromOutput");
             assert.equal(load.mode, 2);
-            assert.ok(load.widgets_values[0].startsWith((refmodResume ? "Cinema_A_" : "A_") + stream + "_"));
+            assert.equal(load.widgets_values[0], "Select a .latent file");
+            assert.equal(load.widgets_values_named.latent, load.widgets_values[0]);
+            assert.match(load.title, new RegExp(stream, "i"));
         }
+        const notes = byType("MarkdownNote", 0).map(n => n.widgets_values[0]);
+        assert.ok(notes.some(text => text.includes("Refresh Latents") &&
+            text.includes(refmodResume ? "Cinema_A_video_" : "A_video_")));
+        assert.ok(notes.some(text => text.includes("input") && text.includes("原生") &&
+            text.includes("built-in") && text.includes("Load Latent")));
         const overlap = upstream(resume, "history_frames");
         assert.equal(overlap.widgets_values[0], 39);
         assert.equal(upstream(byType("MieTelaJoinH3Segments", 2)[0], "overlap_frames"), overlap);

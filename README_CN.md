@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.24.5** · 2026-12-20
+**插件版本 0.24.6** · 2026-12-20
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,14 +22,18 @@
 
 ## 更新历史
 
+### 0.24.6 更新 · 直接从 output 读取存档续接
+
+新增 **Tela Load Latent From Output 🐑**，可直接读取 ComfyUI 的 `output` 目录及子目录中的 latent。使用新版 [FL2VA](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) 或 [Ref2VA RefMod](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json) 示例时，点击一次 **Refresh Latents**，再选择同一次生成的画面和声音文件即可续接。[查看操作步骤](#保存后再续接)
+
+<details>
+<summary>历史更新记录 · 0.24.5 至 0.18.0</summary>
+
 ### 0.24.5 更新 · 小型编码器与模型配置指南
 
 **Tela H3 Models** 和 **Tela H3 Image Options** 新增可选的 [Plato Key](#使用小型-qwen3-vl-编码器)。使用 Tela v0.5.25，可在原生生成、独立二采和分段续接中搭配小型 Qwen3-VL。旧工作流默认关闭投影，无需改线。
 
 新增[一采示例](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json)、[独立二采示例](example_workflows/Tela%20H3%20Plato%20Key%20Two%20Stage%20V2.json)和[五档模型配置](#h3-视频模型配置)。**需要准确复述台词时建议保留 H3 32B。** 白猫实测中，三种小型编码器搭配 Plato Key 均出现了中英文错读。
-
-<details>
-<summary>历史更新记录 · 0.24.4 至 0.18.0</summary>
 
 ### 0.24.4 更新 · 可选是否使用参考视频的伴音
 
@@ -430,13 +434,15 @@ RefMod 保存参考素材的潜空间数据。正向提示词仍负责指定角�
 
 ### 保存后再续接
 
-**使用 RefMod 时选 [Ref2VA 存档与续接](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json)**（插件 0.24.1+）。两段共用一份 RefMod。选择自己的角色图音合包，修改两段提示词。下面第 2 步改从 `latents/Tela/RefMod/` 复制 `Cinema_A_video_*.latent` 和 `Cinema_A_audio_*.latent`。原版 FL2VA 示例不支持 RefMod。
+**使用 RefMod 时选 [Ref2VA 存档与续接](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json)**。两段共用一份 RefMod。选择自己的角色图音合包，修改两段提示词。第 2 步从 `latents/Tela/RefMod/` 选择 `Cinema_A_video_*.latent` 和 `Cinema_A_audio_*.latent`。FL2VA 示例不支持 RefMod。
 
-[保存与续接](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) 使用 ComfyUI 原生节点。**左侧共用设置保持开启，每次只开 A、B 中的一组**。示例使用 Pika 6 步，每段 124 帧。
+[FL2VA 保存与续接](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) 和 Ref2VA 示例都用原生 Save Latent 保存，再从 ComfyUI 的 `output` 直接读取。**左侧共用设置保持开启，每次只开 A、B 中的一组**。示例使用 Pika 6 步，每段 124 帧。
 
 1. **运行 A 并看片。** B 默认静音。选好本机模型与解码器后运行，检查 A 的 MP4。工作流用 Separate AV Latent 拆分画面和声音，分别交给 Save Latent 保存。
-2. **选择满意的一次。** 从输出目录的 `latents/Tela/` 将同一次运行的 `A_video_*.latent` 和 `A_audio_*.latent` 复制到 ComfyUI 的 **input 根目录**，按 `R` 刷新列表。多次试跑时请核对两份文件的生成时间。
-3. **只运行 B。** 框选 A 组内全部节点按 `Ctrl+M` 静音，再框选 B 组内全部节点按 `Ctrl+M` 启用。在两个 Load Latent 中分别选择画面和声音文件。保持画布尺寸不变，修改 B 的提示词后运行。Concat AV Latent 将恢复的音画传给 B 的 `previous`。
+2. **切换到 B 并选择存档。** 框选 A 组全部节点按 `Ctrl+M` 静音，再用同样方法启用 B。在任一 **Tela Load Latent From Output 🐑** 上点击 **Refresh Latents**，两个列表都会更新。从 `latents/Tela/` 分别选择同一次运行的 `A_video_*.latent` 和 `A_audio_*.latent`。
+3. **只运行 B。** 保持画布尺寸不变，修改 B 的提示词后运行。Concat AV Latent 将恢复的音画传给 B 的 `previous`。
+
+从 `input` 根目录加载时，可将两个读取节点换成 ComfyUI 原生 **Load Latent**，接回原来的画面和声音端口。旧工作流仍可照常使用。
 
 默认重叠 39 帧，拼接预览共 209 帧。B 同样会保存两份 latent。继续下一段时，换成这对文件并更新提示词，保持 A 静音。每次只拼接相邻两段。原生文件只保留两路张量，上一段的声音由音频 VAE 重新解码。如需原始 PCM，请另存音轨。
 

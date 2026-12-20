@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.24.5** · 2026-12-20
+**Plugin version 0.24.6** · 2026-12-20
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,14 +22,18 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Changes in 0.24.6 · Resume directly from output
+
+**Tela Load Latent From Output 🐑** reads saved latents directly from ComfyUI’s `output` folder and its subfolders. In the updated [FL2VA](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) and [Ref2VA RefMod](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json) examples, click **Refresh Latents** once and choose the video and audio files from the same take. [Save and resume instructions](#save-and-resume)
+
+<details>
+<summary>Earlier releases · 0.24.5 through 0.18.0</summary>
+
 ### Changes in 0.24.5 · Small encoders and model configurations
 
 **Tela H3 Models** and **Tela H3 Image Options** now accept an optional [Plato Key](#using-a-smaller-qwen3-vl-encoder). With Tela v0.5.25, you can use a smaller Qwen3-VL encoder for native generation, independent refinement and Segment continuation. Existing workflows keep projection disabled and need no rewiring.
 
 Try the new [first-pass](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json) and [two-stage](example_workflows/Tela%20H3%20Plato%20Key%20Two%20Stage%20V2.json) examples or compare [five model configurations](#h3-video-model-configurations). **Keep H3 32B for scripted dialogue.** In our White Cat tests, all three smaller encoders with Plato Key misread words in both Mandarin and English.
-
-<details>
-<summary>Earlier releases · 0.24.4 through 0.18.0</summary>
 
 ### Changes in 0.24.4 · Choose whether to use guide audio
 
@@ -430,13 +434,15 @@ To review a first pass and upscale later, use H3 Engine or a separate storage no
 
 ### Save and resume
 
-**For RefMods, use [Ref2VA Save and Resume](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json)** (plugin 0.24.1+). Both segments share one RefMod. Select your own image and voice bundle and adapt both prompts. In step 2 below, copy `Cinema_A_video_*.latent` and `Cinema_A_audio_*.latent` from `latents/Tela/RefMod/`. The original FL2VA example does not support RefMods.
+**For RefMods, use [Ref2VA Save and Resume](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json)**. Both segments share one RefMod. Select your own image and voice bundle and adapt both prompts. In step 2, select `Cinema_A_video_*.latent` and `Cinema_A_audio_*.latent` under `latents/Tela/RefMod/`. The FL2VA example does not support RefMods.
 
-[Save and resume](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) uses built-in ComfyUI nodes. **Keep the shared settings on the left enabled and run only one group at a time.** The example uses six Pika steps and 124 frames per segment.
+[FL2VA Save and Resume](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) and the Ref2VA example use the built-in Save Latent nodes and read directly from ComfyUI’s `output` folder. **Keep the shared settings on the left enabled and run only one group at a time.** Both examples use six Pika steps and 124 frames per segment.
 
 1. **Run A and review the MP4.** B starts muted. Choose your local weights and matching decoders. Separate AV Latent splits the result into video and audio, then two Save Latent nodes write the files.
-2. **Choose a take.** Copy the matching `A_video_*.latent` and `A_audio_*.latent` files from `latents/Tela/` under your output directory directly into the **ComfyUI input folder**. Press `R` to refresh the lists. Check the timestamps if you ran several takes.
-3. **Run only B.** Box-select all nodes in A and press `Ctrl+M` to mute them. Do the same in B to enable them. Select the video and audio files in their respective Load Latent nodes. Keep the canvas dimensions unchanged, edit B’s prompt and run. Concat AV Latent feeds the restored pair into B’s `previous` input.
+2. **Switch to B and choose a take.** Box-select all nodes in A and press `Ctrl+M` to mute them. Repeat for B to enable it. Click **Refresh Latents** on either **Tela Load Latent From Output 🐑** node to update both lists. Select the matching `A_video_*.latent` and `A_audio_*.latent` under `latents/Tela/`.
+3. **Run only B.** Keep the canvas dimensions unchanged, edit B’s prompt and run. Concat AV Latent feeds the restored pair into B’s `previous` input.
+
+For files in the root of `input`, replace both loaders with ComfyUI’s built-in **Load Latent** nodes and reconnect the same video and audio ports. Existing workflows still work as saved.
 
 The default 39-frame overlap gives a 209-frame preview. B saves its own pair of latents. To continue again, select that pair, update the prompt and leave A muted. Each preview joins only the last two segments. The files store the two tensors. The audio VAE decodes the previous soundtrack again, so save the original audio separately if you need the exact PCM.
 
