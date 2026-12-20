@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.24.6** · 2026-12-20
+**Plugin version 0.24.7** · 2026-12-20
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,12 +22,16 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Changes in 0.24.7 · Copy and paste in example workflows
+
+Fixed a paste error in [H3 Two Stage V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) and 41 other examples ([#33](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/33)). After updating the plugin, **reopen the example from Templates**. Previously saved copies keep their original JSON. To repair a customized copy, back it up and remove only the `slot_index` fields whose value is `null`. Keep all numbered slots, including `0`. No Tela runtime update is required.
+
+<details>
+<summary>Earlier releases · 0.24.6 through 0.18.0</summary>
+
 ### Changes in 0.24.6 · Resume directly from output
 
 **Tela Load Latent From Output 🐑** reads saved latents directly from ComfyUI’s `output` folder and its subfolders. In the updated [FL2VA](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) and [Ref2VA RefMod](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json) examples, click **Refresh Latents** once and choose the video and audio files from the same take. [Save and resume instructions](#save-and-resume)
-
-<details>
-<summary>Earlier releases · 0.24.5 through 0.18.0</summary>
 
 ### Changes in 0.24.5 · Small encoders and model configurations
 

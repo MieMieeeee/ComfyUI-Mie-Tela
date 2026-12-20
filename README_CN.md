@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.24.6** · 2026-12-20
+**插件版本 0.24.7** · 2026-12-20
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,12 +22,16 @@
 
 ## 更新历史
 
+### 0.24.7 更新 · 修复示例工作流的复制粘贴报错
+
+修复了[两阶段采样 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) 等 42 份示例中粘贴节点时报错的问题（[#33](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/33)）。更新插件后，请**从模板库重新打开示例**。已另存的旧工作流不会自动更新。如需保留自己的改动，请先备份 JSON，再仅删除值为 `null` 的 `slot_index` 字段，保留所有数字编号，包括 `0`。无需升级 Tela 运行时。
+
+<details>
+<summary>历史更新记录 · 0.24.6 至 0.18.0</summary>
+
 ### 0.24.6 更新 · 直接从 output 读取存档续接
 
 新增 **Tela Load Latent From Output 🐑**，可直接读取 ComfyUI 的 `output` 目录及子目录中的 latent。使用新版 [FL2VA](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) 或 [Ref2VA RefMod](example_workflows/Tela%20Ref2VA%20RefMod%20Save%20and%20Resume.json) 示例时，点击一次 **Refresh Latents**，再选择同一次生成的画面和声音文件即可续接。[查看操作步骤](#保存后再续接)
-
-<details>
-<summary>历史更新记录 · 0.24.5 至 0.18.0</summary>
 
 ### 0.24.5 更新 · 小型编码器与模型配置指南
 

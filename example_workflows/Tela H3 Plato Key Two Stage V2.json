@@ -1945,7 +1945,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             1
           ]

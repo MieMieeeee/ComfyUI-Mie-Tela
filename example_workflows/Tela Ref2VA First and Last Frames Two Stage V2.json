@@ -132,7 +132,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             1
           ]
@@ -327,7 +326,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             2
           ]
@@ -503,7 +501,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             9,
             20
@@ -580,7 +577,6 @@
           "shape": null,
           "type": "STRING",
           "pos": null,
-          "slot_index": null,
           "links": [
             11,
             22
@@ -648,7 +644,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             40
           ]
@@ -666,7 +661,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -733,7 +727,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             41
           ]
@@ -751,7 +744,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -884,7 +876,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             14
           ]
@@ -1023,7 +1014,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             15
           ]
@@ -1096,7 +1086,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             42
           ]
@@ -1114,7 +1103,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -1181,7 +1169,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             43
           ]
@@ -1199,7 +1186,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -1300,7 +1286,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": [
             10
           ]
@@ -1371,7 +1356,6 @@
           "shape": null,
           "type": "LATENT_UPSCALE_MODEL",
           "pos": null,
-          "slot_index": null,
           "links": [
             5
           ]
@@ -1484,7 +1468,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": [
             21
           ]
@@ -1599,7 +1582,6 @@
           "shape": null,
           "type": "MIE_TELA_LORA_STACK",
           "pos": null,
-          "slot_index": null,
           "links": [
             6
           ]
@@ -1733,7 +1715,6 @@
           "shape": null,
           "type": "MIE_TELA_MODEL",
           "pos": null,
-          "slot_index": null,
           "links": [
             7
           ]
@@ -2028,7 +2009,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         },
         {
@@ -2044,7 +2024,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             26
           ]
@@ -2062,7 +2041,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": null
         },
         {
@@ -2078,7 +2056,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": [
             16
           ]
@@ -2324,7 +2301,6 @@
           "shape": null,
           "type": "MIE_TELA_REF2VA_REFERENCES",
           "pos": null,
-          "slot_index": null,
           "links": [
             8
           ]
@@ -2438,7 +2414,6 @@
           "shape": null,
           "type": "MIE_TELA_LORA_STACK",
           "pos": null,
-          "slot_index": null,
           "links": [
             17
           ]
@@ -2572,7 +2547,6 @@
           "shape": null,
           "type": "MIE_TELA_MODEL",
           "pos": null,
-          "slot_index": null,
           "links": [
             18
           ]
@@ -2867,7 +2841,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         },
         {
@@ -2883,7 +2856,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": null
         },
         {
@@ -2899,7 +2871,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             25
           ]
@@ -2917,7 +2888,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -3161,7 +3131,6 @@
           "shape": null,
           "type": "MIE_TELA_REF2VA_REFERENCES",
           "pos": null,
-          "slot_index": null,
           "links": [
             19
           ]
@@ -3326,7 +3295,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             27
           ]
@@ -3465,7 +3433,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -3857,7 +3824,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             3
           ]
@@ -3923,7 +3889,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             4
           ]
@@ -3989,7 +3954,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             12,
             23
@@ -4056,7 +4020,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             13,
             24

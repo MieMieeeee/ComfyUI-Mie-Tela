@@ -64,7 +64,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             7
           ]
@@ -111,7 +110,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             4
           ]
@@ -128,7 +126,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -186,7 +183,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -252,7 +248,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             8
           ]
@@ -316,7 +311,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             5
           ]
@@ -396,7 +390,6 @@
           "shape": null,
           "type": "MIE_TELA_OPTIONS",
           "pos": null,
-          "slot_index": null,
           "links": [
             6
           ]
@@ -524,7 +517,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             9
           ]

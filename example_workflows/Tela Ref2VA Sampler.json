@@ -55,7 +55,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             19
           ]
@@ -73,7 +72,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -137,7 +135,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             20
           ]
@@ -155,7 +152,6 @@
           "shape": null,
           "type": "MASK",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -219,7 +215,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             4
           ]
@@ -302,7 +297,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             5
           ]
@@ -417,7 +411,6 @@
           "shape": null,
           "type": "MIE_TELA_LORA_STACK",
           "pos": null,
-          "slot_index": null,
           "links": [
             1
           ]
@@ -534,7 +527,6 @@
           "shape": null,
           "type": "MIE_TELA_LORA_STACK",
           "pos": null,
-          "slot_index": null,
           "links": [
             3
           ]
@@ -873,7 +865,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": []
         },
         {
@@ -889,7 +880,6 @@
           "shape": null,
           "type": "AUDIO",
           "pos": null,
-          "slot_index": null,
           "links": [
             14
           ]
@@ -907,7 +897,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             13
           ]
@@ -1093,7 +1082,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": [
             8
           ]
@@ -1229,7 +1217,6 @@
           "shape": null,
           "type": "VIDEO",
           "pos": null,
-          "slot_index": null,
           "links": null
         }
       ],
@@ -1331,7 +1318,6 @@
           "shape": null,
           "type": "LATENT",
           "pos": null,
-          "slot_index": null,
           "links": [
             2
           ]
@@ -1602,7 +1588,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             6
           ]
@@ -1668,7 +1653,6 @@
           "shape": null,
           "type": "IMAGE",
           "pos": null,
-          "slot_index": null,
           "links": [
             7
           ]

@@ -190,6 +190,12 @@ for (const tail of [[], ["my-video.safetensors"]]) {
 }
 for (const file of graphs) {
     const graph = JSON.parse(read("../example_workflows/" + file));
+    // ComfyUI's clipboard accepts an omitted slot_index, but rejects null on paste.
+    for (const node of graph.nodes) {
+        for (const slot of [...(node.inputs ?? []), ...(node.outputs ?? [])]) {
+            assert.notEqual(slot.slot_index, null, `${file} node #${node.id} (${node.type}) ${slot.name}: omit null slot_index`);
+        }
+    }
     const isCrush = file === "Tela Ref2VA Crush Spectral Pika V2.json";
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
