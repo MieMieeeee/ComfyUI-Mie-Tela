@@ -12,7 +12,7 @@ from .media_v2 import (
 from .latent_node import TelaPikaLatent
 from .legacy_controls import upgrade_prompt
 from .segment_node import TelaContinuationSettings, TelaDriftControl, TelaSegmentSamplerV1
-from .nodes import TelaAddLoRA, TelaRender
+from .nodes import TelaAddLoRA, TelaRender, register_plato_keys
 from .refine_node import TelaRefineLatent
 from .runtime_node import TelaCheckRuntime, register_routes
 from .residency import register_lifecycle
@@ -38,6 +38,7 @@ class TelaExtension(ComfyExtension):
         from server import PromptServer
 
         register_refmods()
+        register_plato_keys()
         register_routes()
         server = getattr(PromptServer, "instance", None)
         if server is not None:

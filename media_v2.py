@@ -4,7 +4,7 @@ from comfy_api.latest import io
 
 from .ideogram_node import TelaIdeogramImage
 from .image_node import TelaImage
-from .nodes import TelaRuntimeNode
+from .nodes import TelaRuntimeNode, plato_key_input
 from .sampler_node import effective_vram_budget
 from .sampler_v2 import TelaOptions, settings_schema
 from .refine_request import validate_sigmas
@@ -37,7 +37,13 @@ class TelaH3ImageOptions(MediaOptions):
     node_id = "MieTelaH3ImageOptions"
     title = "Tela H3 Image Options"
     source = TelaImage
-    fields = {"checkpoint", "text_encoder", "video_vae", "image_vae", "lora_stack"}
+    fields = {"checkpoint", "text_encoder", "video_vae", "image_vae", "lora_stack", "plato_key"}
+
+    @classmethod
+    def define_schema(cls):
+        schema = super().define_schema()
+        schema.inputs.append(plato_key_input())
+        return schema
 
 
 class TelaViggleOptions(MediaOptions):

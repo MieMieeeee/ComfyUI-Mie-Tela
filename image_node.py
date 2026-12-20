@@ -47,13 +47,15 @@ def image_checkpoint_names() -> list[str]:
 
 
 def image_options(*, checkpoint, text_encoder, image_vae, steps, sampler, vram_budget,
-                  extra_loras=(), video_vae=None):
+                  extra_loras=(), video_vae=None, plato_key=None):
     # Keep explicit LoRA order and omit steps=0 to use the checkpoint schedule.
     options = [
         ("checkpoint", str(checkpoint)), ("text-encoder", str(text_encoder)),
         ("image-vae", str(image_vae)), ("sampler", sampler), ("audio", "none"),
         ("vram-budget", vram_budget), ("lora", "none"),
     ]
+    if plato_key is not None:
+        options.append(("plato-key", str(plato_key)))
     if steps:
         options.append(("steps", str(steps)))
     options.extend(("lora", spec) for spec in lora_arguments(checkpoint, extra_loras))
@@ -145,7 +147,7 @@ class TelaImage(TelaRuntimeNode):
                                tooltip="MiniMax-H3-Image diffusion model."),
                 io.Combo.Input("text_encoder", options=[SELECT_ENCODER, *folder_paths.get_filename_list("text_encoders")],
                                default=SELECT_ENCODER,
-                               tooltip="Qwen3-VL 32B text encoder."),
+                               tooltip="H3 Qwen3-VL 32B or, in V2, a smaller Qwen3-VL with a matching Plato Key."),
                 io.Combo.Input("image_vae", options=[SELECT_VAE, *folder_paths.get_filename_list("vae")],
                                default=SELECT_VAE, display_name="Image VAE (H3)",
                                tooltip="Select a MiniMax H3 2D Image VAE from vae."),
@@ -182,7 +184,7 @@ class TelaImage(TelaRuntimeNode):
     @classmethod
     def execute(cls, checkpoint, text_encoder, image_vae, prompt, width, height,
                 steps, seed, sampler, vram_budget, lora_stack=None,
-                reference_images=None, video_vae="auto", runtime_options=None) -> io.NodeOutput:
+                reference_images=None, video_vae="auto", runtime_options=None, plato_key="none") -> io.NodeOutput:
         if checkpoint == MISSING_IMAGE_CHECKPOINT:
             raise ValueError(MISSING_IMAGE_CHECKPOINT)
         if text_encoder in (SELECT_ENCODER, "auto", ""):
@@ -194,6 +196,8 @@ class TelaImage(TelaRuntimeNode):
         executable = find_executable()
         checkpoint_path = Path(folder_paths.get_full_path_or_raise("diffusion_models", checkpoint)).resolve()
         encoder_path = Path(folder_paths.get_full_path_or_raise("text_encoders", text_encoder)).resolve()
+        key_path = (None if plato_key in (None, "none") else
+                    Path(folder_paths.get_full_path_or_raise("plato_keys", plato_key)).resolve())
         vae_path = Path(folder_paths.get_full_path_or_raise("vae", image_vae)).resolve()
         references = ordered_reference_pictures(reference_images)
         video_path = None
@@ -209,7 +213,7 @@ class TelaImage(TelaRuntimeNode):
             settings = spectral_wire_options(runtime_options, executable)
             model = dict(checkpoint=checkpoint_path, text_encoder=encoder_path, image_vae=vae_path,
                          video_vae=video_path, steps=steps, sampler=sampler, vram_budget=vram_budget,
-                         extra_loras=tuple(lora_stack or ()))
+                         extra_loras=tuple(lora_stack or ()), plato_key=key_path)
             try:
                 if settings.get("live_preview"):
                     run_image_preview(executable, work, output, settings, pictures, prompt, width, height, seed, model)

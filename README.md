@@ -4,24 +4,36 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.24.4** · 2026-12-19
+**Plugin version 0.24.5** · 2026-12-20
 
 [English](README.md) | [简体中文](README_CN.md)
+
+**Quick links**　[Features](#key-features) · [Generated examples](#generated-examples) · [Model configurations](#h3-video-model-configurations) · [Starter workflows](#which-workflow-should-i-start-with) · [Release history](#release-history) · [FAQ](#faq)
+
+**Setup**　[Windows](#install-on-windows) · [Linux](#install-on-linux) · [FFmpeg](#check-and-install-ffmpeg) · [Update Tela](#update-tela) · [Model folders](#model-files)
+
+**Guides**　[Sampling](#sampling-settings) · [Spectral results](#spectral-performance-and-visual-comparison) · [RefMod](#create-and-reuse-a-refmod) · [Continuation](#continue-from-a-sampled-video-latent) · [Two-stage wiring](#two-stage-wiring) · [More models and standalone upscaling](#more-models-and-standalone-upscaling)
 
 ## What this plugin implements
 
 Use the official Tela runtime in ComfyUI to generate videos with audio, edit images, replace a subject in a clip, or upscale existing images and videos.
 
-[Examples](#generated-examples) · [Spectral results](#spectral-performance-and-visual-comparison) · [H3 starter workflows](#which-workflow-should-i-start-with) · [More models and standalone upscaling](#more-models-and-standalone-upscaling) · [Windows installation](#install-on-windows) · [Linux installation](#install-on-linux)
-
 **New Windows and Linux installations default to Tela v0.5.25 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
+
+## Release history
+
+### Changes in 0.24.5 · Small encoders and model configurations
+
+**Tela H3 Models** and **Tela H3 Image Options** now accept an optional [Plato Key](#using-a-smaller-qwen3-vl-encoder). With Tela v0.5.25, you can use a smaller Qwen3-VL encoder for native generation, independent refinement and Segment continuation. Existing workflows keep projection disabled and need no rewiring.
+
+Try the new [first-pass](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json) and [two-stage](example_workflows/Tela%20H3%20Plato%20Key%20Two%20Stage%20V2.json) examples or compare [five model configurations](#h3-video-model-configurations). **Keep H3 32B for scripted dialogue.** In our White Cat tests, all three smaller encoders with Plato Key misread words in both Mandarin and English.
+
+<details>
+<summary>Earlier releases · 0.24.4 through 0.18.0</summary>
 
 ### Changes in 0.24.4 · Choose whether to use guide audio
 
 In [Ref2VA Video Audio V2](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json), **Tela Ref2VA References V2 → Video Audio** defaults to **Ignore**. Your first voice clip stays `<Audio 1>` when you swap videos. Choose **Include** to use the video's audio as a reference. If the video has an audio track, even a silent one, it takes `<Audio 1>` and your first voice moves to `<Audio 2>`. Saved workflows keep their original behavior.
-
-<details>
-<summary>Earlier releases · 0.24.3 through 0.18.0</summary>
 
 ### Changes in 0.24.3 · Ref2VA audio numbering and H3 Image previews
 
@@ -138,7 +150,7 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 
 </details>
 
-### Generated examples
+## Generated examples
 
 **[Viggle Remake Swap · Replace a character](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
 
@@ -170,7 +182,7 @@ The source clip is on the left. The result on the right uses the same clip and a
 
 All previews come from local runs. Videos are downscaled, silent loops at 12 fps. The links open workflow templates. Use your own inputs and prompts. The runs shown here also used custom sizes, durations or upscalers where noted.
 
-### Key Features
+## Key Features
 
 - **Ideogram 4.6** for typography, single-picture edits and multi-picture composition.
 - **RelayVSR and SeedVR2** for standalone image and video upscaling.
@@ -190,6 +202,8 @@ All previews come from local runs. Videos are downscaled, silent loops at 12 fps
 [Full capability matrix and runtime requirements](#capability-matrix)
 
 ### Which workflow should I start with?
+
+Before downloading weights, [choose a model configuration](#h3-video-model-configurations) and check the [model folders](#model-files).
 
 **Start with [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) for a first test.** Select your models and the Pika FL2VA LoRA, then enter a prompt. The `pika_6` preset generates a 960 × 544 video with 124 frames and audio in six steps. No input media is required. For higher resolution, use the same LoRA with **Pika 4+2 native upscaling**.
 
@@ -327,7 +341,7 @@ The example generates with **Pika Ref2VA**, upscales the **AV Latent**, and refi
 | **Runtime settings** | VRAM, attention, Force Single Pass and preview controls are on the sampler. | Connect reusable **Runtime**, **Window** and **Preview** settings through **Options**. **Window Settings** also exposes window length, overlap and blending. |
 | **Saved workflows** | Existing V1 workflows continue to use their saved nodes and connections. | Use the V2 example as a starting point for new workflows with reusable settings. |
 
-In **Tela H3 Models**, choose the **Main Model (FL2VA / Ref2VA)** that matches the connected sampler, the **Text Encoder (Qwen3-VL 32B)**, the **Video VAE (H3)** for frames and the **Audio VAE (H3)** for sound. Connect a LoRA stack if needed. The sampler takes a string prompt and an H3 latent.
+In **Tela H3 Models**, choose the **Main Model (FL2VA / Ref2VA)** that matches the connected sampler, the **Text Encoder (Qwen3-VL)**, the **Video VAE (H3)** for frames and the **Audio VAE (H3)** for sound. Leave **Plato Key** at `none` for H3 32B. Connect a LoRA stack if needed. The sampler takes a string prompt and an H3 latent.
 
 The screenshot shows **Runtime → Window → Preview → Options** on the first pass. You can connect any combination of these settings. Leave **Options** disconnected to use the defaults.
 
@@ -712,6 +726,26 @@ Select a model, a **Text Encoder**, a **Video VAE**, and an **Audio VAE**. For `
 
 The plugin accepts one guide video. Tela v0.4.8 and v0.5.1 support one standalone reference clip through the plugin.
 
+## H3 video model configurations
+
+Start with **Best value** for native generation or upscaling. Choose **Recommended** to reuse one encoder across generation, independent refinement and continuation. Pick **FL2VA** for text or first/last frames and **Ref2VA** for picture, video or voice references. Download only the checkpoints your workflow uses.
+
+| Configuration | Video checkpoint | H3 text encoder | Disk space with both VAEs | Best for |
+| --- | --- | --- | ---: | --- |
+| **Ultra-compact (experimental)** | Sfumato INT4 | Qwen3-VL-2B-Instruct BF16 + [Plato Key (2B Ridge)](#using-a-smaller-qwen3-vl-encoder) | **~19.9 GB** | For previews without scripted dialogue. The 2B encoder missed both Mandarin and English lines in our White Cat test with an INT8 checkpoint. We have not tested this 2B pairing with an INT4 checkpoint. |
+| Minimum | Sfumato INT4 | 32B INT4 | ~30.3 GB | Smallest download with a 32B encoder for native generation and upscaling. |
+| **Best value** | Pruned INT8 ConvRot | 32B INT4 | **~39.5 GB** | The example checkpoint for native generation with scripted dialogue and Pika 4+2. |
+| **Recommended** | Pruned INT8 ConvRot | 32B INT8 ConvRot | **~51.9 GB** | One encoder for native generation, independent refinement and Segment continuation. |
+| Compact Replay | Sfumato INT4 | 32B INT8 ConvRot | ~42.7 GB | Keep a ComfyUI-compatible encoder and save space on the checkpoint. Use `branch` LoRAs with the 4-bit checkpoint. |
+
+All five use the **full INT8 ConvRot Video VAE and FP32 Audio VAE**. Select the 2B Ridge key only for Ultra-compact. Leave Plato Key at `none` for the other four configurations.
+
+Each estimate includes one checkpoint, one encoder, a 3.17 GB Video VAE and a 0.61 GB Audio VAE. The Ultra-compact total includes the 2B encoder (~4.26 GB) and projection file (~42 MB). LoRAs, upscalers and the runtime are extra. **Disk size does not predict minimum VRAM.**
+
+**Independent refinement and continuation.** Tela reads the Sfumato 32B INT4 encoder directly. Independent refinement (`input latent`) and continuations that use Replay rely on ComfyUI for encoding. Our V9 installation could not identify this INT4 encoder. With Minimum or Best value, keep the checkpoint and switch only the Replay encoder to 32B INT8 ConvRot.
+
+[Model folders](#model-files) · [Other formats and compatibility](#choosing-weight-formats) · [Experimental small encoders](#using-a-smaller-qwen3-vl-encoder) · [Back to top](#comfyui-mie-tela)
+
 ## Model files
 
 The nodes use ComfyUI’s model folders and any extra folders defined in `extra_model_paths.yaml`.
@@ -720,15 +754,36 @@ Both samplers let you select registered weights under **Text Encoder**, **Video 
 
 | ComfyUI folder | File |
 | --- | --- |
-| `diffusion_models` | A Tela-compatible H3 FL2VA or Ref2VA video checkpoint. The examples use Pruned INT8. |
-| `text_encoders` | `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` |
+| `diffusion_models` | For INT8, use `minimax_h3_fl2va_pruned_int8_convrot.safetensors` or `minimax_h3_ref2va_pruned_int8_convrot.safetensors`. For [Sfumato INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4), use `tela-minimax-h3-fl2va-int4.safetensors` or `tela-minimax-h3-ref2va-int4.safetensors`. |
+| `text_encoders` | [32B INT8](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) uses `qwen3vl_32b_minimax_h3_int8_convrot.safetensors`. [32B INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) uses `tela-qwen3vl_32b_minimax_h3_int4.safetensors`. |
 | `vae` | `minimax_h3_video_vae_int8_convrot.safetensors` and `minimax_h3_audio_vae_fp32.safetensors`. |
 | `loras` | Match Pika to FL2VA or Ref2VA. The three-segment examples use Pika FL2VA, with TaoMate for separate refinement. For native upscaling, start with Pika FL2VA (4+2). The Turbo 3+1 example uses FL2VA Turbo 8. |
 | `latent_upscale_models` | `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors` for the two-stage workflow. |
 
+### Using a smaller Qwen3-VL encoder
+
+**Experimental. Best for scenes without scripted dialogue.** In our White Cat Cinema Ref2VA test, both 32B INT8 and 32B INT4 reproduced the Mandarin and English lines correctly. With Tela Ridge projections, the 2B, 4B and 8B encoders all missed the Mandarin line and produced omissions, wrong words or unintelligible sounds in English. The 8B errors persisted with a second seed. These observations apply to the tested references and prompts.
+
+The [Plato Key example](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json) pairs a smaller encoder with a projection that maps its output to the 5120 dimensions H3 expects. Keep your main checkpoint and VAEs. Changing encoders can change the result at the same prompt and seed.
+
+1. Place `model.safetensors` from [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/tree/main) in `models/text_encoders/Qwen3-VL-2B-Instruct/`.
+2. Download `qwen3vl_2b_to_h3_32b_ridge.safetensors` from [Tela's projection files](https://huggingface.co/datasets/sfumato-ai/tela-showcase/tree/main/plato-keys/keys) into `models/plato_keys/`. Shared model libraries can place `plato_keys` alongside `text_encoders`.
+3. Refresh the model list and select the matching **Text Encoder** and **Plato Key** in **Tela H3 Models** or **Tela H3 Image Options**. For single-file 4B or 8B encoders use the corresponding 4B or 8B key. Switch back to `none` for 32B.
+
+To reproduce the small-encoder refinement example, select the unquantized, single-file **Qwen3-VL-2B-Instruct** and its **2B Ridge** key in both stages. You can also choose each stage's pair independently. For a 32B stage, leave its key at `none`.
+
+- **Native generation** uses Tela v0.5.25 for FL2VA, Ref2VA, native upscaling, H3 Image V2 and the first segment. Tela loads the key and encoder.
+- **Replay** uses ComfyUI's H3 tokenizer and vision encoder. The plugin projects the last hidden states once, before building the request. Picture and video tokens use the key's vision projection when present. Audio references keep their numbered labels. Replay accepts unquantized single-file Qwen3-VL donors (2B, 4B or 8B). Tela-specific quantized donors such as INT8 ConvRot only work on the native path. An incompatible pair stops the job without switching to 32B.
+
+Verified FL2VA on Windows V9 with an RTX 5080 and Tela v0.5.25 cu128 using the official single-file 2B model, `qwen3vl_4b_int8_convrot.safetensors` and `qwen3vl_8b_int8_convrot.safetensors`, each with its matching Ridge projection. The selectors use single files. Hugging Face shard directories were not tested.
+
+On the same machine, **2B BF16 + Ridge** completed independent 2× refinement, Ref2VA Replay with a picture, video and voice sample, and two-segment audio/video continuation with 39 frames of history. The 4B and 8B Replay paths and Procrustes weights have not been GPU-tested.
+
+**Implementation credits.** The Replay adapter uses [ComfyUI's MiniMax H3 encoder](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy/text_encoders/minimax.py). We followed [Tela's Plato Key implementation](https://github.com/sfumato-ai/tela/blob/v0.5.25/native/src/models/common/plato_key.cpp) for Ridge and Procrustes layouts, vision routing, contrast and the first-token sink, and [Tela's Qwen3-VL path](https://github.com/sfumato-ai/tela/blob/v0.5.25/native/src/models/qwen3vl/qwen3vl.cpp#L2110-L2127) for the pre-normalization hidden states. We also consulted [ComfyUI-PlatoKeys](https://github.com/Nynxz/ComfyUI-PlatoKeys), [ComfyUI-H3-Text-Encoders](https://github.com/alisson-anjos/ComfyUI-H3-Text-Encoders) and [ComfyUI-ClipProj](https://github.com/nicolab28/ComfyUI-ClipProj). No additional custom nodes are required for projection.
+
 ### Choosing weight formats
 
-These choices apply to **Tela v0.5.20**. The smallest option minimizes download size. The recommended option uses weights tested with this plugin. Sizes are approximate decimal GB per file.
+The per-file sizes and format limits below come from the **Tela v0.5.20** compatibility tests. Sizes are approximate decimal GB. See [H3 video model configurations](#h3-video-model-configurations) for complete sets.
 
 | Component | Smallest option | Recommended | Other formats and limits |
 | --- | --- | --- | --- |
@@ -739,7 +794,7 @@ These choices apply to **Tela v0.5.20**. The smallest option minimizes download 
 | Audio VAE | Official FP32, 0.61 | Same | No verified 8-bit or 4-bit replacement. |
 | 2D image VAE | FP16, ~1.17 | MiniMax H3 Image FP16 | Tela also supports [Ostris FP16](https://huggingface.co/ostris/ostris_h3_image_vae). |
 
-**One video checkpoint, text encoder and both VAEs** take about 30.3 GB with both large models in INT4, 32.3 GB with both in NVFP4 on Blackwell, 42.7 GB with an INT4 checkpoint and INT8 text encoder, or 51.9 GB with both in INT8. These are disk estimates excluding LoRAs. VRAM requirements vary by workflow.
+On Blackwell, an NVFP4 checkpoint and an NVFP4 AWQ encoder take about 32.3 GB including both VAEs.
 
 - For 4-bit models, choose complete Tela-compatible [Sfumato INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) or [NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4) checkpoints. Tela detects the format automatically. INT4 defaults to W4A8. NVFP4 checkpoints require sm_120 / sm_121. Use `branch` LoRAs on prequantized checkpoints. Neither `fold` nor pi-H3 DWD overlays work on them. A matching bit depth alone does not establish compatibility.
 - **For independent refinement or segment continuation**, keep the INT8 ConvRot text encoder. On Windows V9 with an RTX 5080, Sfumato INT4 checkpoints with this encoder passed Pika 6 generation, 39-frame audio/video continuation and TaoMate refinement for both FL2VA and Ref2VA.
@@ -790,6 +845,8 @@ For your own image, describe the object, the change and what to preserve. The no
 | Workflow | What it demonstrates |
 | --- | --- |
 | [FL2VA generation V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | Generate and save a clip from text. Connect a first or last frame if needed. |
+| [FL2VA Plato Key V2](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json) | Generate video with Qwen3-VL 2B, its matching Plato Key and Pika in six steps. |
+| [H3 Plato Key Two Stage V2](example_workflows/Tela%20H3%20Plato%20Key%20Two%20Stage%20V2.json) | Use the same unquantized 2B donor and Ridge key for Ref2VA generation and independent FL2VA refinement. |
 | [FL2VA live preview and VRAM budget V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | Try the custom budget of 7230 MB. Set **Preview Frames** above 1 for an animated preview. |
 | [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | Stack Pika and a character swap LoRA in one node. Connect two images, a guide video and a soundtrack through **Keep Audio**. |
 | [Ref2VA Video Audio V2](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json) | Pair a guide video with a voice clip. Switch between frames alone and frames with the guide soundtrack. |
@@ -805,6 +862,34 @@ After importing, select the model files and reference media available on your ma
 2. **Stage 2.** Connect the first sampler's **AV Latent** through **MiniMax H3 Latent Upscale With Model** to **Tela FL2VA Sampler V2 🐑** with `input latent`. The upscaler carries the audio latent through, and Stage 2 keeps it fixed while refining the picture. The example uses Euler with 3 steps, denoise 0.2, and an external TaoMate LoRA. In **Create Video**, connect the Stage 2 images and the first sampler's original **AUDIO** output.
 
 The first-and-last-frame example uses **Ref2VA** for both passes. Replace the two endpoint images and the two reference pictures. Leave the first and last frame inputs disconnected in Stage 2 for a smoother transition between the endpoints and adjacent frames. In V2, use a separate **Tela Ref2VA References** node for each pass.
+
+## FAQ
+
+**Which models should I download first?**
+
+Choose [one H3 video configuration](#h3-video-model-configurations). For text-to-video, start with one FL2VA checkpoint, a text encoder and both VAEs. The default `pika_6` example also needs the matching Pika FL2VA LoRA. Add a latent upscaler when you want to upscale.
+
+**Why does a five-second clip have 124 frames?**
+
+H3 video lengths follow `5 + 17 × n`. At 24 fps, five seconds gives 120 frames. The [starter workflows](#which-workflow-should-i-start-with) round up to 124 frames, about 5.17 seconds.
+
+**Should I use native upscaling or independent refinement?**
+
+Try native Pika 4+2 when both stages share a checkpoint and LoRA. Choose [independent refinement](#two-stage-wiring) to switch models or LoRAs or reuse a saved first-pass latent. If `input latent` gives a tokenizer error with the Sfumato 32B INT4 encoder, switch to 32B INT8 ConvRot.
+
+**Why does the character speak but miss the scripted line?**
+
+If you use [Plato Key](#using-a-smaller-qwen3-vl-encoder), try H3 32B with the key set to `none`. If the voice belongs to the wrong character, check `Video Audio`. With `Include`, a video audio track takes `<Audio 1>` even if silent. The first standalone voice moves to `<Audio 2>`.
+
+**Why did the Tela version stay the same after updating the plugin?**
+
+Plugin updates keep your current runtime. Open **Tela Check Runtime → Update Tela** and confirm the target version. For an external runtime, [check the active path](#which-runtime-does-the-sampler-use) first.
+
+**Why is ffprobe missing when the status says Runtime ready?**
+
+Open **Check Runtime** and check `ffmpeg` and `ffprobe` separately. [Install the missing tools](#check-and-install-ffmpeg) and keep `empty latent` selected for image-to-video.
+
+[Back to top](#comfyui-mie-tela)
 
 ## Development checks
 

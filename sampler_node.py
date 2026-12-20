@@ -164,17 +164,20 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
 
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
                       text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=(),
-                      include_guide_audio=None):
+                      include_guide_audio=None, plato_key=None):
     (conditioner,) = require_h3("comfy_extras.nodes_minimax_h3",
                                 "MiniMaxH3ImageToVideo" if mode == "FL2VA" else "MiniMaxH3ReferenceToVideo")
     if not hasattr(comfy.sd.CLIPType, "MINIMAX"):
         raise RuntimeError("Update ComfyUI to a version with MiniMax H3 text encoder support.")
 
-    clip = comfy.sd.load_clip(
-        ckpt_paths=[str(resolve_weight("text_encoders", text_encoder, ENCODER))],
-        embedding_directory=folder_paths.get_folder_paths("embeddings"),
-        clip_type=comfy.sd.CLIPType.MINIMAX,
-    )
+    encoder = resolve_weight("text_encoders", text_encoder, ENCODER)
+    embeddings = folder_paths.get_folder_paths("embeddings")
+    if plato_key not in (None, "none"):
+        from .plato import load_plato_clip
+        clip = load_plato_clip(encoder, folder_paths.get_full_path_or_raise("plato_keys", plato_key), embeddings)
+    else:
+        clip = comfy.sd.load_clip(ckpt_paths=[str(encoder)], embedding_directory=embeddings,
+                                  clip_type=comfy.sd.CLIPType.MINIMAX)
     width, height, frames = geometry
     if mode == "FL2VA":
         vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if first is not None or last is not None else None
@@ -207,8 +210,8 @@ def model_weight_inputs(*, show_model_types=False):
                                "FL2VA for text or first/last frames, Ref2VA for multimodal references."),
         io.Combo.Input("text_encoder", options=[SELECT_ENCODER, *folder_paths.get_filename_list("text_encoders")],
                        default=SELECT_ENCODER,
-                       display_name="Text Encoder (Qwen3-VL 32B)" if show_model_types else "Text Encoder",
-                       tooltip="Select the MiniMax H3 Qwen3-VL 32B text encoder from text_encoders for prompt encoding."),
+                       display_name="Text Encoder (Qwen3-VL)" if show_model_types else "Text Encoder",
+                       tooltip="Select H3 Qwen3-VL 32B or, in V2, a smaller Qwen3-VL with a matching Plato Key."),
         io.Combo.Input("video_vae", options=vae_options, default=SELECT_VAE,
                        display_name="Video VAE (H3)" if show_model_types else "Video VAE",
                        tooltip="Select the MiniMax H3 video VAE from vae for visual reference encoding and frame decoding."),
@@ -469,7 +472,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
               step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
-              include_guide_audio=None):
+              include_guide_audio=None, plato_key=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -529,6 +532,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
     host_options = host_memory_options(preload_codecs, ram_budget, strict_fastpath)
+    if start_from == "empty latent" and plato_key not in (None, "none"):
+        host_options["plato-key"] = folder_paths.get_full_path_or_raise("plato_keys", plato_key)
     if step_cache is not None:
         host_options["step-cache"] = step_cache
     if spectral is not None:
@@ -656,7 +661,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                                        reference_video, reference_audio,
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
                                        vae_cache=vae_cache, audio_references=audio_references,
-                                       include_guide_audio=include_guide_audio)
+                                       include_guide_audio=include_guide_audio, plato_key=plato_key)
     if persona_pack and persona_pack.strip():
         logger.info("Persona Pack applies to empty latent generation with locked frames. Input latent refinement ignores it.")
     if locked:

@@ -44,7 +44,23 @@ class FamilyTests(unittest.TestCase):
             if render is v2.TelaViggleRemakeV2:
                 self.assertTrue(next(p for p in config.inputs if p.id == "sigmas")["optional"])
             self.assertFalse(fields & remaining)
-            self.assertEqual(fields | remaining, {p.id for p in render.source.define_schema().inputs} - {"vram_budget"})
+            expected = {p.id for p in render.source.define_schema().inputs} - {"vram_budget"}
+            if render is v2.TelaH3ImageV2:
+                expected.add("plato_key")
+                self.assertEqual(config.inputs[-1].id, "plato_key")
+                self.assertEqual(config.inputs[-1]["default"], "none")
+            self.assertEqual(fields | remaining, expected)
+
+    def test_plato_image_options_are_shared_by_cli_and_preview(self):
+        image = load_plugin_module("image_node")
+        args = dict(checkpoint="c", text_encoder="te", image_vae="v", steps=0,
+                    sampler="lcm", vram_budget="auto")
+        self.assertNotIn("plato-key", dict(image.image_options(**args)))
+        key = self.task / "中文 path" / "key.safetensors"
+        self.assertEqual(dict(image.image_options(**args, plato_key=key))["plato-key"], str(key))
+        cmd = image.image_command(**args, plato_key=key, executable="tela", prompt_file="p",
+                                  output="o", width=512, height=512, seed=1)
+        self.assertEqual(cmd[cmd.index("--plato-key") + 1], str(key))
 
     def test_runtime_before_or_after_ideogram_reaches_cli(self):
         weights = dict(checkpoint="c", text_encoder="te", vae="v", snapback="off")

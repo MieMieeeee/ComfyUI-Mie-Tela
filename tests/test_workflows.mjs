@@ -164,6 +164,20 @@ for (const file of graphs) {
     const isCrush = file === "Tela Ref2VA Crush Spectral Pika V2.json";
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     assert.equal(nodes.size, graph.nodes.length, file);
+    if (file === "Tela FL2VA Plato Key V2.json" || file === "Tela H3 Plato Key Two Stage V2.json") {
+        const stages = file.includes("Two Stage") ? ["empty latent", "input latent"] : ["empty latent"];
+        const samplers = graph.nodes.filter(n => /^MieTela(FL2VA|Ref2VA)SamplerV2$/.test(n.type));
+        assert.deepEqual(samplers.map(n => n.widgets_values_named.start_from), stages);
+        assert.equal(samplers[0].widgets_values_named.sampler, "pika_6");
+        for (const sampler of samplers) {
+            const model = nodes.get(graph.links.find(l => l[0] === sampler.inputs.find(i => i.name === "model").link)[1]);
+            assert.equal(model.widgets_values_named.plato_key, "qwen3vl_2b_to_h3_32b_ridge.safetensors");
+            assert.equal(model.widgets_values_named.text_encoder.replaceAll("\\", "/"), "Qwen3-VL-2B-Instruct/model.safetensors");
+            assert.deepEqual(model.widgets_values, Object.values(model.widgets_values_named));
+        }
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" &&
+            /中文[\s\S]+plato_keys[\s\S]+English[\s\S]+plato_keys/.test(n.widgets_values[0])));
+    }
     if (file === "Tela Ref2VA Video Audio V2.json") {
         const refs = graph.nodes.find(n => n.type === "MieTelaRef2VAReferencesV2");
         assert.equal(refs.widgets_values_named.video_audio, "Ignore");

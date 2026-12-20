@@ -4,6 +4,8 @@
 
 ## 能力检测
 
+**Plato Key** 属于 `MieTelaH3Models`，可通过该节点的 `input.optional.plato_key` 检测。省略或选 `none` 时沿用原模型参数。原生首段由 Tela 投影，独立二采和续接回放由插件在 ComfyUI 中投影。建议共用未量化 Qwen3-VL-2B-Instruct 单文件与 2B Ridge。原生首段若使用 Tela 专用量化小编码器，画面续接请为 `continuation_model` 单独指定未量化小编码器与配套投影，或 H3 32B 与 `none`。分别配置两个模型会影响单次回放的适用条件。存档或缓存应将编码器与投影文件一并纳入条件标识。
+
 查询实际运行实例的 `GET /object_info/MieTelaSegmentSamplerV1`。建议同时核对 ID、输入和输出顺序。请直接检查单段节点，避免依赖旧整片节点的注册状态。
 
 ```python

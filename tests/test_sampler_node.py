@@ -505,6 +505,29 @@ class SamplerNodeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Video Audio"):
             new.execute(video_audio="automatic")
 
+    def test_plato_key_is_routed_to_only_the_active_encoder_and_does_not_persist(self):
+        loader = load_plugin_module("sampler_v2").TelaH3Models
+        args = ("base", "donor", "video", "audio")
+        old = loader.execute(*args).args[0]
+        self.assertNotIn("plato_key", old)
+        self.assertEqual(old, loader.execute(*args, plato_key="none").args[0])
+        small = loader.execute(*args, plato_key="test.safetensors").args[0]
+        settings = dict(samples={"samples": torch.zeros(1, 24, 12, 2, 4)}, model_type="FL2VA",
+                        prompt="test", sampler="euler", steps=4, denoise=1., seed=1)
+        with (patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as render,
+              patch.object(sampler_node, "sampler_outputs"),
+              patch.object(sampler_node.folder_paths, "get_full_path_or_raise", return_value="/keys/test") as resolve):
+            sampler_node.sample_h3(**settings, **small, start_from="empty latent")
+            resolve.assert_called_once_with("plato_keys", "test.safetensors")
+            self.assertEqual(render.call_args.kwargs["host_options"]["plato-key"], "/keys/test")
+            sampler_node.sample_h3(**settings, **old, start_from="empty latent")
+            self.assertNotIn("plato-key", render.call_args.kwargs["host_options"])
+            with (patch.object(sampler_node, "encode_conditions", return_value=([], None)) as encode,
+                  patch.object(sampler_node, "refine_latent", return_value={}) as refine):
+                sampler_node.sample_h3(**settings, **small, start_from="input latent")
+                self.assertEqual(encode.call_args.kwargs["plato_key"], "test.safetensors")
+                self.assertNotIn("plato-key", refine.call_args.kwargs["host_options"])
+
     def test_native_guide_audio_policy_and_fixed_track(self):
         node = load_plugin_module("sampler_v2").TelaRef2VAReferencesV2
         guide, voice, fixed = object(), object(), object()

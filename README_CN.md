@@ -4,24 +4,36 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.24.4** · 2026-12-19
+**插件版本 0.24.5** · 2026-12-20
 
 [English](README.md) | [简体中文](README_CN.md)
+
+**快速导航**　[功能介绍](#核心功能) · [效果展示](#实测作品) · [模型配置](#h3-视频模型配置) · [工作流入门](#从哪份工作流开始) · [更新历史](#更新历史) · [常见问题](#常见问题)
+
+**安装与更新**　[Windows](#windows-安装) · [Linux](#linux-安装) · [FFmpeg](#检查和安装-ffmpeg) · [更新 Tela](#更新-tela) · [模型文件位置](#模型文件)
+
+**进阶用法**　[采样设置](#采样设置) · [频谱追踪实测](#spectral-实测效果) · [RefMod](#制作和复用-refmod) · [分段续接](#从上一段的视频-latent-续写) · [两阶段接线](#两阶段接线) · [多模型与独立超分](#更多模型与独立超分)
 
 ## 插件实现了什么
 
 在 ComfyUI 中使用 Tela 官方运行时生成有声视频、编辑图片、替换视频角色，或放大已有图片和视频。
 
-[实测作品](#实测作品) · [频谱追踪实测](#spectral-实测效果) · [H3 工作流入门](#从哪份工作流开始) · [多模型与独立超分](#更多模型与独立超分) · [Windows 安装](#windows-安装) · [Linux 安装](#linux-安装)
-
 **Windows 和 Linux 新安装默认使用 Tela v0.5.25（cu128），也可选 cu134。** 更新插件会保留当前运行时。需要升级时，打开 **Tela Check Runtime → Update Tela**。[运行时清单](runtime_release.json)
+
+## 更新历史
+
+### 0.24.5 更新 · 小型编码器与模型配置指南
+
+**Tela H3 Models** 和 **Tela H3 Image Options** 新增可选的 [Plato Key](#使用小型-qwen3-vl-编码器)。使用 Tela v0.5.25，可在原生生成、独立二采和分段续接中搭配小型 Qwen3-VL。旧工作流默认关闭投影，无需改线。
+
+新增[一采示例](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json)、[独立二采示例](example_workflows/Tela%20H3%20Plato%20Key%20Two%20Stage%20V2.json)和[五档模型配置](#h3-视频模型配置)。**需要准确复述台词时建议保留 H3 32B。** 白猫实测中，三种小型编码器搭配 Plato Key 均出现了中英文错读。
+
+<details>
+<summary>历史更新记录 · 0.24.4 至 0.18.0</summary>
 
 ### 0.24.4 更新 · 可选是否使用参考视频的伴音
 
 [Ref2VA 视频伴音示例](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json)使用 **Tela Ref2VA References V2**。**Video Audio** 默认选 **Ignore**，换视频时第一份独立声样始终是 `<Audio 1>`。选 **Include** 可将伴音也用作参考。只要视频有音轨，即使整轨静音也会占用 `<Audio 1>`，第一份声样顺延到 `<Audio 2>`。旧工作流保留原有行为。
-
-<details>
-<summary>历史更新记录 · 0.24.3 至 0.18.0</summary>
 
 ### 0.24.3 更新 · Ref2VA 音频编号与 H3 Image 预览
 
@@ -138,7 +150,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 </details>
 
-### 实测作品
+## 实测作品
 
 **[Viggle Remake Swap · 视频换角](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
 
@@ -170,7 +182,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 以上均为本地实跑结果，视频预览已缩小并转为 12 fps 无声循环动图。链接指向示例工作流，运行时请换成自己的素材和提示词。部分实测调整了尺寸、时长或放大模型，具体设置见各条说明。
 
-### 核心功能
+## 核心功能
 
 - **Ideogram 4.6** 支持文字海报、单图编辑和多图合成。
 - **RelayVSR 与 SeedVR2** 可独立放大图片和视频。
@@ -190,6 +202,8 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 [查看完整功能与运行时版本要求](#功能与版本支持)
 
 ### 从哪份工作流开始？
+
+还没下载权重？先按[模型配置](#h3-视频模型配置)选一套，再看[文件放置位置](#模型文件)。
 
 **第一次试跑，建议用 [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json)。** 选好本机模型和 Pika FL2VA LoRA，输入提示词即可用 `pika_6` 六步生成 960 × 544、124 帧的有声视频，无需外部素材。想提高分辨率，推荐用同一份 LoRA 跑 **Pika 4+2 原生放大**。
 
@@ -327,7 +341,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | **运行设置** | 显存预算、注意力模式、强制单窗和预览都在采样节点里。 | 通过 **Options** 接入可复用的运行、分窗和预览设置。**Tela Window Settings** 还能调整窗口长度、重叠帧数和混合模式。 |
 | **工作流怎么选** | 已保存的 V1 工作流可以继续使用原来的节点和连线。 | 新建工作流时，如果要复用模型、素材或设置，可以从 V2 示例开始。 |
 
-在 **Tela H3 Models** 里选择与采样节点匹配的 **主模型（FL2VA / Ref2VA）**、**文本编码器（Qwen3-VL 32B）**、处理画面帧的 **视频 VAE（H3）** 和处理音轨的 **音频 VAE（H3）**，按需接入 LoRA 链。采样节点接入 H3 latent 和字符串提示词。
+在 **Tela H3 Models** 里选择与采样节点匹配的 **主模型（FL2VA / Ref2VA）**、**文本编码器（Qwen3-VL）**、处理画面帧的 **视频 VAE（H3）** 和处理音轨的 **音频 VAE（H3）**，按需接入 LoRA 链。使用 H3 32B 编码器时，**Plato Key** 保持 `none`。采样节点接入 H3 latent 和字符串提示词。
 
 截图中，一采按 **Runtime → Window → Preview → Options** 串联。可以按需接入其中任意几组设置。**Options** 留空时沿用默认值。
 
@@ -711,6 +725,26 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 
 插件支持一段引导视频。使用 Tela v0.4.8 或 v0.5.1 时，插件支持一段独立参考音频。
 
+## H3 视频模型配置
+
+只跑一采或 Tela 原生放大，优先选 **性价比**。要用同一套模型跑独立二采或多段续接，优先选 **推荐**。文生视频、首尾帧选 **FL2VA**，图片、视频或声样参考选 **Ref2VA**。只需下载工作流用到的主模型。
+
+| 组合 | 视频主模型 | H3 文本编码器 | 含两份 VAE 的磁盘占用 | 适用场景 |
+| --- | --- | --- | ---: | --- |
+| **极小配置（实验性）** | Sfumato INT4 | Qwen3-VL-2B-Instruct BF16 + [Plato Key（2B Ridge）](#使用小型-qwen3-vl-编码器) | **约 19.9 GB** | 适合无需逐字对白的预览。白猫实测中英文均有错读，测试使用的是 INT8 主模型。此处 INT4 组合尚未整套实测。 |
+| 最小配置 | Sfumato INT4 | 32B INT4 | 约 30.3 GB | 保留 32B 编码器，尽量减小下载量。适合原生一采和原生放大。 |
+| **性价比** | Pruned INT8 ConvRot | 32B INT4 | **约 39.5 GB** | 使用示例主模型，适合有指定对白的原生生成和 Pika 4+2。 |
+| **推荐** | Pruned INT8 ConvRot | 32B INT8 ConvRot | **约 51.9 GB** | 覆盖原生生成、独立二采和 Segment 续接，方便复用同一份编码器。 |
+| 二采与续接省空间版 | Sfumato INT4 | 32B INT8 ConvRot | 约 42.7 GB | 保留 ComfyUI 可加载的编码器，缩小主模型。4 位主模型使用 `branch` LoRA。 |
+
+五套均使用**完整版 INT8 ConvRot 视频 VAE + FP32 音频 VAE**。仅极小配置需要选择 2B Ridge 投影，其余四套的 Plato Key 均设为 `none`。
+
+容量按一个主模型、一份编码器、3.17 GB 视频 VAE 和 0.61 GB 音频 VAE 估算。极小配置已计入 2B 编码器（约 4.26 GB）和投影文件（约 42 MB）。各档均不含 LoRA、放大模型和运行时。**这些是磁盘容量，不能据此判断显存下限。**
+
+**独立二采和续接提醒**　Tela 可以直接读取 Sfumato 32B INT4 编码器。独立二采（`input latent`）和需要回放（Replay）的续接会调用 ComfyUI 编码，本地 V9 无法识别这份 INT4 编码器。使用「最小配置」或「性价比」时，可保留主模型，只把回放阶段的编码器换成 32B INT8 ConvRot。
+
+[模型文件位置](#模型文件) · [其他量化格式与兼容性](#量化格式怎么选) · [实验性小编码器](#使用小型-qwen3-vl-编码器) · [返回顶部](#comfyui-mie-tela)
+
 ## 模型文件
 
 节点会读取 ComfyUI 的模型目录，以及 `extra_model_paths.yaml` 里配置的外置模型目录。
@@ -719,15 +753,36 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 
 | ComfyUI 目录 | 文件 |
 | --- | --- |
-| `diffusion_models` | Tela 兼容的 H3 FL2VA 或 Ref2VA 视频 checkpoint。示例使用 Pruned INT8。 |
-| `text_encoders` | `qwen3vl_32b_minimax_h3_int8_convrot.safetensors` |
+| `diffusion_models` | INT8 选 `minimax_h3_fl2va_pruned_int8_convrot.safetensors` 或 `minimax_h3_ref2va_pruned_int8_convrot.safetensors`。 [Sfumato INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) 选 `tela-minimax-h3-fl2va-int4.safetensors` 或 `tela-minimax-h3-ref2va-int4.safetensors`。 |
+| `text_encoders` | [32B INT8](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) 用 `qwen3vl_32b_minimax_h3_int8_convrot.safetensors`。[32B INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) 用 `tela-qwen3vl_32b_minimax_h3_int4.safetensors`。 |
 | `vae` | `minimax_h3_video_vae_int8_convrot.safetensors`、`minimax_h3_audio_vae_fp32.safetensors`。 |
 | `loras` | Pika 要与 FL2VA 或 Ref2VA 匹配。三段示例用 Pika FL2VA，独立二采另用 TaoMate。原生放大首选 Pika FL2VA（4+2），Turbo 3+1 示例使用 FL2VA Turbo 8。 |
 | `latent_upscale_models` | 两阶段工作流使用 `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors`。 |
 
+### 使用小型 Qwen3-VL 编码器
+
+**实验选项，建议用于无需逐字对白的内容。** 在白猫放映室 Ref2VA 实测中，32B INT8 和 32B INT4 都读对了指定的中英文台词。2B、4B、8B 搭配 Tela Ridge 投影时，中文均未正确复述，英文也有吞音、错词或无意义发音。8B 换种子复测仍有错读。结果仅代表本组素材和提示词。
+
+[Plato Key 示例](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json)用小型编码器配合投影文件生成视频。投影将编码器的输出转换到 H3 所需的 5120 维。主模型和 VAE 沿用原来的选择。更换编码器后，同样的提示词和种子可能产生不同结果。
+
+1. 把 [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/tree/main) 的 `model.safetensors` 放到 `models/text_encoders/Qwen3-VL-2B-Instruct/`。
+2. 从 [Tela 官方投影文件](https://huggingface.co/datasets/sfumato-ai/tela-showcase/tree/main/plato-keys/keys)下载 `qwen3vl_2b_to_h3_32b_ridge.safetensors` 放到 `models/plato_keys/`。外置模型库也可把 `plato_keys` 放在 `text_encoders` 旁边。
+3. 刷新模型列表，在 **Tela H3 Models** 或 **Tela H3 Image Options** 中选择配套的 **Text Encoder** 和 **Plato Key**。使用 4B、8B 单文件编码器时，分别选对应的 4B、8B 投影。切回 32B 时选 `none`。
+
+要复现小编码器二采示例，两阶段都选未量化的 **Qwen3-VL-2B-Instruct** 单文件和 **2B Ridge** 投影。也可以为每个阶段分别配对，使用 H3 32B 的阶段把 Plato Key 设为 `none`。
+
+- **原生生成**由 Tela v0.5.25 加载编码器和投影，适用于 FL2VA、Ref2VA、原生放大、H3 Image V2 和 Segment 首段。
+- **回放（Replay）**沿用 ComfyUI 的 H3 分词与视觉编码。插件在构造请求前对最后一层输出做一次投影。投影文件中有视觉矩阵时，图片和视频标记使用该矩阵，声样保留原有编号。回放支持未量化的 Qwen3-VL 2B、4B、8B 单文件。INT8 ConvRot 等 Tela 专用量化小编码器仅适用于原生路径。配对不兼容时会报错，不会自动切换到 32B。
+
+在 Windows V9、RTX 5080、Tela v0.5.25 cu128 上，2B 官方单文件、`qwen3vl_4b_int8_convrot.safetensors` 和 `qwen3vl_8b_int8_convrot.safetensors` 均已配合各自的 Ridge 投影完成 FL2VA 生成。示例使用单文件编码器，未验证 Hugging Face 分片目录。
+
+同一环境下，**2B BF16 + Ridge** 已跑通独立二采放大 2 倍、同时输入图片、视频和声样的 Ref2VA 回放，以及继承 39 帧的两段音画续接。4B、8B 回放和 Procrustes 投影尚未在 GPU 上实测。
+
+**实现参考与致谢**。回放适配复用 [ComfyUI 的 MiniMax H3 编码器](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy/text_encoders/minimax.py)。Ridge 与 Procrustes 文件格式、视觉标记分流、对比度和首个标记替换参考 [Tela 的 Plato Key 实现](https://github.com/sfumato-ai/tela/blob/v0.5.25/native/src/models/common/plato_key.cpp)，取归一化前的隐藏状态参考 [Tela 的 Qwen3-VL 编码路径](https://github.com/sfumato-ai/tela/blob/v0.5.25/native/src/models/qwen3vl/qwen3vl.cpp#L2110-L2127)。调研还参考了 [ComfyUI-PlatoKeys](https://github.com/Nynxz/ComfyUI-PlatoKeys)、[ComfyUI-H3-Text-Encoders](https://github.com/alisson-anjos/ComfyUI-H3-Text-Encoders) 和 [ComfyUI-ClipProj](https://github.com/nicolab28/ComfyUI-ClipProj)。使用投影无需另装这些插件。
+
 ### 量化格式怎么选
 
-以下按 **Tela v0.5.20** 区分可下载的权重和运行时精度。最小版按文件大小选择，推荐版采用本插件测试过的组合。体积按单个模型估算，单位为十进制 GB。
+下表列出各组件的文件大小和格式限制，沿用 **Tela v0.5.20** 的量化兼容性测试记录。体积按单个文件估算，单位为十进制 GB。整套搭配见 [H3 视频模型配置](#h3-视频模型配置)。
 
 | 模型 | 最小版 | 推荐版 | 其他格式及限制 |
 | --- | --- | --- | --- |
@@ -738,7 +793,7 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 | 音频 VAE | 官方 FP32，0.61 | 同左 | 未确认可直接替换的 8 位或 4 位音频 VAE。 |
 | 2D 图片 VAE | FP16，约 1.17 | MiniMax H3 Image FP16 | 上游还支持 [Ostris FP16](https://huggingface.co/ostris/ostris_h3_image_vae)。 |
 
-**单个视频主模型 + 文本编码器 + 视频和音频 VAE** 约需 30.3 GB（双 INT4）、32.3 GB（双 NVFP4，Blackwell）、42.7 GB（INT4 主模型搭配 INT8 文本编码器）或 51.9 GB（双 INT8）。这些数字只算权重文件，不含 LoRA，也不能用来推算显存下限。
+Blackwell 用户还可选 NVFP4 主模型和 NVFP4 AWQ 编码器，加上两份 VAE 约占 32.3 GB。
 
 - 4 位权重请选择 Tela 兼容的完整 [Sfumato INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) 或 [NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4) 文件。主模型自动识别，INT4 默认走 W4A8，NVFP4 主模型限 sm_120 / sm_121。预量化主模型的 LoRA 用 `branch`，不能用 `fold` 或 pi-H3 DWD 叠加。不能仅凭量化名称判断其他来源的文件兼容。
 - **独立二采或分段续接**建议保留 INT8 ConvRot 文本编码器。Windows V9、RTX 5080 上，Sfumato INT4 主模型搭配 INT8 编码器通过了 FL2VA 和 Ref2VA 的 Pika 6 一采、39 帧音画续接和 TaoMate 二采。
@@ -789,6 +844,8 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 | 工作流 | 示例用途 |
 | --- | --- |
 | [FL2VA 生成 V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | 输入提示词生成并保存视频，可按需接入首帧或尾帧。 |
+| [FL2VA 小型编码器 V2](example_workflows/Tela%20FL2VA%20Plato%20Key%20V2.json) | 用 Qwen3-VL 2B 和配套 Plato Key 运行 Pika 六步文生视频。 |
+| [H3 小型编码器独立二采 V2](example_workflows/Tela%20H3%20Plato%20Key%20Two%20Stage%20V2.json) | Ref2VA 一采与 FL2VA 独立二采使用同一套未量化 2B 编码器和 Ridge 投影。 |
 | [FL2VA 实时预览和显存预算 V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | 自定义预算为 7230 MB，把 **Preview Frames** 设为大于 1 可预览动作。 |
 | [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | 在一个节点中叠加 Pika 和角色替换 LoRA，接入双图、引导视频，并通过 **Keep Audio** 保留独立音轨。 |
 | [Ref2VA 视频伴音 V2](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json) | 给引导视频搭配一份独立声样，切换仅参考画面和同时参考伴音两种用法。 |
@@ -804,6 +861,34 @@ FL2VA 和 Ref2VA 节点都需在 **Text Encoder**、**Video VAE** 和 **Audio VA
 2. **二采**。把一采节点的 **AV Latent** 经 **MiniMax H3 Latent Upscale With Model** 接入 **Tela FL2VA Sampler V2 🐑**，将起点设为 `input latent`。放大节点会保留音频 latent，二采会固定这段音频来细化画面。示例用 Euler 3 步、降噪 0.2，并接入 TaoMate。将二采图像和一采原始的 **AUDIO** 接入 **Create Video** 合成。
 
 首尾帧示例的两次采样都用 **Ref2VA**。导入后替换首帧、尾帧和两张参考图。二采的首尾帧插口留空，让片头、片尾与相邻帧的过渡更自然。V2 为两次采样各接一个 **Tela Ref2VA References** 节点。
+
+## 常见问题
+
+**刚安装，应该先下哪些模型？**
+
+先选[一套视频模型](#h3-视频模型配置)。文生视频从 FL2VA 开始，只需一个主模型、一个文本编码器和两份 VAE。运行默认的 `pika_6` 示例还要配套的 Pika FL2VA LoRA。需要放大时再下载潜空间放大模型。
+
+**为什么选了 5 秒，输出却是 124 帧？**
+
+H3 视频帧数按 `5 + 17 × n` 对齐。24 fps 下 5 秒是 120 帧，示例向上取到 124 帧，约 5.17 秒。[工作流入门](#从哪份工作流开始)
+
+**原生放大和独立二采怎么选？**
+
+共用主模型和 LoRA 时，先试 Pika 4+2 原生放大。需要换模型、换 LoRA 或复用已保存的一采 latent 时，选[独立二采](#两阶段接线)。若 `input latent` 用 Sfumato 32B INT4 编码器时报分词器错误，先换成 32B INT8 ConvRot。
+
+**有说话声却念不对台词怎么办？**
+
+使用 [Plato Key](#使用小型-qwen3-vl-编码器) 时，先换回 H3 32B，并将 Plato Key 设为 `none`。如果角色用错声样，检查参考视频的 `Video Audio` 设置。选 `Include` 且视频有音轨时，即使音轨静音也会占用 `<Audio 1>`，第一份独立声样顺延到 `<Audio 2>`。
+
+**更新插件后，为什么 Tela 版本没变？**
+
+插件升级会保留当前运行时。打开 **Tela Check Runtime → Update Tela**，确认要切换的版本。外置运行时请先[核对实际使用的路径](#确认采样实际使用的运行时)。
+
+**显示 Runtime ready，为什么图生视频还报找不到 ffprobe？**
+
+打开 **Check Runtime**，分别查看 `ffmpeg` 和 `ffprobe` 的状态。缺少工具时按 [FFmpeg 安装说明](#检查和安装-ffmpeg)补齐。图生视频继续选 `empty latent`。
+
+[返回顶部](#comfyui-mie-tela)
 
 ## 开发验证
 

@@ -97,6 +97,18 @@ class SegmentTest(unittest.TestCase):
         self.assertFalse({"plan", "scene_id", "asset_collection", "scene_references"} &
                          {p["id"] for p in schema.inputs})
 
+    def test_plato_key_follows_the_selected_continuation_model(self):
+        donor = dict(self.args["model"], plato_key="test.safetensors")
+        with patch.object(segment, "sample_h3", side_effect=self.fake) as run:
+            self.run_node(model=donor)
+            self.assertEqual(run.call_args.kwargs["plato_key"], "test.safetensors")
+            run.reset_mock()
+            self.run_node(previous=latent(7), history_frames=22, continuation_model=donor)
+            initial, replay = (call.kwargs for call in run.call_args_list)
+            self.assertNotIn("plato_key", initial)
+            self.assertEqual(replay["start_from"], "input latent")
+            self.assertEqual(replay["plato_key"], "test.safetensors")
+
     def test_cut_and_continuation(self):
         with patch.object(segment, "sample_h3", side_effect=self.fake) as sample:
             result = self.run_node()

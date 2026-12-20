@@ -6,7 +6,7 @@ import torch.nn.functional as F
 from comfy_api.latest import io
 
 from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME
-from .nodes import TelaLoRAStack, TelaRuntimeNode, ref2va_inputs
+from .nodes import TelaLoRAStack, TelaRuntimeNode, plato_key_input, ref2va_inputs
 from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_latents, video_geometry
 from .residency import normalize_residency
 from .sampler_node import (
@@ -32,15 +32,19 @@ class TelaH3Models(io.ComfyNode):
         return io.Schema(
             node_id="MieTelaH3Models", display_name="Tela H3 Models 🐑", category=CATEGORY,
             description="Choose the FL2VA or Ref2VA main model that matches the connected sampler, "
-                        "the Qwen3-VL 32B text encoder, and the separate H3 video and audio VAEs.",
-            inputs=[*model_weight_inputs(show_model_types=True), TelaLoRAStack.Input("lora_stack", optional=True)],
+                        "a Qwen3-VL text encoder, and the separate H3 video and audio VAEs.",
+            inputs=[*model_weight_inputs(show_model_types=True), TelaLoRAStack.Input("lora_stack", optional=True),
+                    plato_key_input()],
             outputs=[TelaModel.Output("model")],
         )
 
     @classmethod
-    def execute(cls, checkpoint, text_encoder, video_vae, audio_vae, lora_stack=None):
-        return io.NodeOutput(dict(checkpoint=checkpoint, text_encoder=text_encoder,
-                                  video_vae=video_vae, audio_vae=audio_vae, lora_stack=lora_stack))
+    def execute(cls, checkpoint, text_encoder, video_vae, audio_vae, lora_stack=None, plato_key="none"):
+        model = dict(checkpoint=checkpoint, text_encoder=text_encoder, video_vae=video_vae,
+                     audio_vae=audio_vae, lora_stack=lora_stack)
+        if plato_key not in (None, "none"):
+            model["plato_key"] = plato_key
+        return io.NodeOutput(model)
 
 
 def settings_schema(node_id, title, inputs, *, extra_inputs=()):
