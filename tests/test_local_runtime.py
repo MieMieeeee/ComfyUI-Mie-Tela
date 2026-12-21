@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import io
 import json
@@ -6,6 +8,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -188,6 +191,83 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(preview["target"], "Tela v0.5.25 · cu134")
                 self.assertIn("cancelled", await r.text())
                 download.assert_not_called()
+
+    async def test_cancel_slow_download_before_headers_and_mid_body_then_retry(self):
+        release = json.loads((ROOT / "runtime_release.json").read_text())["win32"][0]
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            for name in self.install.required_runtime_files(release):
+                z.writestr(name, "data")
+        archive = data.getvalue()
+        release["sha256"] = hashlib.sha256(archive).hexdigest()
+        self.runtime.mkdir()
+        self.install.activate_runtime(self.runtime, "v0.5.24", "v0.5.23")
+        original = self.install.runtime_selection(self.runtime)
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        @asynccontextmanager
+        async def request(session, url, **kwargs):
+            self.assertEqual(url, release["url"])
+
+            async def chunks(size):
+                yield archive[:16]
+                if phase == "download":
+                    await asyncio.sleep(30)
+                yield archive[16:]
+
+            try:
+                started.set()
+                if phase == "connecting":
+                    await asyncio.sleep(30)
+                yield SimpleNamespace(url=SimpleNamespace(scheme="https"), content_length=len(archive),
+                                      content=SimpleNamespace(iter_chunked=chunks))
+            finally:
+                stopped.set()
+
+        app = web.Application()
+        app.router.add_post("/runtime", self.node.check_runtime_endpoint)
+        cancel = "/runtime?action=cancel_download"
+        with (patch.object(self.node.ClientSession, "get", request),
+              patch.object(self.node, "load_runtime_release", return_value=release),
+              patch.object(self.install, "load_runtime_release", return_value=release),
+              patch.object(self.install, "detect_cuda_driver_version", return_value=12080),
+              patch.object(self.node, "current_runtime_label", return_value="Tela v0.5.24"),
+              patch.object(self.node, "verify_managed_runtime", return_value=5) as verify,
+              patch.object(self.node, "check_runtime_status", return_value={"runtime_ready": True})):
+            async with TestClient(TestServer(app)) as client:
+                old_token = {}
+                for phase in ("connecting", "download", "retry"):
+                    started.clear()
+                    stopped.clear()
+                    stream = await client.post("/runtime?action=update")
+                    preview = await self.read_preview(stream)
+                    token = {"X-Mie-Tela-Token": preview["token"]}
+                    self.assertEqual((await client.post(cancel, headers=token)).status, 409)
+                    self.assertEqual((await client.post("/runtime?action=confirm", headers=token)).status, 200)
+                    await asyncio.wait_for(started.wait(), 3)
+                    if phase == "retry":
+                        self.assertIn('"event": "result"', await stream.text())
+                        break
+                    while True:
+                        event = json.loads(await asyncio.wait_for(stream.content.readline(), 3))
+                        if event.get("phase") == phase and (phase == "connecting" or event["received"] > 0):
+                            break
+                    self.assertEqual(event["token"], preview["token"])
+                    observer = await client.post("/runtime?action=status")
+                    self.assertNotIn("token", json.loads(await observer.content.readline()))
+                    self.assertEqual((await client.post(cancel, headers=old_token)).status, 409)
+                    self.assertEqual((await client.post(cancel, headers=token)).status, 200)
+                    self.assertIn("cancelled", await asyncio.wait_for(stream.text(), 3))
+                    self.assertIn("cancelled", await observer.text())
+                    self.assertTrue(stopped.is_set())
+                    self.assertEqual((await client.post(cancel, headers=token)).status, 409)
+                    self.assertEqual(original, self.install.runtime_selection(self.runtime))
+                    self.assertFalse(list(self.runtime.glob("install-*")))
+                    verify.assert_not_called()
+                    old_token = token
+        verify.assert_called_once()
+        self.assertEqual(self.install.runtime_selection(self.runtime)["active"], release["version"])
 
     async def test_verified_offline_import_and_bad_upload_keep_current_runtime(self):
         release = json.loads((ROOT / "runtime_release.json").read_text())["win32"][0]

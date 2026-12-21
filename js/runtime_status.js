@@ -16,6 +16,10 @@ function mountStatus(node) {
         <strong data-role="title" role="status" aria-live="polite">Not checked</strong>
         <progress data-role="progress" aria-label="Runtime check progress" hidden></progress>
         <p data-role="phase" hidden></p>
+        <div data-role="transfer" class="tela-runtime-build-controls" hidden>
+            <button type="button" data-role="stopDownload">Cancel download</button>
+            <span data-role="cancelError" role="alert"></span>
+        </div>
         <p data-role="summary" hidden></p>
         <div data-role="media" hidden>
             <p data-role="mediaStatus"></p>
@@ -95,6 +99,7 @@ function mountStatus(node) {
         serialize: false,
         hideOnZoom: false,
         getMinHeight: () => {
+            if (!panel.transfer.hidden) return 112 + panel.transfer.offsetHeight;
             if (!panel.media.hidden) return 135 + panel.media.offsetHeight;
             if (!panel.preview.hidden) return Math.max(215, panel.preview.offsetHeight + 55);
             return panel.builds.hidden ? 125 : Math.max(215, panel.builds.offsetHeight + 55);
@@ -120,6 +125,8 @@ function setState(node, state, title, details = "") {
     panel.diagnostic.open = false;
     panel.builds.hidden = true;
     panel.preview.hidden = true;
+    panel.transfer.hidden = true;
+    panel.stopDownload.onclick = null;
     return panel;
 }
 
@@ -206,11 +213,41 @@ function previewChange(node, panel, event) {
     node.setDirtyCanvas(true, true);
 }
 
+function downloadControl(node, panel, event) {
+    const visible = Boolean(event.token && ["connecting", "download"].includes(event.phase));
+    if (visible === !panel.transfer.hidden) return;
+    panel.transfer.hidden = !visible;
+    panel.cancelError.textContent = "";
+    const button = panel.stopDownload;
+    button.disabled = false;
+    button.textContent = "Cancel download";
+    button.onclick = visible ? async function cancel() {
+        button.disabled = true;
+        button.textContent = "Cancelling…";
+        panel.cancelError.textContent = "";
+        try {
+            const response = await api.fetchApi("/mie/tela/check-runtime?action=cancel_download", {
+                method: "POST", headers: {"X-Mie-Tela-Token": event.token}, signal: AbortSignal.timeout(10000),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        } catch (error) {
+            if (button.onclick !== cancel) return;
+            panel.cancelError.textContent = "Cancellation unconfirmed. Retry. " + error.message;
+            button.disabled = false;
+            button.textContent = "Cancel download";
+        }
+    } : null;
+    node.setSize([node.size[0], node.computeSize()[1]]);
+    node.setDirtyCanvas(true, true);
+}
+
 function showProgress(panel, event) {
     panel.preview.hidden = true;
     panel.phase.hidden = panel.progress.hidden = false;
     const messages = {
         waiting: "Waiting for the initiating user to confirm…",
+        connecting: "Connecting to the download server…",
+        cancelling: "Cancelling download and removing temporary files…",
         picker: "Select bin/tela.exe or bin/tela on the ComfyUI server desktop and confirm the trusted build…",
         checksum: "Verifying archive SHA-256…",
         cuda: "Starting Tela and checking CUDA…",
@@ -369,6 +406,7 @@ async function checkRuntime(node, action = "check", build, file) {
             if (event.phase === "confirm") return previewChange(node, panel, event);
             panel.title.textContent = titles[action];
             showProgress(panel, event);
+            downloadControl(node, panel, event);
         }, watch);
         if (!result) {
             setState(node, "idle", "Cancelled. Runtime unchanged.");

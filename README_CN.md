@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.24.7** · 2026-12-20
+**插件版本 0.24.8** · 2026-12-21
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,12 +22,16 @@
 
 ## 更新历史
 
+### 0.24.8 更新 · 取消运行时下载
+
+在 **Update Tela** 中等待连接或下载时，可以点击 **Cancel download（取消下载）**。服务器会停止传输、清理临时文件并保留当前运行时。取消完成后可以重试，或用 **Import archive** 导入本地压缩包。下载完成进入校验后，取消按钮会消失。无需升级 Tela 运行时。[#35](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/35)
+
+<details>
+<summary>历史更新记录 · 0.24.7 至 0.18.0</summary>
+
 ### 0.24.7 更新 · 修复示例工作流的复制粘贴报错
 
 修复了[两阶段采样 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) 等 42 份示例中粘贴节点时报错的问题（[#33](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/33)）。更新插件后，请**从模板库重新打开示例**。已另存的旧工作流不会自动更新。如需保留自己的改动，请先备份 JSON，再仅删除值为 `null` 的 `slot_index` 字段，保留所有数字编号，包括 `0`。无需升级 Tela 运行时。
-
-<details>
-<summary>历史更新记录 · 0.24.6 至 0.18.0</summary>
 
 ### 0.24.6 更新 · 直接从 output 读取存档续接
 
@@ -618,7 +622,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 **Check Runtime** 只检查当前环境。点击 **Update Tela**，按下面的说明选择安装方式。节点会显示当前版本和目标版本，确认后才会安装或切换。点击 **Cancel** 或 3 分钟内未确认，当前版本保持不变。选择保存在服务器上，不随工作流分享。
 
-- **Install / update（普通升级）** 适合首次安装或日常升级。选择 CUDA 构建后，插件会自动下载并安装清单内最新的兼容版本。
+- **Install / update（普通升级）** 适合首次安装或日常升级。选择 CUDA 构建后，插件会自动下载并安装清单内最新的兼容版本。连接或下载缓慢时，在发起更新的面板点击 **Cancel download（取消下载）**。取消完成后，当前运行时保持不变，临时下载会被清理。可重新下载或改用 **Import archive**。下载结束进入校验后，取消按钮会消失。
 
 - **Import archive（导入压缩包）** 适用于 Windows x64 的 ZIP 和 Linux x86_64 的 TAR.GZ。可从局域网浏览器上传，选择与服务器系统匹配的[清单内官方包](runtime_release.json)。插件根据 SHA-256 识别版本和 CUDA 构建，验证通过后启用。浏览器选择的原文件保留。放在插件根目录供启动脚本使用的归档仍会在成功安装后清理。
 - **Choose tela.exe / Choose tela（选择本机程序）** 适用于已经解压或自行编译的运行时。在服务器桌面通过 localhost 打开 ComfyUI，选取可信目录中的 `bin/tela.exe` 或 `bin/tela` 并确认。请保留原目录、动态库和 assets。插件会检查版本、ABI、资源和 CUDA。在 **Update Tela** 中点 **Disconnect（取消指定）** 可恢复自动选择，不删除本地文件。

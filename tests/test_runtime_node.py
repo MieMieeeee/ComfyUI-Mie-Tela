@@ -69,7 +69,7 @@ class RuntimeUpdateStreamTest(unittest.IsolatedAsyncioTestCase):
         runtime_node = load_plugin_module("runtime_node")
         release = threading.Event()
 
-        def update(report):
+        def update(report, *, downloader):
             report({"event": "progress", "phase": "extract"})
             if not release.wait(4):
                 raise RuntimeError("test waited too long for reconnect")

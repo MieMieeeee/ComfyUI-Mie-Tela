@@ -11,8 +11,9 @@ import subprocess
 import sys
 from tempfile import NamedTemporaryFile
 from threading import Event, Lock
+from urllib.parse import urlsplit
 
-from aiohttp import web
+from aiohttp import ClientError, ClientSession, ClientTimeout, web
 from comfy_api.latest import io
 from server import PromptServer
 
@@ -232,7 +233,7 @@ def verify_managed_runtime(directory, release, on_progress):
     return abi
 
 
-def update_runtime_status(on_progress, *, build=None):
+def update_runtime_status(on_progress, *, build=None, downloader=None):
     if not _runtime_update_lock.acquire(blocking=False):
         raise RuntimeError("A Tela update is already running on this ComfyUI server.")
     try:
@@ -240,7 +241,7 @@ def update_runtime_status(on_progress, *, build=None):
             raise RuntimeError(reason)
         previous = runtime_cache_key()
         root = Path(__file__).resolve().parent
-        update_runtime(root, build=build, on_progress=on_progress,
+        update_runtime(root, build=build, on_progress=on_progress, downloader=downloader,
                        before_install=lambda item: preview_change(root, on_progress, release_label(item)),
                        verify=lambda directory, release: verify_managed_runtime(directory, release, on_progress))
         if runtime_cache_key() != previous:
@@ -372,6 +373,7 @@ class RuntimeJob:
         self.token = secrets.token_urlsafe(24)
         self.decision = Event()
         self.accepted = False
+        self.transfer = None
         self.event = {"event": "progress", "phase": {"rollback": "rollback", "pick": "picker",
                       "archive": "checksum"}.get(action, "release")}
         self.changed = asyncio.Event()
@@ -386,8 +388,60 @@ class RuntimeJob:
         self.changed.set()
         self.changed = asyncio.Event()
 
+    async def download(self, url, archive):
+        """Only the transfer is interruptible. The installer owns staging and cleanup."""
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise ValueError("Tela runtime downloads require an HTTPS URL.")
+        self.transfer = asyncio.current_task()
+        self.publish({"event": "progress", "phase": "connecting"})
+        received = 0
+        progress_timer = None
+        loop = asyncio.get_running_loop()
+
+        def report_download():
+            nonlocal progress_timer
+            progress_timer = None
+            if self.event.get("phase") != "cancelling":
+                self.publish({"event": "progress", "phase": "download", "received": received, "total": total})
+
+        try:
+            timeout = ClientTimeout(total=None, connect=60, sock_read=60)
+            async with ClientSession(timeout=timeout, trust_env=True, auto_decompress=False,
+                                     headers={"Accept-Encoding": "identity"}) as session:
+                async with session.get(url, raise_for_status=True) as response:
+                    if response.url.scheme != "https":
+                        raise RuntimeError("Tela runtime downloads require HTTPS.")
+                    total = response.content_length or 0
+                    report_download()
+                    with archive.open("wb") as target:
+                        async for chunk in response.content.iter_chunked(256 * 1024):
+                            # Finish the current disk write before closing or removing the file.
+                            write = loop.run_in_executor(None, target.write, chunk)
+                            try:
+                                await asyncio.shield(write)
+                            except asyncio.CancelledError:
+                                await write
+                                raise
+                            received += len(chunk)
+                            if progress_timer is None:
+                                progress_timer = loop.call_later(.2, report_download)
+        except asyncio.CancelledError:
+            raise ChangeCancelled from None
+        except (ClientError, asyncio.TimeoutError) as error:
+            raise RuntimeError(f"Tela download failed: {str(error) or 'connection timed out'}") from error
+        finally:
+            if progress_timer is not None:
+                progress_timer.cancel()
+            self.transfer = None
+        self.publish({"event": "progress", "phase": "checksum"})
+
     async def run(self, operation):
         loop = asyncio.get_running_loop()
+
+        def download(url, archive, on_progress):
+            # Wait for the coroutine to unwind before leaving install_runtime's staging directory.
+            asyncio.run_coroutine_threadsafe(self.download(url, archive), loop).result()
 
         def report(event):
             loop.call_soon_threadsafe(self.publish, event)
@@ -397,8 +451,11 @@ class RuntimeJob:
 
         logger.info("Tela runtime %s started", self.action)
         try:
+            if self.action == "update":
+                operation = partial(operation, downloader=download)
             result = await asyncio.to_thread(operation, report)
         except ChangeCancelled:
+            logger.info("Tela runtime %s cancelled", self.action)
             self.publish({"event": "cancelled"})
         except (RuntimeError, OSError) as error:
             logger.warning("Tela runtime %s failed: %s", self.action, error)
@@ -415,6 +472,8 @@ class RuntimeJob:
         try:
             while True:
                 event, changed = self.event, self.changed
+                if owner and self.transfer and event.get("phase") in ("connecting", "download"):
+                    event = {**event, "token": self.token}
                 if event.get("phase") == "confirm":
                     if owner:
                         event = {**event, "token": self.token, "action": self.action}
@@ -502,6 +561,15 @@ async def check_runtime_endpoint(request):
     global _runtime_job
     action = request.query.get("action")
     local = request.remote in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+    if action == "cancel_download":
+        job = _runtime_job
+        if (not job or not job.running or job.action != "update" or not job.transfer
+                or job.event.get("phase") not in ("connecting", "download")
+                or request.headers.get("X-Mie-Tela-Token") != job.token):
+            return web.json_response({"status": "This download is no longer cancellable."}, status=409)
+        job.publish({"event": "progress", "phase": "cancelling"})
+        job.transfer.cancel()
+        return web.json_response({"accepted": True})
     if action in ("confirm", "cancel"):
         job = _runtime_job
         if (not job or not job.running or job.event.get("phase") != "confirm" or job.decision.is_set()

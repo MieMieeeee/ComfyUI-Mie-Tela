@@ -544,7 +544,8 @@ def cleanup_runtime(root, *, apply=False):
     return len(targets)
 
 
-def install_runtime(runtime_root, release, *, offline_archive=None, offline_only=False, verify=None, on_progress=None):
+def install_runtime(runtime_root, release, *, offline_archive=None, offline_only=False, verify=None, on_progress=None,
+                    downloader=None):
     runtime_root.mkdir(parents=True, exist_ok=True)
     known = [item for item in approved_runtime_releases(release) if runtime_build(item) == runtime_build(release)]
     cached = runtime_root / release["name"]
@@ -580,7 +581,7 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
             if offline_only:
                 return None
             archive = work / release["name"]
-            download_archive(release["url"], archive, on_progress)
+            (downloader or download_archive)(release["url"], archive, on_progress)
             if not matches_checksum(archive, release["sha256"]):
                 raise RuntimeError("Tela archive SHA-256 does not match the official release.")
         else:
@@ -743,7 +744,7 @@ def verify_runtime(staged, release):
 
 
 def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery=False, verify=verify_runtime,
-                   before_install=None):
+                   before_install=None, downloader=None):
     catalog = load_runtime_release(root)
     if catalog is None:
         raise RuntimeError("Automatic runtime setup is available on Windows and Linux x86_64.")
@@ -774,7 +775,7 @@ def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery
     checksum = archive_sha256(offline) if offline.is_file() else None
     try:
         installed = install_runtime(runtime_root, latest, offline_archive=offline if checksum == latest["sha256"] else None,
-                                    verify=verify, on_progress=on_progress)
+                                    verify=verify, on_progress=on_progress, downloader=downloader)
     except (OSError, RuntimeError) as error:
         recovery = next((item for item in releases[1:] if checksum == item["sha256"]), None)
         if not allow_offline_recovery or current or recovery is None:

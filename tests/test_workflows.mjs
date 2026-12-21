@@ -7,6 +7,37 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 let extension;
 const app = { registerExtension(ext) { extension = ext; } };
 {
+    const requests = [];
+    const api = { async fetchApi(url, options) {
+        requests.push([url, options.headers["X-Mie-Tela-Token"]]);
+        return { ok: requests.length > 1, status: 503 };
+    } };
+    const source = read("../js/runtime_status.js");
+    const ctx = { api, AbortSignal };
+    runInNewContext(source.slice(source.indexOf("function downloadControl("), source.indexOf("function showProgress(")), ctx);
+    const panel = { transfer: { hidden: true }, stopDownload: {}, cancelError: {} };
+    const node = { size: [360], computeSize: () => [360, 150], setSize() {}, setDirtyCanvas() {} };
+    const render = (phase, token) => ctx.downloadControl(node, panel, {phase, token});
+    render("download"); // A second tab can watch, but cannot cancel.
+    assert.equal(panel.transfer.hidden, true);
+    render("connecting", "job-1");
+    assert.equal(panel.transfer.hidden, false);
+    await panel.stopDownload.onclick();
+    assert.equal(panel.stopDownload.disabled, false);
+    assert.match(panel.cancelError.textContent, /503/);
+    await panel.stopDownload.onclick();
+    render("download", "job-1");
+    assert.equal(panel.stopDownload.disabled, true);
+    assert.deepEqual(requests[1], ["/mie/tela/check-runtime?action=cancel_download", "job-1"]);
+    render("cancelling");
+    assert.equal(panel.transfer.hidden, true);
+    render("download", "job-2");
+    assert.equal(panel.stopDownload.disabled, false);
+    render("checksum");
+    assert.equal(panel.transfer.hidden, true);
+    assert.equal(panel.stopDownload.onclick, null);
+}
+{
     const name = "MieTelaLoadLatentFromOutput";
     const options = ["Select a .latent file", "video.latent", "audio.latent", "new.latent"];
     const api = { async fetchApi(url) {

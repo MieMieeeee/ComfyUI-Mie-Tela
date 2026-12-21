@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.24.7** · 2026-12-20
+**Plugin version 0.24.8** · 2026-12-21
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,12 +22,16 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Changes in 0.24.8 · Cancel a runtime download
+
+Click **Cancel download** in **Update Tela** while the server is connecting or downloading. The server stops the transfer, removes the partial file and keeps the current runtime. You can then retry or use **Import archive**. The button disappears when verification begins. No Tela runtime update is required. [#35](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/35)
+
+<details>
+<summary>Earlier releases · 0.24.7 through 0.18.0</summary>
+
 ### Changes in 0.24.7 · Copy and paste in example workflows
 
 Fixed a paste error in [H3 Two Stage V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) and 41 other examples ([#33](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/33)). After updating the plugin, **reopen the example from Templates**. Previously saved copies keep their original JSON. To repair a customized copy, back it up and remove only the `slot_index` fields whose value is `null`. Keep all numbered slots, including `0`. No Tela runtime update is required.
-
-<details>
-<summary>Earlier releases · 0.24.6 through 0.18.0</summary>
 
 ### Changes in 0.24.6 · Resume directly from output
 
@@ -619,7 +623,7 @@ For a manual Git installation, clone the plugin into `ComfyUI/custom_nodes` and 
 
 **Check Runtime** only checks the current environment. Open **Update Tela** to choose an installation method. Review the current and target versions before confirming. Select **Cancel** or let the 3-minute prompt expire to keep the current runtime. Selections stay on the server and are not shared with workflows.
 
-- **Install / update** downloads the latest approved version for your selected CUDA build. Use this for a first install or routine updates.
+- **Install / update** downloads the latest approved version for your selected CUDA build. If the connection or download stalls, click **Cancel download** in the panel that started it. After cancellation, the server removes the partial download and keeps your current runtime. Retry or use **Import archive**. Cancellation is available until the download finishes and verification starts.
 
 - **Import archive** uploads an official Windows x64 ZIP or Linux x86_64 TAR.GZ from your browser, including over LAN. Choose a [listed package](runtime_release.json) for the server OS. SHA-256 identifies the version and CUDA build. The plugin verifies the runtime before activating it. The original browser file is preserved. The startup installer still removes archives it consumes from the plugin folder after a successful install.
 - **Choose tela.exe** on Windows or **Choose tela** on Linux uses an extracted or self-built runtime in place. Open ComfyUI via localhost on the server desktop. Choose a trusted `bin/tela.exe` or `bin/tela` and confirm. Keep the directory, libraries and assets in place. The plugin checks version, ABI, assets and CUDA. **Disconnect** restores automatic selection without deleting files.
