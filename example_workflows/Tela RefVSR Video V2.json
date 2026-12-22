@@ -535,13 +535,15 @@
         "TaoMate-RefVSR\\upsampler.safetensors",
         2,
         0.5,
-        2
+        2,
+        "same"
       ],
       "widgets_values_named": {
         "upscale_model": "TaoMate-RefVSR\\upsampler.safetensors",
         "scale": 2,
         "denoise": 0.5,
-        "steps": 2
+        "steps": 2,
+        "refine_sampler": "same"
       }
     },
     {

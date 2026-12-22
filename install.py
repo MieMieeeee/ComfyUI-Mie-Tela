@@ -51,6 +51,11 @@ COPY_PENDING = ".mie-copy-pending"
 _FEATURES_0522 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
                             "ram_budget", "gpu_limit", "refiner_residency", "guidance", "native_preview"})
 _FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
+_FEATURES_0525 = _FEATURES_0524 | {"strict_fastpath", "hf_cache"}
+# 0.5.26 caps the Spectral delta at 0.25, adds same-size refine (none:denoise), :steps and :sampler
+# latent-upscaler modifiers, tela_get_progress_pass for weighted two-stage progress, and rejects
+# --cfg > 1.0 without a negative prompt (0.5.25 silently skipped CFG in that case).
+_FEATURES_0526 = _FEATURES_0525 | {"spectral_delta_cap", "latent_refine_modifiers", "progress_pass", "cfg_needs_negative"}
 RUNTIME_FEATURES = {
     ("0.4.8", 2): frozenset(),
     ("0.5.1", 4): frozenset(),
@@ -62,7 +67,8 @@ RUNTIME_FEATURES = {
     ("0.5.22", 5): _FEATURES_0522,
     ("0.5.23", 5): _FEATURES_0522 | {"spectral"},
     ("0.5.24", 5): _FEATURES_0524,
-    ("0.5.25", 5): _FEATURES_0524 | {"strict_fastpath", "hf_cache"},
+    ("0.5.25", 5): _FEATURES_0525,
+    ("0.5.26", 5): _FEATURES_0526,
 }
 
 
@@ -109,6 +115,35 @@ def runtime_directory(runtime_root, release):
 
 def approved_runtime_releases(release):
     return (release, *release.get("older", ()))
+
+
+def archive_aliases(release):
+    """Official file names for one package. Tela publishes each cu128 archive under both the
+    unsuffixed name and a -cu128 suffix (since v0.5.5, byte-identical); accepting either is new here."""
+    name = release["name"]
+    if runtime_build(release) != "cu128":
+        return (name,)
+    stem, suffix = (name[:-len(".tar.gz")], ".tar.gz") if name.endswith(".tar.gz") else os.path.splitext(name)
+    if stem.endswith("-cu128"):
+        return (name, stem[:-len("-cu128")] + suffix)
+    return (name, f"{stem}-cu128{suffix}")
+
+
+def offline_archive_path(root, release, approved=()):
+    """The archive a user placed next to install.py, under any of its official names.
+
+    With one file present nothing is hashed. When both names exist, a stale download must not shadow
+    a valid one: prefer the file matching this release, then any approved release, else the first name."""
+    candidates = [Path(root) / name for name in archive_aliases(release)]
+    existing = [path for path in candidates if path.is_file()]
+    if len(existing) < 2:
+        return existing[0] if existing else candidates[0]
+    checksums = {path: archive_sha256(path) for path in existing}
+    known = {item["sha256"] for item in approved if "sha256" in item}
+    for wanted in ({release.get("sha256")}, known):
+        if match := next((path for path in existing if checksums[path] in wanted), None):
+            return match
+    return existing[0]
 
 
 def detect_cuda_driver_version():
@@ -771,7 +806,7 @@ def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery
         print(f"[Mie-Tela] Runtime is up to date: {best[0]}", flush=True)
         return best[0]
     previous = runtime_key(current[1]) if current else None
-    offline = root / latest["name"]
+    offline = offline_archive_path(root, latest, releases)
     checksum = archive_sha256(offline) if offline.is_file() else None
     try:
         installed = install_runtime(runtime_root, latest, offline_archive=offline if checksum == latest["sha256"] else None,
@@ -799,27 +834,27 @@ def main(*, offline_only=False, update=False):
             print("[Mie-Tela] Automatic runtime setup is available on Windows and Linux x86_64.")
         return 0
 
-    offline_archive = root / release["name"]
+    archive = offline_archive_path(root, release, approved_runtime_releases(release))
     runtime_root = root / ".runtime"
     repair_linux_layout(root, release)
-    if offline_only and not (offline_archive.is_file() or (runtime_root / release["name"]).is_file()):
+    if offline_only and not (archive.is_file() or (runtime_root / release["name"]).is_file()):
         return 0
     if update or os.environ.get("TELA_EXECUTABLE") or os.environ.get("TELA_HOME"):
         print("[Mie-Tela] This installer manages only the plugin's .runtime folder. "
               "TELA_EXECUTABLE and shared installations take precedence in ComfyUI.", flush=True)
     if not update and (current := managed_runtime(runtime_root, release)) is not None:
-        if not offline_only or offline_archive.is_file():
+        if not offline_only or archive.is_file():
             print(f"[Mie-Tela] Keeping installed Tela {current[1]['version']}. Use Update Tela or install.py --update to update it.", flush=True)
         return 0
     try:
         if offline_only:
-            install_runtime(runtime_root, release, offline_archive=offline_archive, offline_only=True)
+            install_runtime(runtime_root, release, offline_archive=archive, offline_only=True)
         else:
             update_runtime(root, allow_offline_recovery=not update)
     except Exception as error:
         print(f"[Mie-Tela] Runtime setup failed: {error}", file=sys.stderr, flush=True)
         print(
-            f"[Mie-Tela] To install offline, place the complete Tela {release['version']} archive at {offline_archive} "
+            f"[Mie-Tela] To install offline, place the complete Tela {release['version']} archive at {archive} "
             "and restart ComfyUI.",
             file=sys.stderr,
             flush=True,

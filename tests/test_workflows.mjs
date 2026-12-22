@@ -181,19 +181,58 @@ class SettingsNode {
 class NativeUpscaleNode extends SettingsNode {}
 extension.beforeRegisterNodeDef(NativeUpscaleNode, { name: "MieTelaNativeUpscaleSettings" });
 const up = new NativeUpscaleNode();
-const controls = ["upscale_model", "mode", "scale", "refine_denoise", "low_res_steps", "high_res_steps", "split_sigma"];
+const controls = ["upscale_model", "mode", "scale", "refine_denoise", "low_res_steps", "high_res_steps", "split_sigma",
+                  "refine_steps", "refine_sampler"];
+// Keep this list bound to the widget order the published example saved; the Python schema order behind it
+// is pinned in tests/test_tela_0526.py (SettingsNodeTests).
+const nativeExample = JSON.parse(read("../example_workflows/Tela Native Upscale V2.json"))
+    .nodes.find(n => n.type === "MieTelaNativeUpscaleSettings");
+assert.deepEqual(controls, Object.keys(nativeExample.widgets_values_named));
 up.widgets = controls.map(name => ({name}));
 up.onNodeCreated();
-for (const mode of ["M+N", "off", "denoise", "upscale_only", "M+N"]) {
+for (const mode of ["M+N", "off", "denoise", "upscale_only", "same_size", "M+N"]) {
     up.widgets[1].value = mode;
     up.widgets[1].callback(mode);
     up.onConfigure();
-    assert.equal(up.widgets[3].hidden, mode !== "denoise");
+    const refines = ["denoise", "same_size"].includes(mode);
+    assert.equal(up.widgets[0].hidden, ["off", "same_size"].includes(mode));
+    assert.equal(up.widgets[2].hidden, ["off", "same_size"].includes(mode));
+    assert.equal(up.widgets[3].hidden, !refines);
     assert.equal(up.widgets[4].hidden, mode !== "M+N");
     assert.equal(up.widgets[5].hidden, mode !== "M+N");
     assert.equal(up.widgets[6].hidden, mode !== "M+N");
+    assert.equal(up.widgets[7].hidden, !refines);
+    assert.equal(up.widgets[8].hidden, !(mode === "M+N" || refines));
     assert.deepEqual(up.widgets.map(w => w.name), controls);
 }
+// The seven original controls keep these hidden flags per mode, by widget index. Because `controls` is
+// checked against the example's saved widgets_values_named above, this guards the example's saved order
+// and the hidden-flag logic in web/; the Python-side schema order is pinned in tests/test_tela_0526.py.
+const expectedHidden = {
+    upscale_only: [false, false, false, true, true, true, true],
+    "M+N": [false, false, false, true, false, false, false],
+    off: [true, false, true, true, true, true, true],
+    denoise: [false, false, false, false, true, true, true],
+    same_size: [true, false, true, false, true, true, true],
+};
+for (const [mode, hidden] of Object.entries(expectedHidden)) {
+    up.widgets[1].value = mode;
+    up.onConfigure();
+    assert.deepEqual(up.widgets.slice(0, 7).map(w => !!w.hidden), hidden, mode);
+}
+// Workflows saved before refine_steps / refine_sampler hold seven values. ComfyUI assigns them positionally,
+// so the first seven widgets receive the saved values while the two new ones keep their defaults.
+const legacyUp = new NativeUpscaleNode();
+legacyUp.widgets = controls.map(name => ({name}));
+legacyUp.onNodeCreated();
+const legacyValues = ["up.safetensors", "denoise", 2, 0.2, 4, 2, 0];
+legacyValues.forEach((value, i) => { legacyUp.widgets[i].value = value; });
+legacyUp.widgets[7].value = 0;
+legacyUp.widgets[8].value = "same";
+legacyUp.onConfigure();
+assert.deepEqual(legacyUp.widgets.map(w => w.value), [...legacyValues, 0, "same"]);
+assert.deepEqual(legacyUp.widgets.map(w => w.name), controls);
+assert.deepEqual(legacyUp.widgets.map(w => !!w.hidden), [...expectedHidden.denoise, false, false]);
 class SpectralNode extends SettingsNode {}
 extension.beforeRegisterNodeDef(SpectralNode, { name: "MieTelaSpectralSettings" });
 const spectral = new SpectralNode();
@@ -386,7 +425,10 @@ for (const file of graphs) {
             assert.ok(find("MieTelaAddLoRA").widgets_values[0].endsWith("adapter.safetensors"));
             const vsr = find("MieTelaRefVSRSettings");
             assert.ok(vsr.widgets_values[0].endsWith("upsampler.safetensors"));
-            assert.deepEqual(vsr.widgets_values.slice(1), [2, 0.5, 2]);
+            // scale, denoise, steps, then the 0.25.0 refine_sampler ("same" omits :sampler=, so Tela keeps its
+            // RefVSR default, Euler).
+            assert.deepEqual(vsr.widgets_values.slice(1), [2, 0.5, 2, "same"]);
+            assert.equal(vsr.widgets_values_named.refine_sampler, "same");
             const encoder = find("MieTelaVideoEncodingOptions");
             if (encoder) assert.equal(sourceOptions(find("MieTelaRefVSRVideo")), encoder);
             assert.equal(sourceOptions(encoder ?? find("MieTelaRef2VASamplerV2")), vsr);
@@ -566,6 +608,12 @@ for (const file of graphs) {
         assert.equal(native.widgets_values_named.mode, "M+N");
         assert.equal(native.widgets_values_named.low_res_steps, pika ? 4 : 3);
         assert.equal(native.widgets_values_named.high_res_steps, pika ? 2 : 1);
+        // The v0.5.26 controls are saved at their defaults, after the seven original values.
+        assert.equal(native.widgets_values_named.refine_steps, 0);
+        assert.equal(native.widgets_values_named.refine_sampler, "same");
+        assert.equal(native.widgets_values.length, 9);
+        assert.equal(native.widgets_values[7], 0);
+        assert.equal(native.widgets_values[8], "same");
         assert.equal(graph.nodes.find(n => n.type === "MieTelaFL2VASamplerV2").widgets_values_named.sampler, pika ? "pika_6" : "euler");
     }
     if (file === "Tela Color Match and H3 Soft.json") {

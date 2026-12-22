@@ -20,7 +20,7 @@ sampler = load_plugin_module("sampler_node")
 class Tela0524Tests(unittest.TestCase):
     def test_fixed_schedule_depends_on_selected_runtime_without_mutating_graph(self):
         opts = {"spectral": "fixed:0.65@0,1@2", "ram-budget": "16gb"}
-        for version, prefix in [("0.5.23", "fixed"), ("0.5.24", "on"), ("0.5.25", "on")]:
+        for version, prefix in [("0.5.23", "fixed"), ("0.5.24", "on"), ("0.5.25", "on"), ("0.5.26", "on")]:
             with patch.object(backend, "manual_runtime_identity", return_value=(version, 5)):
                 new = backend.spectral_wire_options(opts, Path(__file__))
                 self.assertEqual(new["spectral"], prefix + ":0.65@0,1@2")

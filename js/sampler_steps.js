@@ -136,13 +136,16 @@ app.registerExtension({
                 if (!mode) return result;
                 const sync = () => {
                     const split = mode.value === "M+N";
+                    // denoise and same_size finish the schedule, then run a refine pass (same_size needs no upscaler).
+                    const refines = ["denoise", "same_size"].includes(mode.value);
                     for (const widget of this.widgets) {
                         // Keep widgets in serialization order, even when inactive.
                         if (["delta", "min_scale"].includes(widget.name)) widget.hidden = !["on", "speed"].includes(mode.value);
                         if (widget.name === "fixed_schedule") widget.hidden = !["fixed", "speed fixed"].includes(mode.value);
                         if (["low_res_steps", "high_res_steps", "split_sigma"].includes(widget.name)) widget.hidden = !split;
-                        if (widget.name === "refine_denoise") widget.hidden = mode.value !== "denoise";
-                        if (["scale", "upscale_model"].includes(widget.name)) widget.hidden = mode.value === "off";
+                        if (["refine_denoise", "refine_steps"].includes(widget.name)) widget.hidden = !refines;
+                        if (widget.name === "refine_sampler") widget.hidden = !(split || refines);
+                        if (["scale", "upscale_model"].includes(widget.name)) widget.hidden = ["off", "same_size"].includes(mode.value);
                     }
                     this.setSize([this.size[0], Math.max(this.size[1], this.computeSize()[1])]);
                     this.setDirtyCanvas?.(true, true);

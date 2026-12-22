@@ -86,6 +86,9 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})
         self.assertEqual(install.runtime_features("0.5.25", 5),
                          install.runtime_features("0.5.24", 5) | {"strict_fastpath", "hf_cache"})
+        self.assertEqual(install.runtime_features("0.5.26", 5),
+                         install.runtime_features("0.5.25", 5)
+                         | {"spectral_delta_cap", "latent_refine_modifiers", "progress_pass", "cfg_needs_negative"})
         self.assertIsNone(install.cuda_build_error("cu128", None))
         self.assertIsNone(install.cuda_build_error("cu128", 12000))
         self.assertIn("CUDA 12", install.cuda_build_error("cu128", 11080))
@@ -158,12 +161,12 @@ class RuntimeInstallTest(unittest.TestCase):
         with patch.object(sys, "platform", "win32"), patch("platform.machine", return_value="AMD64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.25", 5, "tela-windows-x86_64.zip"))
+                         ("v0.5.26", 5, "tela-windows-x86_64.zip"))
         self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.25", 5, "tela-windows-x86_64-cu134.zip"))
+                         ("v0.5.26", 5, "tela-windows-x86_64-cu134.zip"))
 
     def test_unified_library_layout_does_not_weaken_legacy_checks(self):
         for platform, old, new in (("linux", "lib/libh3.so", "lib/libtela.so"),
@@ -307,12 +310,12 @@ class RuntimeInstallTest(unittest.TestCase):
         with patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.25", 5, "tela-linux-x86_64.tar.gz"))
+                         ("v0.5.26", 5, "tela-linux-x86_64.tar.gz"))
         self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.25", 5, "tela-linux-x86_64-cu134.tar.gz"))
+                         ("v0.5.26", 5, "tela-linux-x86_64-cu134.tar.gz"))
         self.assertNotEqual(release["directory"], alternative["directory"])
 
     def test_update_fetches_only_the_approved_archive_url(self):
@@ -324,6 +327,32 @@ class RuntimeInstallTest(unittest.TestCase):
                   patch.object(install, "urlopen", return_value=io.BytesIO(package)) as request):
                 install.update_runtime(root, verify=unittest.mock.Mock(return_value=2))
             request.assert_called_once_with(release["url"], timeout=60)
+
+    def test_matching_offline_archive_name_wins_over_a_stale_one(self):
+        data = self.bundle()
+        release = dict(self.release(data), abi=2)
+        stale_bytes = b"left over from an earlier download"
+        for runner in ("update", "startup"):
+            with (self.subTest(runner=runner), tempfile.TemporaryDirectory() as folder,
+                  patch.object(install, "urlopen") as request,
+                  patch.object(install, "load_runtime_release", return_value=release),
+                  patch.object(install, "detect_cuda_driver_version", return_value=None),
+                  redirect_stdout(io.StringIO())):
+                root = pathlib.Path(folder)
+                stale = root / "tela-windows-x86_64.zip"
+                stale.write_bytes(stale_bytes)
+                valid = root / "tela-windows-x86_64-cu128.zip"
+                valid.write_bytes(data)
+                if runner == "update":
+                    destination = install.update_runtime(root, verify=unittest.mock.Mock(return_value=2))
+                else:
+                    with patch.object(install, "__file__", str(root / "install.py")):
+                        self.assertEqual(install.main(offline_only=True), 0)
+                    destination = install.runtime_directory(root / ".runtime", release)
+                self.assertTrue(install.is_complete(destination))
+                request.assert_not_called()
+                self.assertFalse(valid.exists())
+                self.assertEqual(stale.read_bytes(), stale_bytes)
 
     def test_verification_failure_keeps_installed_runtime_and_offline_archive(self):
         data = self.bundle()

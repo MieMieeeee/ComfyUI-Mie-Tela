@@ -453,15 +453,56 @@ def manual_runtime_identity(executable, _mtime_ns, _size):
     return identity
 
 
+def executable_features(executable):
+    """Optional native features approved for the selected runtime (see install.RUNTIME_FEATURES)."""
+    from .install import runtime_features
+
+    stat = executable.stat()
+    return runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size))
+
+
+SPECTRAL_DELTA_CAP = 0.25
+
+
+def spectral_delta(value):
+    """The automatic-mode delta in a Spectral option such as on:0.3 or speed:0.02:0.5, else None."""
+    mode, _, rest = value.partition(":")
+    if mode not in ("on", "speed") or not rest or "@" in rest:
+        return None
+    try:
+        return float(rest.split(":", 1)[0])
+    except ValueError:
+        return None
+
+
 def spectral_wire_options(options, executable):
     """Keep saved fixed schedules usable with both the old and new parsers."""
     value = (options or {}).get("spectral", "")
     if value.startswith("fixed:") and "@" in value:
-        from .install import runtime_features
-        stat = executable.stat()
-        if "spectral_speed" in runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)):
+        if "spectral_speed" in executable_features(executable):
             return {**options, "spectral": "on:" + value[6:]}
+    elif (delta := spectral_delta(value)) is not None and delta > SPECTRAL_DELTA_CAP:
+        # Tela v0.5.26 narrowed the accepted range from (0, 1) to (0, 0.25]. Older runtimes keep saved values.
+        if "spectral_delta_cap" in executable_features(executable):
+            raise ValueError(f"Tela v0.5.26 and newer limit the Spectral delta to (0, {SPECTRAL_DELTA_CAP}], got {delta:g}. "
+                             "Lower delta in Tela Spectral Settings, or switch to a fixed schedule such as 0.65@0,1@2.")
     return options or {}
+
+
+def check_cfg_negative_prompt(features, cfg, negative_prompt, control="Tela Guidance Settings"):
+    """Reject CFG above 1.0 with a blank negative prompt before Tela v0.5.26+ does with a CLI-flag message.
+
+    v0.5.25 silently skipped CFG in that case, so saved workflows can carry the combination. features is the
+    runtime feature set, or a callable returning it so the runtime is probed only when the check can fail.
+    Older runtimes keep their behaviour.
+    """
+    if float(cfg) <= 1.0 or (negative_prompt or "").strip():
+        return
+    if callable(features):
+        features = features()
+    if "cfg_needs_negative" in features:
+        raise ValueError("CFG above 1.0 requires a non-empty Negative Prompt on Tela v0.5.26 and newer. "
+                         f"Lower CFG to 1.0 or fill in the Negative Prompt on {control}.")
 
 
 def runtime_root(executable: Path) -> Path:

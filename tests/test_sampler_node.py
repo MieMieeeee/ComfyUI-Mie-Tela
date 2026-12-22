@@ -56,7 +56,7 @@ class SamplerNodeTest(unittest.TestCase):
 
     def test_native_upscale_settings_chain_and_modes(self):
         module = load_plugin_module("sampler_v2")
-        self.assertEqual(module.NATIVE_UPSCALE_MODES, ["M+N", "denoise", "upscale_only", "off"])
+        self.assertEqual(module.NATIVE_UPSCALE_MODES, ["M+N", "denoise", "upscale_only", "same_size", "off"])
         setup = module.TelaNativeUpscaleSettings.execute
         previous = dict(vram_budget="auto")
         for preset in ("2+1", "3+1"):

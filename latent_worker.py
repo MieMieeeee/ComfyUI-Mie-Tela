@@ -22,6 +22,8 @@ PCM = c.POINTER(c.c_float)
 PIKA_KNOTS = "1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0"
 SUPPORTED_H3_ABIS = (2, 4, 5)
 SUPPORTED_ABI_TEXT = ", ".join(map(str, SUPPORTED_H3_ABIS))
+SAME_SIZE_REFINE = "same_size"
+PROGRESS_BAND_UNITS = 1000
 PREVIEW_DEFAULTS = {"interval": 1.0, "size": 256, "frames": 1, "fps": 12, "decoder": "Latent2RGB"}
 TAEH3_NAME = "taeh3.safetensors"
 NATIVE_TAEH3 = "TAEH3 Native"
@@ -331,6 +333,72 @@ class LivePreview:
             self.warned = True
 
 
+def banded_units(pair, band):
+    """Place a per-pass (value, total) inside Tela's weighted progress band so two-stage renders fill one bar."""
+    if pair is None or band is None or band[1] <= 1:
+        return pair
+    _, _, start, end = band
+    value, total = pair
+    fraction = min(1.0, max(0.0, value / max(1, total)))
+    units = round((start + (end - start) * fraction) * PROGRESS_BAND_UNITS)
+    return min(PROGRESS_BAND_UNITS, max(0, units)), PROGRESS_BAND_UNITS
+
+
+class ProgressBands:
+    """Follow tela_get_progress_pass (Tela v0.5.26+) across the passes of one render.
+
+    Tela encodes once, before the first pass and under no band: ENCODE_START and ENCODE_DONE arrive while
+    the tracker still reports the default single band, so they keep the raw per-pass pair. It then scopes
+    a weighted band around each sampling pass only. Every pass opens directly with SAMPLE_START, which
+    carries that pass's own step count; the latent upscale handoff between the passes emits nothing and
+    decoding runs under the single band again. Events outside the passes keep the last pass segment so
+    the bar never falls back to the raw pair, and the final pass segment ends at 1.0 by construction.
+    """
+
+    def __init__(self):
+        self.current = None
+        self.last = None
+        self.restart = False
+
+    def follow(self, band):
+        """The band to map this event through; remember when a later pass has begun."""
+        if band is None or band[1] <= 1:
+            return self.last
+        if self.current is not None and band[0] != self.current:
+            self.restart = True
+        self.current = band[0]
+        self.last = band
+        return band
+
+    def take_restart(self, stage):
+        """True once per later pass, at the first event inside its band.
+
+        In Tela that event is SAMPLE_START, which announces the pass's own step count. The stage >= 2 gate
+        is a defensive guard only: no ENCODE event is ever emitted inside a pass band, so it never has to
+        hold the restart back for a later SAMPLE_START."""
+        if self.restart and stage >= 2:
+            self.restart = False
+            return True
+        return False
+
+
+def progress_pass_reader(library, engine):
+    """tela_get_progress_pass (Tela v0.5.26+) as a callable returning (index, count, start, end), or None."""
+    reader = getattr(library, "tela_get_progress_pass", None)
+    if reader is None:
+        return None
+    reader.argtypes = [c.c_void_p, c.POINTER(c.c_int), c.POINTER(c.c_int), c.POINTER(c.c_double), c.POINTER(c.c_double)]
+    reader.restype = c.c_int
+    index, count, start, end = c.c_int(), c.c_int(), c.c_double(), c.c_double()
+
+    def read():
+        if reader(engine, c.byref(index), c.byref(count), c.byref(start), c.byref(end)):
+            return None
+        return index.value, count.value, start.value, end.value
+
+    return read
+
+
 def progress_units(stage: int, step: int, steps: int, block: int, blocks: int, fallback_steps: int) -> tuple[int, int]:
     total_steps = max(1, steps or fallback_steps)
     total = total_steps * 10 + 2
@@ -415,6 +483,43 @@ def generation_window_options(job, abi):
             if settings.get(key, default) != default]
 
 
+# These modes finish the main schedule first; split modes (M+N) hand Tela the step counts instead of knots.
+REFINE_AFTER_FULL_SCHEDULE = ("denoise", "upscale_only", "refvsr", SAME_SIZE_REFINE)
+
+
+def uses_refine_modifiers(spec):
+    """Tela v0.5.26 syntax: same-size refine (none:denoise), :steps on a refine pass and :sampler."""
+    return bool(spec) and (spec["mode"] == SAME_SIZE_REFINE or bool(spec.get("refine_steps"))
+                           or bool(spec.get("refine_sampler")))
+
+
+def latent_upscaler_argument(spec):
+    """Serialize a native_upscale settings dict as Tela's --latent-upscaler value.
+
+    Modes: "M+N" split steps (with optional split_sigma), "denoise" (full schedule, then an upscaled
+    refine pass), "upscale_only", "refvsr" (TaoMate 1–2 steps) and "same_size" (no upscaler weights;
+    Tela refines the latent in place). refine_steps and refine_sampler add :steps= and :sampler=.
+    """
+    mode = spec["mode"]
+    if mode == SAME_SIZE_REFINE:
+        value = f"none:denoise={spec['denoise']:g}"
+    else:
+        value = f"{spec['path']}:x{spec['scale']:g}"
+        if mode == "refvsr":
+            value += f":denoise={spec['denoise']:g}:steps={spec['steps']}"
+        elif mode == "denoise":
+            value += f":denoise={spec['denoise']:g}"
+        elif mode != "upscale_only":
+            value += f":{mode}"
+            if spec.get("split_sigma"):
+                value += f":split={spec['split_sigma']:.9g}"
+    if spec.get("refine_steps") and mode != "refvsr":
+        value += f":steps={int(spec['refine_steps'])}"
+    if spec.get("refine_sampler"):
+        value += f":sampler={spec['refine_sampler']}"
+    return value
+
+
 def generation_options(job, abi=2):
     if job["sampler"] == "res_multistep" and abi < 5:
         raise ValueError(f"res_multistep requires Tela v0.5.8 (H3 ABI 5). {UPGRADE_TELA_HINT}")
@@ -442,20 +547,10 @@ def generation_options(job, abi=2):
     if not job.get("explicit_schedule"):
         options.append(f"steps={len(knots.split(',')) - 1}")
     upscale = job.get("native_upscale")
-    if not upscale or upscale["mode"] in ("denoise", "upscale_only", "refvsr") or job.get("explicit_schedule"):
+    if not upscale or upscale["mode"] in REFINE_AFTER_FULL_SCHEDULE or job.get("explicit_schedule"):
         options.append(f"knots={knots}")
     if upscale:
-        mode = upscale["mode"]
-        spec = f"latent-upscaler={upscale['path']}:x{upscale['scale']:g}"
-        if mode == "refvsr":
-            spec += f":denoise={upscale['denoise']:g}:steps={upscale['steps']}"
-        elif mode == "denoise":
-            spec += f":denoise={upscale['denoise']:g}"
-        elif mode != "upscale_only":
-            spec += f":{mode}"
-            if upscale.get("split_sigma"):
-                spec += f":split={upscale['split_sigma']:.9g}"
-        options.append(spec)
+        options.append("latent-upscaler=" + latent_upscaler_argument(upscale))
     options.extend((
         f"shift={job.get('shift', '12/3')}", f"audio={job.get('audio_mode', 'generate')}",
         preview_option(job), "lora=none",
@@ -835,9 +930,13 @@ def render(job, output, session=None):
         progress_path = Path(job["progress_file"]) if job.get("progress_file") else None
         if progress_path is not None:
             fallback_steps = max(1, len(job.get("knots", "1,0").split(",")) - 1)
-            progress = RenderProgress(fallback_steps, Path(output).with_suffix(".log"), abi)
+            log_path = Path(output).with_suffix(".log")
+            progress = RenderProgress(fallback_steps, log_path, abi)
             last_pair = None
             live_preview = None
+            # Tela v0.5.26 reports which weighted pass (first sampling, latent upscale refine) is running.
+            read_band = progress_pass_reader(library, engine)
+            bands = ProgressBands()
             if job.get("live_preview"):
                 if abi >= 4:
                     measure = library.h3_progress_event_bytes
@@ -850,11 +949,16 @@ def render(job, output, session=None):
                     print("[tela:perf:warn] This Tela runtime cannot provide live previews.", file=sys.stderr, flush=True)
 
             def _on_progress(_ctx, event_ptr):
-                nonlocal last_pair
+                nonlocal last_pair, progress
                 if not event_ptr:
                     return
                 ev = event_ptr.contents
-                pair = progress.update(ev.stage, ev.step, ev.steps, ev.block, ev.blocks)
+                band = bands.follow(read_band() if read_band is not None else None)
+                if bands.take_restart(ev.stage):
+                    # The refine pass announces its own step count at SAMPLE_START. Seeding its tracker with
+                    # that count keeps BLOCK events flowing; the first-pass count would read as windowing.
+                    progress = RenderProgress(ev.steps if ev.steps > 0 else fallback_steps, log_path, abi)
+                pair = banded_units(progress.update(ev.stage, ev.step, ev.steps, ev.block, ev.blocks), band)
                 if live_preview is not None and ev.stage == 4 and pair is not None:
                     live_preview.submit(c.cast(event_ptr, c.POINTER(ProgressEvent)).contents, pair)
                 if pair is None or pair == last_pair:

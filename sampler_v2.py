@@ -5,7 +5,7 @@ import torch
 import torch.nn.functional as F
 from comfy_api.latest import io
 
-from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME
+from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, SAME_SIZE_REFINE, TAEH3_NAME
 from .nodes import TelaLoRAStack, TelaRuntimeNode, plato_key_input, ref2va_inputs
 from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_latents, video_geometry
 from .residency import normalize_residency
@@ -137,10 +137,6 @@ class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
         return io.NodeOutput(merged)
 
 
-NATIVE_UPSCALE_MODES = ["M+N", "denoise", "upscale_only", "off"]
-NO_UPSCALER = "Add an H3 3D-Conv model to models/latent_upscale_models"
-
-
 class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -191,8 +187,27 @@ class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
         return io.NodeOutput(merged)
 
 
-NATIVE_UPSCALE_MODES = ["M+N", "denoise", "upscale_only", "off"]
+NATIVE_UPSCALE_MODES = ["M+N", "denoise", "upscale_only", SAME_SIZE_REFINE, "off"]
 NO_UPSCALER = "Add an H3 3D-Conv model to models/latent_upscale_models"
+# Tela's canonical flow-matching solvers (models/common/sampler.h). "same" omits :sampler=; Tela then reuses the
+# first-pass sampler for denoise/same_size/M+N and Euler for RefVSR.
+SAME_SAMPLER = "same"
+REFINE_SAMPLERS = [SAME_SAMPLER, "euler", "lcm", "res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral",
+                   "dpmpp_2m_sde", "dpmpp_3m_sde", "piflow"]
+
+
+def refine_sampler_input(name="refine_sampler", tooltip=None):
+    return io.Combo.Input(name, optional=True, options=REFINE_SAMPLERS, default=SAME_SAMPLER,
+                          tooltip=tooltip or "Solver for the refine pass only (Tela v0.5.26+). "
+                                             "The first pass keeps the main sampler.")
+
+
+def refine_sampler_value(selection):
+    if selection in (None, "", SAME_SAMPLER):
+        return None
+    if selection not in REFINE_SAMPLERS:
+        raise ValueError(f"Unknown refine sampler {selection!r}. Choose one of {', '.join(REFINE_SAMPLERS[1:])}.")
+    return selection
 
 
 class TelaNativeUpscaleSettings(io.ComfyNode):
@@ -202,11 +217,12 @@ class TelaNativeUpscaleSettings(io.ComfyNode):
             io.Combo.Input("upscale_model", options=folder_paths.get_filename_list("latent_upscale_models") or [NO_UPSCALER]),
             io.Combo.Input("mode", options=NATIVE_UPSCALE_MODES, default="M+N",
                            tooltip="V2 empty latent only. M+N splits one schedule. Denoise finishes it before refinement. "
-                                   "Upscale only skips refinement. Both stages share LoRAs."),
+                                   "Upscale only skips refinement. Same size refines in place without an upscaler "
+                                   "(Tela v0.5.26+). Both stages share LoRAs."),
             io.Float.Input("scale", default=2., min=1., max=4., step=.05,
                            tooltip="Tela rounds the scaled width and height to multiples of 32."),
             io.Float.Input("refine_denoise", default=.2, min=.01, max=1., step=.01,
-                           tooltip="Only used in denoise mode. Leave the main sampler at denoise 1."),
+                           tooltip="Used in denoise and same_size modes. Leave the main sampler at denoise 1."),
         ], extra_inputs=[
             io.Int.Input("low_res_steps", optional=True, default=4, min=1, max=99,
                          tooltip="M. Steps before upscaling. M+N replaces sampler steps. Pika requires M+N = 6."),
@@ -215,18 +231,23 @@ class TelaNativeUpscaleSettings(io.ComfyNode):
             io.Float.Input("split_sigma", optional=True, advanced=True, default=0., min=0., max=.999999, step=.01,
                            tooltip="0 = follow the schedule. A manual split changes the switch point and rebuilds "
                                    "the remaining schedule. Keep 0 to preserve Pika or custom sigmas."),
+            io.Int.Input("refine_steps", optional=True, default=0, min=0, max=99,
+                         tooltip="Denoise and same_size modes (Tela v0.5.26+). 0 reuses the schedule below "
+                                 "refine_denoise. A positive value resamples that many shifted refine steps."),
+            refine_sampler_input(),
         ])
 
     @classmethod
     def execute(cls, upscale_model, mode, scale, refine_denoise, options=None,
-                low_res_steps=4, high_res_steps=2, split_sigma=0.):
+                low_res_steps=4, high_res_steps=2, split_sigma=0., refine_steps=0, refine_sampler=SAME_SAMPLER):
         settings = dict(options or {})
         if mode == "off":
             settings.pop("native_upscale", None)
         else:
             if mode not in NATIVE_UPSCALE_MODES:
                 raise ValueError("Choose M+N and enter low_res_steps and high_res_steps for split sampling.")
-            if not 1 <= scale <= 4 or (mode == "denoise" and not 0 < refine_denoise <= 1):
+            refines = mode in ("denoise", SAME_SIZE_REFINE)
+            if not 1 <= scale <= 4 or (refines and not 0 < refine_denoise <= 1):
                 raise ValueError("Invalid native upscale scale or denoise.")
             spec = dict(mode=mode, scale=scale, denoise=refine_denoise)
             if mode == "M+N":
@@ -238,11 +259,41 @@ class TelaNativeUpscaleSettings(io.ComfyNode):
                     raise ValueError("Use split_sigma 0 for automatic or a value between 0 and 1.")
                 if split_sigma:
                     spec["split_sigma"] = split_sigma
-            if not upscale_model or upscale_model == NO_UPSCALER:
-                raise ValueError(NO_UPSCALER)
-            spec["path"] = str(folder_paths.get_full_path_or_raise("latent_upscale_models", upscale_model))
+            # The frontend hides refine_steps outside denoise/same_size and refine_sampler in upscale_only,
+            # yet saved values still arrive. Like split_sigma, read each control only in the modes that use it.
+            if refines:
+                if type(refine_steps) is not int or not 0 <= refine_steps <= 99:
+                    raise ValueError("refine_steps must be an integer from 0 (follow the schedule) to 99.")
+                if refine_steps:
+                    spec["refine_steps"] = refine_steps
+            if mode != "upscale_only" and (sampler := refine_sampler_value(refine_sampler)):
+                spec["refine_sampler"] = sampler
+            if mode != SAME_SIZE_REFINE:
+                if not upscale_model or upscale_model == NO_UPSCALER:
+                    raise ValueError(NO_UPSCALER)
+                spec["path"] = str(folder_paths.get_full_path_or_raise("latent_upscale_models", upscale_model))
             settings["native_upscale"] = spec
         return io.NodeOutput(settings)
+
+    @classmethod
+    def validate_inputs(cls, upscale_model=None, mode=None):
+        # ComfyUI rejects a combo value missing from the local list even when the mode hides the widget, so a
+        # same_size or off workflow opened without that upscaler file would fail on an invisible control.
+        # Naming these inputs here replaces ComfyUI's own checks for them; linked values are None until run time.
+        if mode is None:
+            return True
+        if mode not in NATIVE_UPSCALE_MODES:
+            return f"mode: {mode!r} is not one of {', '.join(NATIVE_UPSCALE_MODES)}."
+        if mode in ("off", SAME_SIZE_REFINE) or upscale_model is None:
+            return True
+        if not upscale_model or upscale_model == NO_UPSCALER:
+            return NO_UPSCALER
+        try:
+            folder_paths.get_full_path_or_raise("latent_upscale_models", upscale_model)
+        except FileNotFoundError:
+            return (f"upscale_model: {upscale_model!r} is not in latent_upscale_models; "
+                    f"pick an installed file or choose {SAME_SIZE_REFINE}/off.")
+        return True
 
 
 class TelaWindowSettings(io.ComfyNode):
