@@ -131,8 +131,20 @@ class RuntimeNodeTest(unittest.TestCase):
               patch.object(node, "_verify_runtime_files"),
               patch.object(node, "probe_tela_runtime", return_value=gpu),
               patch.object(model_management, "get_torch_device", return_value=Mock(type="cuda")) as device,
+              patch.object(residency, "_workers", {}),
               patch.object(residency, "_memory_hook_active", True)):
-            self.assertTrue(node.check_runtime_status()["residency_available"])
+            result = node.check_runtime_status()
+            self.assertTrue(result["residency_available"])
+            self.assertIn("Resident workers: none started in this ComfyUI session.", result["status"].splitlines())
+            self.assertEqual(result["residency_workers"], [])
+            worker = residency.ResidentWorker("cuda:0")
+            worker.stats.update(parks=2, closes=1, last_close={"reason": "still short after park", "at": 0})
+            residency._workers["cuda:0"] = worker
+            result = node.check_runtime_status()
+            self.assertIn("Resident workers: cuda:0 stopped · 2 parks · 1 close · last close: still short after park",
+                          result["status"].splitlines())
+            self.assertEqual(result["residency_workers"][0]["parks"], 2)
+            self.assertFalse(result["residency_workers"][0]["running"])
             device.return_value = Mock(type="cpu")
             self.assertFalse(node.check_runtime_status()["residency_available"])
             device.return_value = Mock(type="cuda")

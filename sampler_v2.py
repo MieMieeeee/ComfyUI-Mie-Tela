@@ -92,6 +92,8 @@ def runtime_values(settings):
             values["gpu_limit"] = str(parse_gpu_limit(limit["percent"]))
         else:
             raise ValueError("Choose default or a GPU limit of 10–100%.")
+    if "keep_comfy_models" in values and type(values["keep_comfy_models"]) is not bool:
+        raise ValueError("Keep ComfyUI Models must be true or false.")
     return values
 
 
@@ -168,6 +170,14 @@ class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
                            default="default", optional=True, socketless=True, advanced=True,
                            tooltip="Diagnostics (Tela v0.5.25+). On makes Tela fail a render on performance "
                                    "warnings. Default inherits TELA_STRICT_FASTPATH. Off explicitly disables it."),
+            io.Boolean.Input("keep_comfy_models", display_name="Keep ComfyUI Models", default=False,
+                             optional=True, socketless=True, advanced=True,
+                             tooltip="Requires an explicit VRAM Budget. Before Tela starts, free only that budget "
+                                     "plus 2 GiB of headroom instead of every ComfyUI model, so models that still "
+                                     "fit stay loaded for the next steps. ComfyUI's own models yield first; an idle "
+                                     "resident H3 worker is parked only if that leaves ComfyUI short, and it keeps "
+                                     "its host memory while parked. Off, or an auto budget, unloads every ComfyUI "
+                                     "model as before."),
         ])
 
     @classmethod

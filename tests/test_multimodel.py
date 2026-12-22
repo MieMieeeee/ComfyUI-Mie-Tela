@@ -291,6 +291,46 @@ class FamilyTests(unittest.TestCase):
             self.assertEqual(args[args.index("--pins")+1], "none,0")
             self.assertEqual(args[args.index("--knots")+1] if "--knots" in args else None, expected)
 
+    def test_cli_render_nodes_forward_the_vram_handoff(self):
+        refvsr = load_plugin_module("refvsr_node")
+        budget = {"vram_budget": "Custom", "amount": 7230, "unit": "MB"}
+        chained = dict(vram_budget="7230mb", keep_comfy_models=True)
+        bare = dict(vram_budget="auto", keep_comfy_models=False)
+        ideogram_options = v2.TelaIdeogramOptions.execute(checkpoint="c", text_encoder="te", vae="v", snapback="off").args[0]
+        viggle_options = v2.TelaViggleOptions.execute(checkpoint="c", text_encoder="te", video_vae="v", audio_vae="a",
+                                                      task_type="swap", pins="", knots="").args[0]
+        upscaler_options = v2.TelaUpscalerOptions.execute(upscaler="main", decoder="vae", scale="2",
+                                                          family={"family": "RelayVSR", "detail": 0, "batch": 5}).args[0]
+        refvsr_options = refvsr.TelaRefVSRSettings.execute("taomate.safetensors").args[0]
+        model = dict(checkpoint="c", text_encoder="te", video_vae="v", audio_vae="a")
+        video = SimpleNamespace(get_dimensions=lambda: (1080, 1920))
+        calls = [
+            (ideogram, lambda o: v2.TelaIdeogramImageV2.execute(o, prompt="ABC", size_mode="custom", width=512, height=512,
+                                                                seed=42, steps=12), ideogram_options),
+            (viggle, lambda o: v2.TelaViggleRemakeV2.execute(o, video=video, size_mode="Tela Default", frames=22,
+                                                             prompt="edit", seed=42), viggle_options),
+            (up, lambda o: v2.TelaImageUpscalerV2.execute(o, images=torch.zeros((1, 3, 3, 3))), upscaler_options),
+            (up, lambda o: v2.TelaVideoUpscalerV2.execute(o, video=None), upscaler_options),
+            (refvsr, lambda o: refvsr.TelaRefVSRVideo.execute(model, o, video=None, prompt="x", seed=1), refvsr_options),
+        ]
+        for module, render, options in calls:
+            for settings, expected in ((sampler.TelaRuntimeSettingsV2.execute(options=options, vram_budget=budget,
+                                                                              keep_comfy_models=True).args[0], chained),
+                                       (options, bare)):
+                with (self.subTest(node=render.__code__.co_firstlineno, expected=expected),
+                      patch.object(module, "run_cli", return_value=self.task / "test.png") as run,
+                      patch.object(module, "allocate_comfy_task_directory", return_value=self.task),
+                      patch.object(module, "load_still", return_value=torch.zeros((1, 2, 2, 3)), create=True),
+                      patch.object(module, "resolve_upscaler", side_effect=lambda x, *args: x, create=True),
+                      patch.object(module, "video_source", return_value="source.mp4", create=True),
+                      patch.object(module, "video_output", create=True)):
+                    render(settings)
+                    run.assert_called_once()
+                    self.assertEqual(run.call_args.kwargs, expected)
+                    if run.call_args.args[1] and "--vram-budget" in run.call_args.args[1]:
+                        args = run.call_args.args[1]
+                        self.assertEqual(args[args.index("--vram-budget") + 1], expected["vram_budget"])
+
     def test_partial_output_cleanup_without_retry(self):
         def cancel(cmd, out, *args, **kwargs):
             out.write_bytes(b"partial")

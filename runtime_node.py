@@ -30,7 +30,7 @@ from .install import (
 )
 from .nodes import normalize_prompt_model_paths
 from .media_tools import TOOLS, install_tools, media_permission_hint, media_status, package as media_package
-from .residency import release_all_workers, residency_fallback_reason
+from .residency import describe_worker_statistics, release_all_workers, residency_fallback_reason, worker_statistics
 
 
 logger = logging.getLogger(__name__)
@@ -160,7 +160,7 @@ def _check_engine(on_progress=None):
         version += f" ({build})"
     lines = [f"Runtime ready: {executable}", summary,
              f"Tela {version} · H3 ABI {gpu['abi_version']} · CUDA initialized.",
-             f"H3 library: {gpu['library']}"]
+             f"H3 library: {gpu['library']}", describe_worker_statistics()]
     if gpu.get("support") == "untested":
         lines.append("Tela reports this GPU architecture as untested.")
     notice = external_notice(source)
@@ -168,7 +168,8 @@ def _check_engine(on_progress=None):
     if source == "manual":
         summary += " · Local executable"
     result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines), "_executable": executable,
-              "source": source, "external": bool(notice), "residency_available": not reason}
+              "source": source, "external": bool(notice), "residency_available": not reason,
+              "residency_workers": worker_statistics()}
     if build:
         result["active_build"] = build
     if previous := previous_runtime(installed, runtime_selection(runtime_dir)):

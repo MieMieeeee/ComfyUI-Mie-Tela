@@ -94,7 +94,54 @@ def temporary_inputs(prefix: str, *, parent: Path | None = None):
                 sleep(delay)
 
 
-def prepare_vram_for_subprocess(model_management, *, device=None) -> None:
+# Tela treats an explicit --vram-budget as the cap of its own planner and already subtracts a CUDA
+# context allowance of about 450 MiB plus a 128–512 MiB safety margin from it (native/src/models/
+# common/vram.h). The headroom below covers what that planner does not track: cuBLAS/cuDNN
+# workspaces, allocator rounding and the frame handoff buffers of the worker. A larger value only
+# unloads more ComfyUI models; a smaller one risks a Tela out-of-memory error instead.
+VRAM_BUDGET_HEADROOM = 2 * 2**30
+# The spellings the plugin's own budget controls produce (the VRAM Budget combo entries and the custom
+# budgets _memory_size() accepts, such as 8gb, 7230mb or 6gib) plus decimal amounts such as 7.5gb: an
+# amount directly followed by gib/gb/mib/mb in any letter case, no surrounding whitespace, no bare g/m.
+# This is a subset of Tela's syntax (native/src/core/parse.h budget_bytes also takes .5gb or 1e3mb,
+# which never reach this function). auto, blank and anything else mean auto here.
+_VRAM_BUDGET = re.compile(r"([0-9]+(?:\.[0-9]+)?)(gib|gb|mib|mb)", re.IGNORECASE)
+_keep_models_warned = False
+
+
+def vram_budget_bytes(vram_budget) -> int | None:
+    """Bytes of an explicit Tela budget such as 8gb, 7.5gb or 7230mb. None for auto, blank or unparsed text."""
+    if not isinstance(vram_budget, str):
+        return None
+    match = _VRAM_BUDGET.fullmatch(vram_budget)
+    if match is None:
+        return None
+    return int(float(match[1]) * (2**30 if match[2].lower().startswith("g") else 2**20)) or None
+
+
+def _warn_keep_without_budget(vram_budget):
+    global _keep_models_warned
+
+    if not _keep_models_warned:
+        _keep_models_warned = True
+        logger.warning("[Mie-Tela] Keep ComfyUI Models needs an explicit VRAM Budget (got %r); unloading all ComfyUI models.",
+                       vram_budget)
+
+
+def prepare_vram_for_subprocess(model_management, *, device=None, vram_budget=None, keep_comfy_models=False,
+                                resident_warm=False) -> None:
+    """Make room for a Tela job. Pass device for a resident worker so other GPUs are left alone.
+
+    By default every ComfyUI model is unloaded, as before. With keep_comfy_models and an explicit
+    vram_budget, ComfyUI is asked only for the budget plus VRAM_BUDGET_HEADROOM, so models that
+    still fit stay loaded for the steps after Tela. An auto budget keeps the full unload and logs
+    once that the switch is ignored. resident_warm says the resident worker still holds the weights
+    this job needs (residency.ResidentWorker.is_warm: the same engine options apart from the
+    per-render inputs, or the refine pass of a two-stage sampler on the same checkpoint, LoRAs and
+    budgets): cudaMemGetInfo() does not count them as free, so only the headroom is requested then.
+    After a park, a checkpoint, LoRA or budget change, or a generation that follows a refine pass,
+    the whole budget is requested again.
+    """
     model_management.throw_exception_if_processing_interrupted()
     if device is not None:
         loaded = getattr(model_management, "loaded_models", None)
@@ -102,8 +149,22 @@ def prepare_vram_for_subprocess(model_management, *, device=None) -> None:
             # Consecutive native steps have no ComfyUI models to unload.
             model_management.soft_empty_cache()
             return
+    budget = vram_budget_bytes(vram_budget) if keep_comfy_models else None
+    if keep_comfy_models and budget is None:
+        _warn_keep_without_budget(vram_budget)
     gc.collect()
-    if device is None:
+    if budget is not None:
+        target = model_management.get_torch_device() if device is None else device
+        if resident_warm:
+            required = VRAM_BUDGET_HEADROOM
+            logger.info("[Mie-Tela] Resident worker already holds its %s budget: asking for %.1f GiB of headroom on %s",
+                        vram_budget, required / 2**30, target)
+        else:
+            required = budget + VRAM_BUDGET_HEADROOM
+            logger.info("[Mie-Tela] Keeping ComfyUI models that fit: asking for %.1f GiB on %s (%s budget + %.1f GiB headroom)",
+                        required / 2**30, target, vram_budget, VRAM_BUDGET_HEADROOM / 2**30)
+        model_management.free_memory(required, target)
+    elif device is None:
         model_management.unload_all_models()
     else:
         # As in ComfyUI's unload_all_models(), but leave other GPUs alone.

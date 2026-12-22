@@ -413,5 +413,97 @@ class OutputProcessTest(unittest.TestCase):
             self.assertNotIn("unrelated verbose line", joined)
 
 
+class VramHandoffTest(unittest.TestCase):
+    def test_explicit_budgets_convert_to_bytes_and_everything_else_means_auto(self):
+        # The spellings the plugin's budget controls produce, a subset of Tela's budget_bytes() syntax: decimal
+        # amount, gib/gb/mib/mb in any case, no bare g/m, no whitespace. Tela also takes .5gb or 1e3mb; those
+        # never reach this function, so they read as auto here.
+        gib, mib = 2**30, 2**20
+        for text, expected in (("8gb", 8 * gib), ("7230mb", 7230 * mib), ("12GB", 12 * gib), ("6gib", 6 * gib),
+                               ("512MiB", 512 * mib), ("7.5gb", int(7.5 * gib)), ("0.5GiB", 512 * mib),
+                               (" 12GB ", None), ("24g", None), ("8m", None), ("1e3mb", None), (".5gb", None),
+                               ("auto", None), ("", None), (None, None), ("0gb", None), ("0.0gb", None),
+                               ("8gb --device 1", None), (8, None)):
+            with self.subTest(text=text):
+                self.assertEqual(backend.vram_budget_bytes(text), expected)
+
+    def test_switch_without_a_parsable_budget_warns_once_and_unloads_everything(self):
+        with patch.object(backend, "_keep_models_warned", False):
+            manager = Mock()
+            with self.assertLogs(backend.logger.name, level="WARNING") as logs:
+                backend.prepare_vram_for_subprocess(manager, vram_budget="auto", keep_comfy_models=True)
+            self.assertIn("Keep ComfyUI Models needs an explicit VRAM Budget (got 'auto'); unloading all ComfyUI models.",
+                          logs.output[-1])
+            manager.unload_all_models.assert_called_once_with()
+            manager = Mock()
+            manager.loaded_models.return_value = [object()]
+            with self.assertNoLogs(backend.logger.name, level="WARNING"):
+                backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="24g", keep_comfy_models=True)
+            manager.free_memory.assert_called_once_with(1e30, "cuda:1")
+        # The switch alone never warns.
+        with patch.object(backend, "_keep_models_warned", False), self.assertNoLogs(backend.logger.name, level="WARNING"):
+            backend.prepare_vram_for_subprocess(Mock(), vram_budget="auto")
+            backend.prepare_vram_for_subprocess(Mock(), vram_budget="8gb", keep_comfy_models=True)
+
+    def test_warm_resident_worker_only_needs_the_headroom(self):
+        manager = Mock()
+        manager.loaded_models.return_value = [object()]
+        with self.assertLogs(backend.logger.name, level="INFO") as logs:
+            backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="8gb", keep_comfy_models=True,
+                                                resident_warm=True)
+        manager.free_memory.assert_called_once_with(backend.VRAM_BUDGET_HEADROOM, "cuda:1")
+        self.assertIn("already holds its 8gb budget", logs.output[-1])
+        manager.soft_empty_cache.assert_called_once_with()
+        # A cold worker, the switch off and an auto budget keep their previous requests.
+        manager = Mock()
+        manager.loaded_models.return_value = [object()]
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="8gb", keep_comfy_models=True)
+        manager.free_memory.assert_called_once_with(8 * 2**30 + backend.VRAM_BUDGET_HEADROOM, "cuda:1")
+        for budget, switch in (("8gb", False), ("auto", True)):
+            manager = Mock()
+            manager.loaded_models.return_value = [object()]
+            backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget=budget, keep_comfy_models=switch,
+                                                resident_warm=True)
+            manager.free_memory.assert_called_once_with(1e30, "cuda:1")
+
+    def test_default_handoff_is_unchanged_and_the_switch_needs_an_explicit_budget(self):
+        for budget in ("8gb", "auto", None):
+            manager = Mock()
+            backend.prepare_vram_for_subprocess(manager, vram_budget=budget)
+            manager.unload_all_models.assert_called_once_with()
+            manager.free_memory.assert_not_called()
+        # The switch alone changes nothing: an auto budget still unloads everything.
+        manager = Mock()
+        backend.prepare_vram_for_subprocess(manager, vram_budget="auto", keep_comfy_models=True)
+        manager.unload_all_models.assert_called_once_with()
+        manager.free_memory.assert_not_called()
+        manager = Mock()
+        manager.loaded_models.return_value = [object()]
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="auto", keep_comfy_models=True)
+        manager.free_memory.assert_called_once_with(1e30, "cuda:1")
+
+    def test_budgeted_handoff_frees_the_budget_plus_headroom_on_the_job_device(self):
+        manager = Mock()
+        manager.get_torch_device.return_value = "cuda:0"
+        with self.assertLogs(backend.logger.name, level="INFO") as logs:
+            backend.prepare_vram_for_subprocess(manager, vram_budget="8gb", keep_comfy_models=True)
+        manager.free_memory.assert_called_once_with(8 * 2**30 + backend.VRAM_BUDGET_HEADROOM, "cuda:0")
+        manager.unload_all_models.assert_not_called()
+        manager.soft_empty_cache.assert_called_once_with()
+        self.assertIn("8gb budget", logs.output[-1])
+        # A resident worker's device wins over the default device.
+        manager = Mock()
+        manager.loaded_models.return_value = [object()]
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="7230mb", keep_comfy_models=True)
+        manager.free_memory.assert_called_once_with(7230 * 2**20 + backend.VRAM_BUDGET_HEADROOM, "cuda:1")
+        manager.get_torch_device.assert_not_called()
+        # Nothing loaded on the worker's device still means nothing to free.
+        manager = Mock()
+        manager.loaded_models.return_value = []
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="8gb", keep_comfy_models=True)
+        manager.free_memory.assert_not_called()
+        manager.soft_empty_cache.assert_called_once_with()
+
+
 if __name__ == "__main__":
     unittest.main()

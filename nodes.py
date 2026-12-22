@@ -343,7 +343,8 @@ class TelaRender(TelaRuntimeNode):
                 reference_audio=sound.relative_to(task) if sound else None,
                 extra_loras=tuple(lora_stack or ()),
             )
-            prepare_vram_for_subprocess(model_management)
+            # The V1 node has no Keep ComfyUI Models switch, so this stays a full unload.
+            prepare_vram_for_subprocess(model_management, vram_budget=vram_budget)
             try:
                 run_render(command, output, model_management.throw_exception_if_processing_interrupted, cwd=task)
             except BaseException:

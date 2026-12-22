@@ -135,7 +135,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
-                    cfg=1.0, negative_prompt="", include_guide_audio=True):
+                    cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False):
     executable = find_executable()
     if native_upscale:
         stat = executable.stat()
@@ -232,9 +232,10 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             progress = dict(progress_file=progress_file, preview_file=preview_file,
                             on_progress=make_comfy_progress_callback(settings["size"] != PREVIEW_DEFAULTS["size"]),
                             on_media=preview_media.show if preview_media else None)
+            handoff = dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models)
             if not try_resident_task(executable, library, config, output, model_management, description,
-                                     residency_policy=residency_policy, **progress):
-                prepare_vram_for_subprocess(model_management)
+                                     residency_policy=residency_policy, **handoff, **progress):
+                prepare_vram_for_subprocess(model_management, **handoff)
                 run_output_process(
                     [sys.executable, str(worker), str(config), str(output)], output,
                     model_management.throw_exception_if_processing_interrupted, description,

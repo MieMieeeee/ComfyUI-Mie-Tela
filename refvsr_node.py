@@ -2,7 +2,7 @@
 from comfy_api.latest import io
 
 from .backend import allocate_comfy_task_directory, temporary_inputs
-from .cli_media import (pictures_input, run_cli, runtime_args, video_output, video_source,
+from .cli_media import (keep_comfy_models, pictures_input, run_cli, runtime_args, video_output, video_source,
                         weight_input, weight_path, write_pictures, write_prompt)
 from .lora_modes import lora_arguments
 from .nodes import TelaRuntimeNode
@@ -85,5 +85,5 @@ class TelaRefVSRVideo(TelaRuntimeNode):
             for pic in write_pictures(reference_images, work):
                 args.extend(["--ref", str(pic)])
             args.extend(runtime_args(settings, h3=True, work=work))
-            output = run_cli(task, args, "refvsr.mp4")
+            output = run_cli(task, args, "refvsr.mp4", vram_budget=budget, keep_comfy_models=keep_comfy_models(settings))
         return video_output(output)
