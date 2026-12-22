@@ -1,4 +1,4 @@
-"""Run Tela's H3 ABI in a separate process and transfer its native video latent."""
+"""Run Tela's H3 ABI in a separate process and transfer its native video latent or a rendered still."""
 
 from contextlib import ExitStack, nullcontext
 from base64 import b64encode
@@ -184,6 +184,24 @@ def preview_option(job):
         return "preview=off"
     density = min(24, max(1, settings["frames"] * 24 / job["frames"]))
     return f"preview={settings['native_path']}:fps={density:.6g}"
+
+
+def is_still(job):
+    """A MiniMax H3 Image job: one frame, decoded by the 2D image VAE, returned as RGB."""
+    return "image_options" in job
+
+
+def still_options(job, abi):
+    """Engine options for one H3 Image still.
+
+    The node serializes the model options with image_node.image_options(), the same
+    function that builds the `tela render` command, so the CLI and the native paths send
+    identical key=value pairs: explicit zero steps omitted, LoRAs in order, the video VAE
+    only with references. The worker adds only the preview selection.
+    """
+    if abi < 4:
+        raise ValueError(f"Native H3 Image rendering requires Tela v0.5.1 (H3 ABI 4) or newer. {UPGRADE_TELA_HINT}")
+    return [*job["image_options"], preview_option(job)]
 
 
 def preview_reader(library):
@@ -462,8 +480,8 @@ def generation_options(job, abi=2):
 
 
 WINDOWS_PATH_OPTIONS = {
-    "checkpoint", "text-encoder", "video-vae", "video-vae-decode", "audio-vae",
-    "tokenizer", "first-frame", "last-frame", "lora", "refmod",
+    "checkpoint", "text-encoder", "video-vae", "video-vae-decode", "audio-vae", "image-vae",
+    "plato-key", "tokenizer", "first-frame", "last-frame", "lora", "refmod",
 }
 
 
@@ -786,11 +804,9 @@ def render(job, output, session=None):
     with ExitStack() as resources, (nullcontext(session) if session is not None else EngineSession()) as active:
         library, abi, input_type = active.load(path)
         print(f"render_settings H3 ABI {abi} library={path}", file=sys.stderr, flush=True)
-        still = "image_options" in job
+        still = is_still(job)
         if still:
-            if abi < 4:
-                raise ValueError(f"H3 Image live preview requires ABI 4 or newer. {UPGRADE_TELA_HINT}")
-            options = [*job["image_options"], preview_option(job)]
+            options = still_options(job, abi)
         else:
             options = generation_options(job, abi) if "sampler" in job else pika_options(job, abi)
         references = []
@@ -851,9 +867,12 @@ def render(job, output, session=None):
         try:
             if abi >= 4:
                 spec = OutputSpec()
-                # The still model has 24 latent channels like video, but no frame rate.
-                expected = (b"h3", 24, 0 if still else 24)
-                if library.h3_get_output_spec(engine, c.byref(spec)) or (spec.family, spec.latent_c, spec.fps) != expected:
+                # Stills share the 24 latent channels of video. An image-only checkpoint reports no frame
+                # rate; a video checkpoint reports 24 fps but still renders one frame through the image
+                # VAE (Tela only rejects frames > 1 on image-only weights), so both pass for a still.
+                accepted_fps = (0.0, 24.0) if still else (24.0,)
+                if (library.h3_get_output_spec(engine, c.byref(spec)) or (spec.family, spec.latent_c) != (b"h3", 24)
+                        or spec.fps not in accepted_fps):
                     raise RuntimeError(f"Tela ABI {abi} did not report the expected MiniMax H3 output spec.")
             result = Outputs()
             if library.h3_render(engine, c.byref(inputs), c.byref(result)):

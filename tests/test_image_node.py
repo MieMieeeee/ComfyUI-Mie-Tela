@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,12 +17,14 @@ sampler_node = load_plugin_module("sampler_node")
 class TelaImageTest(unittest.TestCase):
     def test_live_still_preserves_edit_conditions_and_ignores_animation_controls(self):
         latent = load_plugin_module("latent_node")
+        residency = load_plugin_module("residency")
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(image_node, "find_h3_library", return_value=Path("tela.dll")),
               patch.object(image_node, "runtime_root", return_value=Path(tmp)),
-              patch.object(image_node, "prepare_vram_for_subprocess"),
+              patch.object(image_node, "prepare_vram_for_subprocess") as prepare,
               patch.object(image_node, "tela_subprocess_env", return_value={}),
               patch.object(image_node, "run_output_process") as run,
+              patch.object(residency, "try_resident_task", return_value=False) as resident,
               patch.object(latent, "prepare_live_preview", side_effect=lambda exe, path, opts: (opts, opts, None))):
             work = Path(tmp)
             tokenizer = work / "assets/qwen2-tokenizer"
@@ -31,9 +34,17 @@ class TelaImageTest(unittest.TestCase):
                             cfg=2.5, negative_prompt="blur", spectral="on", gpu_limit="75%")
             model = dict(checkpoint="h3", text_encoder="text", image_vae="2d", video_vae="3d",
                          steps=0, sampler="lcm", vram_budget="8gb")
-            image_node.run_image_preview(Path("tela"), work, work / "out.png", settings,
-                                         ["one.png", "two.png"], "edit", 64, 32, 1, model)
-            job = json.loads(Path(run.call_args.args[0][2]).read_text("utf-8"))
+            self.assertTrue(image_node.render_still_natively(Path("tela"), work, work / "out.png", settings,
+                                                             ["one.png", "two.png"], "edit", 64, 32, 1, model))
+            # Without a resident worker, a live preview still needs the native library: one-shot worker, not CLI.
+            self.assertEqual(resident.call_args.kwargs["preview_file"], work / "preview.json")
+            self.assertEqual(resident.call_args.kwargs["residency_policy"], "Automatic")
+            self.assertEqual(resident.call_args.kwargs["vram_budget"], "8gb")
+            prepare.assert_called_once_with(image_node.model_management, vram_budget="8gb", keep_comfy_models=False)
+            command = run.call_args.args[0]
+            self.assertEqual(command[:2], [sys.executable, str(Path(image_node.__file__).with_name("latent_worker.py"))])
+            self.assertEqual(run.call_args.kwargs["preview_file"], work / "preview.json")
+            job = json.loads(Path(command[2]).read_text("utf-8"))
             self.assertEqual((job["frames"], job["live_preview"]["frames"]), (1, 1))
             self.assertEqual(job["live_preview"]["size"], 512)
             self.assertEqual(job["references"], ["one.png", "two.png"])

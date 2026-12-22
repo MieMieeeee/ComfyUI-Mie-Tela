@@ -404,6 +404,62 @@ class ResidencyPolicyTest(unittest.TestCase):
         worker.directory = Mock()
         return worker
 
+    def test_engine_configuration_key_mirrors_the_worker_options_without_per_render_inputs(self):
+        latent_worker = load_plugin_module("latent_worker")
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "job.json"
+            still = dict(library="tela.dll", image_options=["checkpoint=h3-image", "vram-budget=8gb"], prompt="a",
+                         seed=1, width=64, height=32, frames=1, references=[])
+            config.write_text(json.dumps(still), encoding="utf-8")
+            still_key = residency.EngineKey("still", ("checkpoint=h3-image", "vram-budget=8gb", "preview=off"),
+                                            ("checkpoint=h3-image", "vram-budget=8gb"))
+            self.assertEqual(residency.engine_configuration_key(config, 5), still_key)
+            # Prompt, seed and pictures are native inputs: the next still of the same model compares equal.
+            config.write_text(json.dumps(dict(still, prompt="b", seed=2, references=["ref.png"])), encoding="utf-8")
+            self.assertEqual(residency.engine_configuration_key(config, 5), still_key)
+            # Generation mirrors generation_options() minus per-render files and frame locks.
+            job = dict(checkpoint="h3", text_encoder="text", video_vae="video", audio_vae="audio", tokenizer="tok",
+                       vram_budget="8gb", sampler="euler", knots="1,0", loras=["style:1:fold"], first_frame="first.png",
+                       pins=[None, 0], refmods=["F:/packs/hero.safetensors"], frames=73, width=320, height=512, seed=3,
+                       prompt="x", references=[])
+            config.write_text(json.dumps(job), encoding="utf-8")
+            key = residency.engine_configuration_key(config, 5)
+            dropped = ("first-frame", "pins", "refmod")
+            self.assertEqual(key.kind, "generation")
+            self.assertEqual(key.full, tuple(option for option in latent_worker.generation_options(job, 5)
+                                             if option.partition("=")[0] not in dropped))
+            self.assertIn("checkpoint=h3", key.full)
+            self.assertIn("lora=style:1:fold", key.full)
+            self.assertFalse(any(option.startswith(("first-frame=", "pins=", "refmod=")) for option in key.full))
+            # The weights subset drops the lora=none clearing entry and every option Tela keeps the DiT across.
+            self.assertEqual(key.weights, ("checkpoint=h3", "vram-budget=8gb", "lora=style:1:fold"))
+            config.write_text(json.dumps(dict(job, first_frame="other.png", pins=[0, None], seed=9)), encoding="utf-8")
+            self.assertEqual(residency.engine_configuration_key(config, 5), key)
+            for change in (dict(checkpoint="h3-fast"), dict(loras=[]), dict(vram_budget="12gb"),
+                           dict(host_options={"ram-budget": "32gb", "refiner-residency": "host"}), dict(vae_tileshare=True)):
+                config.write_text(json.dumps(dict(job, **change)), encoding="utf-8")
+                changed = residency.engine_configuration_key(config, 5)
+                self.assertNotEqual(changed.full, key.full)
+                self.assertNotEqual(changed.weights, key.weights)
+            # Codec and sampling changes alter the engine options but not the weights Tela keeps loaded.
+            config.write_text(json.dumps(dict(job, text_encoder="other-text", sampler="lcm", audio_mode="none",
+                                              host_options={"preload-codecs": "off", "gpu-limit": "60"})),
+                              encoding="utf-8")
+            changed = residency.engine_configuration_key(config, 5)
+            self.assertNotEqual(changed.full, key.full)
+            self.assertEqual(changed.weights, key.weights)
+            # Replay forwards the request options; unreadable configurations are unknown, never an error.
+            config.write_text(json.dumps(dict(library="tela.dll", request="request.safetensors",
+                                              options=["checkpoint=h3", "audio=none"], latent_shape=[24, 12, 32, 20])),
+                              encoding="utf-8")
+            self.assertEqual(residency.engine_configuration_key(config, 5),
+                             residency.EngineKey("replay", ("checkpoint=h3", "audio=none"), ("checkpoint=h3",)))
+            self.assertIsNone(residency.engine_configuration_key(Path(tmp) / "missing.json", 5))
+            config.write_text("{", encoding="utf-8")
+            self.assertIsNone(residency.engine_configuration_key(config, 5))
+            config.write_text(json.dumps(dict(library="tela.dll", request="request.safetensors", options=[7])),
+                              encoding="utf-8")
+            self.assertIsNone(residency.engine_configuration_key(config, 5))
 
     def test_weights_key_keeps_lora_order_and_drops_only_the_clearing_entry(self):
         # The names come from needs_weight_reload() in Tela's models/h3/pipeline.cpp, spelled as the plugin emits them.
@@ -422,6 +478,119 @@ class ResidencyPolicyTest(unittest.TestCase):
         self.assertNotEqual(residency.weights_key(swapped), residency.weights_key(options))
         self.assertEqual(residency.weights_key(("lora=none", "audio=none", "first-frame=a.png")), ())
 
+    def test_refine_pass_is_warm_on_the_generation_weights_and_nothing_after_it_is(self):
+        backend = load_plugin_module("backend")
+        latent_node = load_plugin_module("latent_node")
+        refine_node = load_plugin_module("refine_node")
+        image_node = load_plugin_module("image_node")
+        keys = {}
+
+        def capture(name):
+            def resident(_executable, _library, config, output, *_args, **_kwargs):
+                keys[name] = residency.engine_configuration_key(config, 5)
+                if name == "generation":
+                    np.savez(output, latent=np.zeros((24, 12, 32, 20), dtype=np.float32),
+                             audio=np.zeros((3200, 2), dtype=np.float32), audio_rate=np.int64(32000),
+                             frames=np.zeros((1, 8, 8, 3), dtype=np.uint8))
+                return True
+            return resident
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            executable = root / "runtime" / "bin" / "tela.exe"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"exe")
+            if sys.platform == "win32":
+                library = executable.with_name("h3.dll")
+            else:
+                library = executable.parent.parent / "lib" / "libh3.so"
+                library.parent.mkdir()
+            library.write_bytes(b"library")
+            tokenizer = root / "runtime" / "assets" / "qwen2-tokenizer"
+            tokenizer.mkdir(parents=True)
+            (tokenizer / "vocab.json").write_text("{}", encoding="utf-8")
+            checkpoint = (root / "models" / "h3-int8.safetensors").resolve()
+            loras = (backend.LoRA(root / "loras" / "tao.safetensors", 0.75, "fold"),
+                     backend.LoRA(root / "loras" / "style.safetensors", -2, "branch"))
+            host_options = {"ram-budget": "32gb"}
+            # Stage 1 of sampler_node.sample_h3(): latent_node.generate_latent() writes render.json.
+            with (patch.object(latent_node, "find_executable", return_value=executable),
+                  patch.object(latent_node.folder_paths, "get_temp_directory", return_value=str(root / "temp")),
+                  patch.object(latent_node.folder_paths, "get_full_path_or_raise", return_value=str(checkpoint)),
+                  patch.object(latent_node, "resolve_weight",
+                               side_effect=lambda category, _selection, _default: root / "models" / f"{category}.safetensors"),
+                  patch.object(latent_node, "try_resident_task", side_effect=capture("generation"))):
+                latent_node.generate_latent("h3-int8.safetensors", "prompt", (320, 512, 39), 1, "8gb", "euler", "1,0",
+                                            loras, [], None, None, host_options=host_options, keep_comfy_models=True)
+            # Stage 2: refine_node._replay_request() writes replay.json for the same checkpoint, LoRAs and budget;
+            # then the variants a user could switch to: another budget, another LoRA strength, one LoRA fewer.
+            work = root / "refine"
+            work.mkdir()
+            video = torch.zeros((1, 24, 12, 2, 2))
+            with (patch.object(refine_node, "find_executable", return_value=executable),
+                  patch.object(refine_node, "find_h3_library", return_value=library),
+                  patch.object(refine_node, "manual_runtime_identity", return_value=("0.5.25", 5)),
+                  patch.object(refine_node.folder_paths, "get_full_path_or_raise", return_value=str(checkpoint)),
+                  patch.object(refine_node, "allocate_comfy_task_directory", return_value=work),
+                  patch.object(refine_node, "save_file"),
+                  patch.object(refine_node, "load_file", side_effect=lambda _path: {"video": video[0]})):
+                variants = (("replay", "8gb", loras), ("other budget", "12gb", loras),
+                            ("other strength", "8gb", (loras[0], backend.LoRA(loras[1].path, -1.5, "branch"))),
+                            ("one lora", "8gb", loras[:1]))
+                for name, budget, stack in variants:
+                    with patch.object(refine_node, "try_resident_task", side_effect=capture(name)):
+                        refine_node._replay_request({}, video, None, "h3-int8.safetensors", stack, "euler", budget, None,
+                                                    refine_node.AUTOMATIC, 0, host_options=host_options,
+                                                    keep_comfy_models=True)
+            # An H3 Image still on the same checkpoint from image_node.still_job(), and a legacy Pika job.
+            still = image_node.still_job(library, tokenizer, {}, [], "a cat", 1024, 768, 7,
+                                         dict(checkpoint=checkpoint, text_encoder=root / "models" / "text.safetensors",
+                                              image_vae=root / "models" / "image-vae.safetensors", steps=0, sampler="lcm",
+                                              vram_budget="8gb", extra_loras=loras), progress_file=root / "progress.json")
+            config = root / "job.json"
+            config.write_text(json.dumps(still), encoding="utf-8")
+            keys["still"] = residency.engine_configuration_key(config, 5)
+            legacy = dict(library=str(library), checkpoint=str(checkpoint), text_encoder="text", video_vae="video",
+                          audio_vae="audio", tokenizer=str(tokenizer), vram_budget="8gb", lora=str(loras[0].path),
+                          frames=39, width=320, height=512, seed=1, prompt="x", references=[])
+            config.write_text(json.dumps(legacy), encoding="utf-8")
+            keys["pika"] = residency.engine_configuration_key(config, 5)
+
+        generation, replay = keys["generation"], keys["replay"]
+        self.assertEqual([key.kind for key in keys.values()],
+                         ["generation", "replay", "replay", "replay", "replay", "still", "pika"])
+        # Both builders spell the shared options identically, lora= entries included, while the full option
+        # lists differ (text-encoder, VAEs, sampler and knots against audio=none, preload-codecs=off ...).
+        self.assertNotEqual(generation.full, replay.full)
+        expected = (f"checkpoint={checkpoint}", "ram-budget=32gb", "vram-budget=8gb",
+                    "lora=" + loras[0].argument(), "lora=" + loras[1].argument())
+        self.assertEqual(generation.weights, expected)
+        self.assertEqual(replay.weights, expected)
+        self.assertEqual([option for option in generation.full if option.startswith("lora=")],
+                         ["lora=none", *expected[3:]])
+        self.assertEqual([option for option in replay.full if option.startswith("lora=")], ["lora=none", *expected[3:]])
+        for name in ("other budget", "other strength", "one lora", "still", "pika"):
+            self.assertNotEqual(keys[name].weights, expected, name)
+
+        worker = self.idle_worker()
+        # Generation, then its refine pass: warm. Any other job after the generation: cold.
+        worker.engine_key = generation
+        self.assertTrue(worker.is_warm(generation))
+        self.assertTrue(worker.is_warm(replay))
+        for name in ("other budget", "other strength", "one lora", "still", "pika"):
+            with self.subTest(after="generation", job=name):
+                self.assertFalse(worker.is_warm(keys[name]))
+        # The same refine pass again: warm. A generation or still after the refine pass: cold.
+        worker.engine_key = replay
+        self.assertTrue(worker.is_warm(replay))
+        self.assertFalse(worker.is_warm(generation))
+        self.assertFalse(worker.is_warm(keys["still"]))
+        self.assertFalse(worker.is_warm(keys["other budget"]))
+        # A parked engine is cold for every job until a render completes.
+        worker.engine_key = generation
+        worker.released = True
+        self.assertFalse(worker.is_warm(replay))
+        self.assertFalse(worker.is_warm(generation))
 
     def test_budgeted_handoff_parks_a_real_idle_worker_and_full_unload_closes_it(self):
         backend = load_plugin_module("backend")

@@ -517,12 +517,14 @@ def engine_configuration_key(config, abi):
     of one model configuration compare equal even though their input files differ. The kind and the
     weights subset let ResidentWorker.is_warm() recognise the refine pass of a two-stage sampler.
     """
-    from .latent_worker import generation_options, pika_options
+    from .latent_worker import generation_options, is_still, pika_options, still_options
 
     try:
         job = json.loads(Path(config).read_text(encoding="utf-8"))
         if "request" in job:
             kind, options = "replay", job["options"]
+        elif is_still(job):
+            kind, options = "still", still_options(job, abi)
         elif "sampler" in job:
             kind, options = "generation", generation_options(job, abi)
         else:

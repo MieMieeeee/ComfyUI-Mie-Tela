@@ -43,10 +43,14 @@ class TelaLatentTest(unittest.TestCase):
             self.assertEqual(lib.h3_set_progress.call_count, 2)
             with Image.open(output) as image:
                 np.testing.assert_array_equal(np.asarray(image), rgb)
+            # A video checkpoint reports 24 fps and still renders one frame; other rates are not an H3 still.
             spec.fps = 24
+            worker.render(job, output, session)
+            self.assertEqual(lib.h3_render.call_count, 2)
+            spec.fps = 30
             with self.assertRaisesRegex(RuntimeError, "output spec"):
                 worker.render(job, output, session)
-            lib.h3_render.assert_called_once()
+            self.assertEqual(lib.h3_render.call_count, 2)
             spec.fps = 0
             result.frame_count = 2
             with self.assertRaisesRegex(RuntimeError, "one H3 image"):
@@ -163,8 +167,8 @@ class TelaLatentTest(unittest.TestCase):
             self.skipTest("local ANSI code page cannot represent the sample path")
         for key, value in (
             ("checkpoint", path), ("text-encoder", path), ("video-vae", path),
-            ("video-vae-decode", path), ("audio-vae", path), ("tokenizer", path),
-            ("first-frame", path), ("last-frame", path), ("lora", f"{path}:0.4:branch"),
+            ("video-vae-decode", path), ("audio-vae", path), ("image-vae", path), ("plato-key", path),
+            ("tokenizer", path), ("first-frame", path), ("last-frame", path), ("lora", f"{path}:0.4:branch"),
         ):
             with self.subTest(key=key):
                 option = f"{key}={value}"

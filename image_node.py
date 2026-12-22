@@ -3,8 +3,10 @@
 Renders a single still with the external Sfumato Tela runtime and returns it as a
 native ComfyUI IMAGE tensor, so the result can feed any downstream image node.
 
-Stills use the CLI by default. Live preview uses the worker's native step
-callback and writes the final Image VAE output to the same PNG handoff.
+H3 Image V2 renders on the resident H3 worker when Model Residency allows it, so
+consecutive stills reuse the loaded model. Live preview uses the worker's native
+step callback. Both write the final Image VAE output to the same PNG handoff as
+the original `tela render` CLI path, which remains the fallback.
 """
 
 import json
@@ -78,44 +80,96 @@ def image_command(*, executable, prompt_file, output, width, height, seed,
     ]
 
 
-def run_image_preview(executable, work, output, settings, pictures, prompt, width, height, seed, model):
-    from .cli_media import runtime_values
-    from .latent_node import prepare_live_preview
-    from .latent_worker import PREVIEW_DEFAULTS
+def still_job(library, tokenizer, settings, pictures, prompt, width, height, seed, model, *, progress_file, preview=None):
+    """The worker job for one still: image_options() as key=value pairs plus the render inputs.
 
-    if width <= 0 or height <= 0 or width % 32 or height % 32:
-        raise ValueError("Width and height must be positive multiples of 32.")
-    library = find_h3_library(executable)
-    tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
-    if not (tokenizer / "vocab.json").is_file():
-        raise FileNotFoundError("H3 Image live preview requires the bundled tokenizer.")
+    The CLI command and this job come from the same image_options() call, so a still renders
+    with the same model options on both transports. --prompt, --cfg, --prompt-neg, --width,
+    --height, --seed and --ref become fields of the native Inputs structure.
+    """
+    from .cli_media import runtime_values
+
     values = runtime_values({**settings, "live_preview": False}, h3=True)
     cfg = float(values.pop("cfg", 1.0))
     negative = values.pop("prompt-neg", "")
+    # Tela Video Encoding Options only configure the CLI's MP4 writer. The H3 engine parser rejects
+    # unknown keys, and a PNG has no codec, so a chain the CLI accepts must not fail on the worker.
+    for key in ("video-codec", "video-preset"):
+        values.pop(key, None)
     options = [*image_options(**model), ("tokenizer", str(tokenizer)), *values.items()]
+    job = {
+        "library": str(library), "image_options": [f"{k}={v}" for k, v in options],
+        "prompt": prompt, "negative_prompt": negative, "cfg": cfg,
+        "width": width, "height": height, "frames": 1, "seed": seed,
+        "references": [str(p) for p in pictures], "vram_budget": model["vram_budget"],
+        "progress_file": str(progress_file),
+    }
+    if preview:
+        job["live_preview"] = preview
+    return job
+
+
+def vram_handoff(settings, vram_budget):
+    """What ComfyUI frees before a still: only this job's budget with Keep ComfyUI Models on, otherwise everything."""
+    from .cli_media import keep_comfy_models
+
+    return dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models(settings))
+
+
+def render_still_natively(executable, work, output, settings, pictures, prompt, width, height, seed, model):
+    """Render one still through Tela's native library, or return False so the CLI path runs.
+
+    The resident H3 worker is tried first, under the Model Residency policy of the connected
+    Tela Runtime Settings, so consecutive stills reuse the loaded model. When no worker may be
+    used, a live preview still needs the native step callback and runs a one-shot worker; a
+    plain render returns False and keeps the original `tela render` command.
+    """
+    from .latent_node import prepare_live_preview
+    from .latent_worker import PREVIEW_DEFAULTS
+    from .residency import AUTOMATIC, try_resident_task
+
+    if width <= 0 or height <= 0 or width % 32 or height % 32:
+        raise ValueError("Width and height must be positive multiples of 32.")
+    live = bool(settings.get("live_preview"))
+    try:
+        library = find_h3_library(executable)
+    except FileNotFoundError:
+        if live:
+            raise
+        return False
+    tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
+    if not (tokenizer / "vocab.json").is_file():
+        if live:
+            raise FileNotFoundError("H3 Image live preview requires the bundled tokenizer.")
+        return False
     config = work / "image.json"
     progress_file = work / "progress.json"
-    preview_file = work / "preview.json"
+    preview_file = work / "preview.json" if live else None
     preview_settings = {k: settings.get("preview_" + k, v) for k, v in PREVIEW_DEFAULTS.items()}
     preview_settings["frames"] = 1
     params, preview, media = prepare_live_preview(executable, preview_file, preview_settings)
     try:
-        config.write_text(json.dumps({
-            "library": str(library), "image_options": [f"{k}={v}" for k, v in options],
-            "prompt": prompt, "negative_prompt": negative, "cfg": cfg,
-            "width": width, "height": height, "frames": 1, "seed": seed,
-            "references": [str(p) for p in pictures], "vram_budget": model["vram_budget"],
-            "live_preview": preview, "progress_file": str(progress_file),
-        }), encoding="utf-8")
-        prepare_vram_for_subprocess(model_management)
+        config.write_text(json.dumps(still_job(
+            library, tokenizer, settings, pictures, prompt, width, height, seed, model,
+            progress_file=progress_file, preview=preview,
+        )), encoding="utf-8")
+        description = "a rendered still"
+        handoff = vram_handoff(settings, model["vram_budget"])
+        progress = dict(progress_file=progress_file, preview_file=preview_file if preview else None,
+                        on_progress=make_comfy_progress_callback(params["size"] != PREVIEW_DEFAULTS["size"]),
+                        on_media=media.show if media else None)
+        if try_resident_task(executable, library, config, output, model_management, description,
+                             residency_policy=settings.get("residency_policy", AUTOMATIC), **handoff, **progress):
+            return True
+        if not live:
+            return False
+        prepare_vram_for_subprocess(model_management, **handoff)
         run_output_process(
             [sys.executable, str(Path(__file__).with_name("latent_worker.py")), str(config), str(output)],
-            output, model_management.throw_exception_if_processing_interrupted, "a rendered still",
-            env=tela_subprocess_env(executable, library=library), cwd=work,
-            progress_file=progress_file, preview_file=preview_file if preview else None,
-            on_progress=make_comfy_progress_callback(params["size"] != PREVIEW_DEFAULTS["size"]),
-            on_media=media.show if media else None,
+            output, model_management.throw_exception_if_processing_interrupted, description,
+            env=tela_subprocess_env(executable, library=library), cwd=work, **progress,
         )
+        return True
     finally:
         if media is not None:
             media.close()
@@ -215,9 +269,12 @@ class TelaImage(TelaRuntimeNode):
                          video_vae=video_path, steps=steps, sampler=sampler, vram_budget=vram_budget,
                          extra_loras=tuple(lora_stack or ()), plato_key=key_path)
             try:
-                if settings.get("live_preview"):
-                    run_image_preview(executable, work, output, settings, pictures, prompt, width, height, seed, model)
-                else:
+                # The V2 wrapper always passes runtime_options (an empty dict when no Tela Runtime Settings
+                # is chained); Model Residency then defaults to Automatic as for the video samplers. The
+                # original Tela Image node passes None and keeps the CLI.
+                native = runtime_options is not None and render_still_natively(
+                    executable, work, output, settings, pictures, prompt, width, height, seed, model)
+                if not native:
                     prompt_file = work / "prompt.txt"
                     prompt_file.write_text(prompt, encoding="utf-8")
                     command = image_command(
@@ -226,7 +283,7 @@ class TelaImage(TelaRuntimeNode):
                         reference_images=[picture.relative_to(task) for picture in pictures],
                         runtime_args=runtime_args(settings, h3=True, work=work),
                     )
-                    prepare_vram_for_subprocess(model_management)
+                    prepare_vram_for_subprocess(model_management, **vram_handoff(settings, vram_budget))
                     run_output_process(
                         command, output, model_management.throw_exception_if_processing_interrupted,
                         "a rendered still", env=tela_subprocess_env(executable), cwd=task,
