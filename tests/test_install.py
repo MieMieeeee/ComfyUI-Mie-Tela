@@ -91,6 +91,10 @@ class RuntimeInstallTest(unittest.TestCase):
         # --extend is available on the recommended v0.5.25, not only on the opt-in v0.5.26.
         self.assertIn("extend", install.runtime_features("0.5.22", 5))
         self.assertNotIn("extend", install.runtime_features("0.5.20", 5))
+        # --ref :prompt first shipped in v0.5.20.
+        self.assertIn("prompt_refs", install.runtime_features("0.5.20", 5))
+        self.assertNotIn("prompt_refs", install.runtime_features("0.5.19", 5))
+        self.assertIn("prompt_refs", install.runtime_features("0.5.26", 5))
         previous = install.runtime_features("0.5.22", 5)
         self.assertNotIn("spectral", previous)
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})

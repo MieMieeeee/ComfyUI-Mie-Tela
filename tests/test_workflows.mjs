@@ -86,6 +86,85 @@ const app = { registerExtension(ext) { extension = ext; } };
         node.onConnectionsChange();
         assert.equal(node.inputs[2].label, prefix + 1);
     }
+    // The per-picture controls follow the picture sockets on References V2; Megapixels only for custom.
+    class SlotNode {
+        size = [300, 200];
+        computeSize() { return [300, 100]; }
+        setSize(size) { this.size = size; }
+    }
+    refs.beforeRegisterNodeDef(SlotNode, { name: "MieTelaRef2VAReferencesV2" });
+    const node = Object.assign(new SlotNode(), { type: "MieTelaRef2VAReferencesV2", inputs: [
+        { name: "reference_images", type: "COMFY_AUTOGROW_V3" },
+        { name: "reference_images.ref_image_0", link: 5 },
+        { name: "reference_images.ref_image_1", link: null },
+    ], widgets: [{ name: "video_audio", value: "Ignore" }, { name: "persona_pack", value: "" }] });
+    for (let i = 0; i < 9; i++) {
+        node.widgets.push({ name: `size_mode_${i}`, value: "auto", label: `Picture ${i + 1} Size` },
+                          { name: `megapixels_${i}`, value: 1 }, { name: `prompt_only_${i}`, value: false });
+    }
+    const names = node.widgets.map(w => w.name);
+    node.onNodeCreated();
+    const visible = () => node.widgets.filter(w => !w.hidden).map(w => w.name);
+    assert.deepEqual(visible(), ["video_audio", "persona_pack", "size_mode_0", "prompt_only_0"]);
+    assert.equal(node.inputs[1].label, "Picture 1");
+    assert.equal(node.size[1], 100);
+    node.widgets[2].value = "custom";
+    node.widgets[2].callback("custom");
+    assert.deepEqual(visible(), ["video_audio", "persona_pack", "size_mode_0", "megapixels_0", "prompt_only_0"]);
+    node.inputs[2].link = 6;
+    node.inputs.push({ name: "reference_images.ref_image_2", link: null });
+    node.onConnectionsChange();
+    assert.deepEqual(visible(), ["video_audio", "persona_pack", "size_mode_0", "megapixels_0", "prompt_only_0",
+                                 "size_mode_1", "prompt_only_1"]);
+    // Without the first picture, ComfyUI moves the second one up with its link id. Its settings go along.
+    const slot = i => ["size_mode", "megapixels", "prompt_only"].map(name => node.widgets.find(w => w.name === `${name}_${i}`).value);
+    node.widgets.find(w => w.name === "prompt_only_1").value = true;
+    node.inputs[1].link = null;
+    node.onConnectionsChange();
+    assert.deepEqual([slot(0), slot(1)], [["custom", 1, false], ["auto", 1, true]]);
+    node.inputs[1].link = 6;
+    node.inputs[2].link = null;
+    node.onConnectionsChange();
+    assert.deepEqual([slot(0), slot(1)], [["auto", 1, true], ["auto", 1, false]]);
+    assert.deepEqual(visible(), ["video_audio", "persona_pack", "size_mode_0", "prompt_only_0"]);
+    // Loading a workflow never moves its settings, and a new link in the same socket keeps them.
+    node.inputs[1].link = null;
+    node.inputs[2].link = 6;
+    node.onConfigure();
+    assert.deepEqual([slot(0), slot(1)], [["auto", 1, true], ["auto", 1, false]]);
+    assert.deepEqual(visible(), ["video_audio", "persona_pack", "size_mode_1", "prompt_only_1"]);
+    node.inputs[1].link = 7;
+    node.onConnectionsChange();
+    assert.deepEqual([slot(0), slot(1)], [["auto", 1, true], ["auto", 1, false]]);
+    // A wire dragged to another socket has a new link id and the same source: its settings go along.
+    const sources = { 6: 2, 7: 1, 8: 1 };
+    node.getInputLink = i => {
+        // The frontend throws for a copied or removed node, which has no links left.
+        assert(node.inputs[i].link != null);
+        return { origin_id: sources[node.inputs[i].link], origin_slot: 0 };
+    };
+    node.widgets.find(w => w.name === "size_mode_1").value = "max";
+    node.onConnectionsChange();
+    node.inputs[1].link = null;
+    node.inputs[3].link = 8;
+    node.onConnectionsChange();
+    assert.deepEqual([slot(0), slot(1), slot(2)], [["auto", 1, false], ["max", 1, false], ["auto", 1, true]]);
+    // Behind an empty socket the controls are named like their sockets.
+    assert.deepEqual([1, 2].map(i => node.widgets.find(w => w.name === `size_mode_${i}`).label), ["Picture 1 Size", "Picture 2 Size"]);
+    // A subgraph can take the whole group of sockets. Its pictures are not known here, so every slot shows.
+    node.inputs = [{ name: "reference_images", type: "COMFY_AUTOGROW_V3", link: 9 }];
+    node.onConnectionsChange();
+    assert.deepEqual(visible().slice(2), Array.from({ length: 9 }, (_, i) => [`size_mode_${i}`, `prompt_only_${i}`]).flat());
+    assert.equal(node.widgets.find(w => w.name === "size_mode_8").label, "Picture 9 Size");
+    assert.deepEqual(node.widgets.map(w => w.name), names);
+    // The original References node has no slot widgets and keeps working without them.
+    class PlainNode {}
+    refs.beforeRegisterNodeDef(PlainNode, { name: "MieTelaRef2VAReferences" });
+    const plain = Object.assign(new PlainNode(), { type: "MieTelaRef2VAReferences",
+        inputs: [{ name: "reference_images.ref_image_0", link: 1 }], widgets: [{ name: "persona_pack", value: "" }] });
+    plain.onConfigure();
+    assert.equal(plain.inputs[0].label, "Picture 1");
+    assert.equal(plain.widgets[0].hidden, undefined);
 }
 runInNewContext(read("../js/sampler_steps.js").replace(/^import .*;$/gm, ""), { app, api: {} });
 let migration;
@@ -376,6 +455,7 @@ for (const file of graphs) {
         assert.equal(resume.widgets_values_named.continuation_mode, "audio_video");
     }
     for (const image of graph.nodes.filter(n => n.type === "LoadImage")) {
+        if (file === "Tela Ref2VA Picture Settings V2.json") continue;  // Tela sizes these pictures itself.
         const outgoing = graph.links.filter(([, from, slot]) => from === image.id && slot === 0);
         assert.equal(outgoing.length, 1, file + " share one resize per image");
         const resize = nodes.get(outgoing[0][3]);
@@ -631,6 +711,25 @@ for (const file of graphs) {
             assert.ok(!("custom_vram_budget" in node.widgets_values_named));
             if (node.widgets_values[0] === "Custom") assert.deepEqual(node.widgets_values.slice(1,3), [7230,"MB"]);
         }
+    }
+    if (file === "Tela Ref2VA Picture Settings V2.json") {
+        // Three controls per picture follow Video Audio, Persona Pack and the lock times.
+        const refs = graph.nodes.find(n => n.type === "MieTelaRef2VAReferencesV2"), saved = refs.widgets_values_named;
+        assert.deepEqual(Object.keys(saved).slice(4), Array.from({ length: 9 }, (_, i) =>
+            [`size_mode_${i}`, `megapixels_${i}`, `prompt_only_${i}`]).flat(), file);
+        assert.deepEqual(refs.widgets_values, Object.values(saved), file);
+        assert.deepEqual(refs.widgets_values.slice(4, 13), ["max", 1, false, "custom", 0.5, false, "auto", 1, true], file);
+        const pictures = refs.inputs.filter(p => /ref_image_/.test(p.name) && p.link != null);
+        assert.deepEqual(pictures.map(p => nodes.get(graph.links.find(l => l[0] === p.link)[1]).type),
+                         ["LoadImage", "LoadImage", "LoadImage"], file);
+        const prompt = graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0];
+        assert.deepEqual(prompt.match(/<Picture \d>/g), ["<Picture 1>", "<Picture 2>", "<Picture 3>"], file);
+        const sampler = graph.nodes.find(n => n.type === "MieTelaRef2VASamplerV2");
+        assert.deepEqual(sampler.widgets_values, Object.values(sampler.widgets_values_named), file);
+        assert.equal(sampler.inputs.find(p => p.name === "samples").link, null, file);
+        assert.deepEqual(["width", "height", "length"].map(name => sampler.widgets_values_named[name]), [960, 544, 124], file);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" &&
+            /中文[\s\S]+Prompt Only[\s\S]+English[\s\S]+Prompt Only/.test(n.widgets_values[0])), file);
     }
     if (file === "Tela Guidance Settings V2.json") {
         const guidance = graph.nodes.find(n => n.type === "MieTelaGuidanceSettings");

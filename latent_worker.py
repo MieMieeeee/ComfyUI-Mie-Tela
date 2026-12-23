@@ -591,6 +591,8 @@ def generation_options(job, abi=2):
     if pins:
         options.append("pins=" + ",".join("none" if frame is None else str(frame) for frame in pins))
     options.extend(f"refmod={path}" for path in job.get("refmods") or ())
+    if job.get("prompt_refs"):
+        options.append(f"prompt-refs={job['prompt_refs']}")
     return options
 
 
@@ -938,9 +940,10 @@ def render(job, output, session=None):
             with Image.open(image_path) as image:
                 references.append(np.array(image.convert("RGB")))
         picture_type = PictureV5 if abi == 5 else Picture
+        megapixels = job.get("reference_megapixels") or [0.0] * len(references)
         pictures = (picture_type * len(references))(*(
-            picture_type(img.ctypes.data_as(RGB), img.shape[1], img.shape[0], 0.0)
-            for img in references
+            picture_type(img.ctypes.data_as(RGB), img.shape[1], img.shape[0], size)
+            for img, size in zip(references, megapixels)
         ))
         inputs = input_type(
             prompt=job["prompt"].encode("utf-8"), width=job["width"], height=job["height"],

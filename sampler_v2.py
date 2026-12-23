@@ -7,13 +7,13 @@ from comfy_api.latest import io
 from .h3_canvas import CanvasInput, empty_samples, geometry
 
 from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, REBLOCK_REUSE_MODES, SAME_SIZE_REFINE, TAEH3_NAME
-from .backend import AUDIO_MODES
+from .backend import AUDIO_MODES, MAX_REFERENCE_IMAGES
 from .nodes import TelaLoRAStack, TelaRuntimeNode, plato_key_input, ref2va_inputs
 from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_latents, video_geometry
 from .residency import normalize_residency
 from .sampler_node import (
-    ATTENTION_MODES, BASE_VRAM_BUDGETS, ResidencyPolicyInput, additional_reference_audio_input,
-    parse_gpu_limit,
+    ATTENTION_MODES, BASE_VRAM_BUDGETS, PICTURE_SIZE_MODES, ResidencyPolicyInput, additional_reference_audio_input,
+    parse_gpu_limit, picture_settings,
     model_weight_inputs, persona_pack_input, ref2va_frame_inputs, residency_input, sample_h3, sampler_output_ports,
 )
 
@@ -669,6 +669,31 @@ class TelaRef2VAReferences(io.ComfyNode):
         return io.NodeOutput(references)
 
 
+def picture_slot_inputs():
+    """Size and Prompt Only for each Reference Pictures socket.
+
+    js/ref2va_references.js shows the controls of the connected sockets. Those of the other sockets are ignored.
+    """
+    inputs = []
+    for number in range(MAX_REFERENCE_IMAGES):
+        label = f"Picture {number + 1}"
+        inputs.extend((
+            io.Combo.Input(f"size_mode_{number}", display_name=f"{label} Size", options=list(PICTURE_SIZE_MODES),
+                           default="auto", optional=True, socketless=True,
+                           tooltip="auto fits the picture to the render area. max keeps up to 2048 px on the short edge. "
+                                   "custom uses the area set in Megapixels. max and custom never enlarge a picture."),
+            io.Float.Input(f"megapixels_{number}", display_name=f"{label} Megapixels", default=1.0, min=0.01, max=16.0,
+                           step=0.01, optional=True, socketless=True,
+                           tooltip="Picture area for custom."),
+            io.Boolean.Input(f"prompt_only_{number}", display_name=f"{label} Prompt Only", default=False, optional=True,
+                             socketless=True,
+                             tooltip="Only the text encoder sees the picture, for its mood, style or lighting. Its <Picture N> "
+                                     "tag still names it in the prompt: describe there what to take from it. Needs Tela "
+                                     "v0.5.20 or newer."),
+        ))
+    return inputs
+
+
 class TelaRef2VAReferencesV2(TelaRef2VAReferences):
     @classmethod
     def define_schema(cls):
@@ -683,12 +708,16 @@ class TelaRef2VAReferencesV2(TelaRef2VAReferences):
                                      "before standalone voices as <Audio 1>. Keep Audio fixes the output track separately.",
         ))
         schema.inputs.extend(audio_lock_inputs())
+        schema.inputs.extend(picture_slot_inputs())
         return schema
 
     @classmethod
     def execute(cls, video_audio="Ignore", lock_start_s=0.0, lock_end_s=0.0, **references):
         if video_audio not in ("Ignore", "Include"):
             raise ValueError("Video Audio must be Ignore or Include.")
+        settings = picture_settings(references)
+        if settings:
+            references["picture_settings"] = settings
         return super().execute(include_guide_audio=video_audio == "Include",
                                **audio_lock_references(lock_start_s, lock_end_s), **references)
 

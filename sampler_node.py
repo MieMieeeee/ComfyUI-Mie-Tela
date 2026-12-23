@@ -21,7 +21,7 @@ from .install import runtime_features
 from .latent_node import generate_latent, video_at_h3_fps
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
-    ordered_reference_pictures, ref2va_inputs, resolve_weight,
+    ordered_reference_numbers, ordered_reference_pictures, ref2va_inputs, resolve_weight,
 )
 from .persona_pack import named_pack
 from .refine_node import refine_latent
@@ -472,6 +472,57 @@ def validate_extend(anchors, *, start_from):
                          "Change a value on Tela Extend Settings so it runs again.")
 
 
+PICTURE_SIZE_MODES = ("auto", "max", "custom")
+MAX_REFERENCE_SHORT_EDGE = 2048
+_PICTURE_SLOT = re.compile(r"^(size_mode|megapixels|prompt_only)_(\d+)$")
+
+
+def ref_short_edge_megapixels(width, height):
+    """Megapixels of a picture sent with Size max: at most 2048 px on the short edge, as with --ref :max."""
+    scale = min(1.0, MAX_REFERENCE_SHORT_EDGE / min(width, height))
+    return width * scale * height * scale / (1024 * 1024)
+
+
+def picture_settings(inputs):
+    """Take the per-picture controls out of a References node's inputs and keep the pictures that change a default."""
+    slots = {}
+    for key in [key for key in inputs if _PICTURE_SLOT.match(key)]:
+        field, number = _PICTURE_SLOT.match(key).groups()
+        slots.setdefault(int(number), {})[field] = inputs.pop(key)
+    settings = {}
+    for number, slot in slots.items():
+        mode, megapixels = slot.get("size_mode", "auto"), slot.get("megapixels", 1.0)
+        prompt_only = slot.get("prompt_only", False)
+        if mode not in PICTURE_SIZE_MODES:
+            raise ValueError(f"Picture {number + 1} Size must be auto, max or custom, got {mode!r}.")
+        if mode == "custom" and not (type(megapixels) in (int, float) and 0.01 <= megapixels <= 16):
+            raise ValueError(f"Picture {number + 1} Megapixels must be between 0.01 and 16, got {megapixels!r}.")
+        if prompt_only not in (True, False):
+            raise ValueError(f"Picture {number + 1} Prompt Only must be true or false, got {prompt_only!r}.")
+        if mode != "auto" or prompt_only:
+            settings[number] = {"size_mode": mode, "megapixels": megapixels if mode == "custom" else None,
+                                "prompt_only": prompt_only}
+    return settings
+
+
+def reference_picture_options(settings, reference_images, pictures, offset=0):
+    """Megapixels per picture in Tela's order, 0 for Tela's own size, and the 0-based indices of prompt-only pictures.
+
+    offset counts the pictures in front of Reference Pictures.
+    """
+    megapixels = [0.0] * offset
+    prompt_refs = []
+    for number, image in zip(ordered_reference_numbers(reference_images), pictures):
+        slot = settings.get(number, {})
+        if slot.get("size_mode") == "max":
+            megapixels.append(ref_short_edge_megapixels(image.shape[-2], image.shape[-3]))
+        else:
+            megapixels.append(slot.get("megapixels") or 0.0)
+        if slot.get("prompt_only"):
+            prompt_refs.append(len(megapixels) - 1)
+    return megapixels, prompt_refs
+
+
 def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, steps, denoise, seed,
               vram_budget="auto", lora_stack=None, reference_image=None, last_frame=None, reference_images=None,
               reference_video=None, reference_audio=None, source_audio=None, video_shift=12.0,
@@ -487,7 +538,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
               step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
               include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None, audio_mode="auto",
-              lock_start_s=0.0, lock_end_s=0.0, extend=None):
+              lock_start_s=0.0, lock_end_s=0.0, extend=None, picture_settings=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -605,6 +656,10 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
 
     first = reference_image if model_type == "FL2VA" else None
     pictures = [image for image in (reference_image, *extra) if image is not None] if model_type == "Ref2VA" else []
+    picture_megapixels, prompt_refs = reference_picture_options(picture_settings or {}, reference_images, extra,
+                                                                offset=int(reference_image is not None))
+    if any(picture_megapixels) and start_from != "empty latent":
+        logger.info("[Mie-Tela] Picture Size applies to generation; the input latent pass ignores it.")
     if sampler_override is not None:
         sampler = tela_sampler_name(sampler_override)
     split_pika = split_steps is not None and sampler == "pika_6"
@@ -658,12 +713,15 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             # Append the anchors after ordinary pictures to preserve their prompt numbering.
             pins = [None] * len(pictures) + [index for _, index in locks]
             pictures.extend(image for image, _ in locks)
+            # The anchors keep Tela's own size.
+            picture_megapixels.extend(0.0 for _ in locks)
             if persona_pack and persona_pack.strip():
                 refmods = (named_pack(persona_pack.strip()),)
         refmods = (*refmods, *refmod_entries)
         latent, audio, images = generate_latent(
             checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
             pictures, reference_video, audio_input, first, last_frame, video_shift=video_shift, audio_mode=audio_mode,
+            picture_megapixels=picture_megapixels, prompt_refs=prompt_refs,
             text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae, preview=return_images and decode_images,
             vae_tileshare=vae_tileshare, force_single_pass=force_single_pass, spark=spark,
             explicit_schedule=explicit_schedule, audio_shift=audio_shift, live_preview=live_preview,
@@ -699,6 +757,10 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
                                        vae_cache=vae_cache, audio_references=audio_references,
                                        include_guide_audio=include_guide_audio, plato_key=plato_key)
+    if prompt_refs:
+        # As in Tela, only the text encoder sees these pictures. ComfyUI writes one block per picture, pictures first.
+        positive = [[text, {**meta, "minimax_refs": [block for index, block in enumerate(meta.get("minimax_refs") or ())
+                                                     if index not in prompt_refs]}] for text, meta in positive]
     if persona_pack and persona_pack.strip():
         logger.info("Persona Pack applies to empty latent generation with locked frames. Input latent refinement ignores it.")
     if locked:

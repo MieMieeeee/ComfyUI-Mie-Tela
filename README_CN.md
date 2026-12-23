@@ -38,6 +38,7 @@
 - **Tela Window Settings 新增 Reblock Reuse。** 这个高级选项调整 Spark 注意力，用于 H3 视频采样节点的一采和 Viggle Remake。`default` 不传参数。`on` 沿用上一个稀疏步的分块顺序，与 Tela 的默认行为相同。`off` 每步重新计算，Tela 建议在 4 步及以内的分窗渲染中使用。需要 Tela v0.5.20 或更新版本。尚未在 Viggle Remake 上实测。
 - **Audio Mode 与局部音频锁定。** V2 采样节点新增 **Audio Mode**（`auto`、`generate`、`none`、`forced`），对应 Tela 的 `audio` 选项。**Tela FL2VA References** 和 **Tela Ref2VA References V2** 新增 **Lock Start (s)** 和 **Lock End (s)**，只保留固定音轨的这一段，其余声音由 Tela 生成。默认值沿用原有行为。锁定时间需要 Tela v0.5.19 或更新版本。
 - **用 Tela Extend Settings 续接片段。** 节点把 VIDEO 或 IMAGE 批次的尾部或头部截成 24 fps 锚点，由 Tela 的 `--extend` 锁定在 V2 采样器一采的指定输出帧。可选连同音轨锁定，或只做引导不锁定（`soft`）。串接多个节点可以使用多个锚点。需要 Tela v0.5.22 或更新版本。`soft` 与原生放大同用尚未在 GPU 上实测。示例：[Extend V2](example_workflows/Tela%20Extend%20V2.json)。
+- **逐张设置参考图的 Size 和 Prompt Only。** **Tela Ref2VA References V2** 为每张已接入的参考图显示 **Size**（`auto`、`max`，或配合 **Megapixels** 的 `custom`）和 **Prompt Only**。`max` 的短边最多保留 2048 px。开启 Prompt Only 的图片只送入文本编码器，用来提示氛围、风格或光线，需要 Tela v0.5.20 或更新版本。默认值沿用原有行为。示例：[Ref2VA 参考图设置 V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json)。[#24](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/24)
 
 ### 0.25.1 更新 · H3 Canvas 局部重绘与 FaceFix 修脸
 
@@ -270,7 +271,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 在左侧 **视频规格** 里设置画面比例、百万像素和每段时长。宽高对齐倍数保持 32。默认 **0.5 MP**，横版一采为 960 × 544，竖版为 544 × 960。输入 **5 秒**，按 24 fps 和 H3 帧数规则向上对齐到 124 帧（约 5.17 秒）。如果缺少 `ResolutionSelector` 等原生节点，请更新 ComfyUI。
 
-示例中的外部图片先经过 **Resize Image/Mask**，默认用 `area` 等比缩放到 **1 MP**。小图也会放大。要保留原始输入尺寸，可旁路该节点。图片超分的倍率以缩放后的尺寸为准。
+除 H3 Image Canvas V2 和 Ref2VA Picture Settings V2 外，示例中的外部图片先经过 **Resize Image/Mask**，默认用 `area` 等比缩放到 **1 MP**。小图也会放大。要保留原始输入尺寸，可旁路该节点。图片超分的倍率以缩放后的尺寸为准。
 
 **基础视频生成**
 
@@ -368,6 +369,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | **FL2VA 文生视频和首尾帧生视频，Ref2VA 全能参考** | 一采。Ref2VA 可接参考图、一路参考视频或图片序列，以及一路独立参考音频。 | 所有已验收版本 |
 | **Ref2VA 首尾帧锁定** | 一采和二采均可锁定任一端，并保留最多 9 张普通参考图。 | 一采单独锁帧需要 v0.5.1 或更新版本。与普通参考图混用需要 v0.5.8 或更新版本。 |
 | **[Ref2VA 多帧钉帧](#ref2va-多帧钉帧)** | V2 一采。指定参考图约束哪些成片帧，可同时接普通参考图和参考视频。 | 已用 v0.5.19 在 Windows 实测 |
+| **逐张参考图的 Size 和 Prompt Only** | 使用 **Tela Ref2VA References V2** 的一采。二采和续接段沿用 Prompt Only，忽略 Size。 | Size 支持所有已验收版本。Prompt Only 需要 v0.5.20 或更新版本 |
 | **两至三路独立参考音频** | Ref2VA 一采。断开 Keep Audio 后，Tela 可以根据多段参考生成音轨。 | v0.5.8 或更新的已验收版本（ABI 5） |
 | **Audio Mode 与局部音频锁定** | 一采。在 V2 采样节点上选择生成音频、固定音轨或静音，也可只保留固定音轨的一段。 | Audio Mode 支持所有已验收版本。锁定时间需要 v0.5.19 或更新版本 |
 | **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。`auto` 按主模型选择 `fold` 或 `branch`。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
@@ -801,6 +803,7 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 - **LoRA 应用方式**。新建节点默认用 `auto`。插件按每个阶段实际使用的主模型读取 Safetensors 文件头。识别到 INT8 或 BF16 时选 `fold`，预量化 INT4、NVFP4 或无法识别时选 `branch`。日志会显示每个自动选择的结果。一采、二采和图像生成都支持。已有工作流里手动选择的模式保持不变，参考专用 LoRA 请手动选 `ref`。
   - `fold` 在加载时合并权重，首次加载可能更慢，但能保留 [Tela 的 INT8 融合计算优化](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md#L592-L610)。`branch` 在推理时单独计算 LoRA。两种方式的输出可能有差异，复现旧结果时请保留原选项。
 - **图片**。FL2VA 的 **First Frame** 和 **Last Frame** 分别指定片段的首帧和尾帧。Ref2VA 的 **Add Reference Picture** 每接一张就显示下一个插口，最多接 **9 张**。已接图片依次对应 `<Picture 1>`、`<Picture 2>` 等。
+- **参考图尺寸与 Prompt Only**。**Tela Ref2VA References V2** 为每张已接入的参考图显示这些控件，用于 `empty latent` 模式。二采和 **Tela Segment Sampler** 的续接段沿用 **Prompt Only**，忽略 **Size**。`auto` 由 Tela 按成片面积缩放，`max` 的短边最多保留 2048 px，`custom` 用 **Megapixels** 指定面积，两者都不会放大图片。参考图越大，生成越慢。**Prompt Only** 只把图片送入文本编码器，提示词里要写明从图中取什么。需要 Tela v0.5.20 或更新版本。
 - **参考视频和音频**。**Reference Video (Ref2VA)** 接收一段引导视频，提示词用 `<Video 1>` 指代。接 `VIDEO` 时读取帧率并转为 24 fps。用 VideoHelperSuite 将其他帧率的素材载入为 `IMAGE` 时，请把 **force_rate** 设为 24。**Reference Audio (Ref2VA)** 需搭配参考图或引导视频。使用 Tela ABI 5 运行时，从 `empty latent` 开始采样可接最多三路独立参考音频。
 - **视频伴音**。在 **Tela Ref2VA References V2** 里将 **Video Audio** 设为 **Ignore** 时，独立声样始终从 `<Audio 1>` 开始。选 **Include** 且视频有音轨时，伴音占用 `<Audio 1>`，声样从 `<Audio 2>` 开始。视频没有音轨或接入 `IMAGE` 批次时，声样仍从 `<Audio 1>` 开始。**Reference Audio** 标签仅表示独立声样的接线顺序。想在成片保留原声，可把 **Get Video Components** 的 **audio** 输出接到 **Keep Audio**。
 - **旧版参考输入**。原版采样器和 **Tela Ref2VA References** 只接一份独立声样时，该声样会替代视频伴音。接两到三份且有伴音时，声样排在伴音之后。普通无时间遮罩的独立二采仍只接受一份独立声样。
@@ -936,6 +939,7 @@ Blackwell 用户还可选 NVFP4 主模型和 NVFP4 AWQ 编码器，加上两份 
 | [FL2VA 实时预览和显存预算 V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | 自定义预算为 7230 MB，把 **Preview Frames** 设为大于 1 可预览动作。 |
 | [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | 在一个节点中叠加 Pika 和角色替换 LoRA，接入双图、引导视频，并通过 **Keep Audio** 保留独立音轨。 |
 | [Ref2VA 视频伴音 V2](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json) | 给引导视频搭配一份独立声样，切换仅参考画面和同时参考伴音两种用法。 |
+| [Ref2VA 参考图设置 V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json) | 为三张参考图分别设置：人物图用 `max`，场景图 0.5 MP，光线图开启 Prompt Only。需要 Tela v0.5.20 或更新版本。 |
 | [Ref2VA 三路参考音频 V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | 使用 `res_multistep`、自定义 SIGMAS 和匹配的 Ref2V 四步 LoRA。 |
 | [Extend V2](example_workflows/Tela%20Extend%20V2.json) | 续接已加载的片段，最后 39 帧作为 124 帧 FL2VA 成片的开头。需要 Tela v0.5.22 或更新版本。 |
 | [H3 两阶段放大 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Pika Ref2VA 一采，用 H3 3D 放大模型放大 AV Latent，再用 TaoMate FL2VA 二采。成片保留一采音轨。 |

@@ -503,8 +503,8 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual(current.inputs[0]["default"], "Ignore")
         self.assertEqual(current.inputs[0]["options"], ["Ignore", "Include"])
         # New controls follow the published ones.
-        self.assertEqual([i["id"] for i in current.inputs[1:]],
-                         [*(i["id"] for i in legacy.inputs), "canvas", "lock_start_s", "lock_end_s"])
+        published = [*(i["id"] for i in legacy.inputs), "canvas", "lock_start_s", "lock_end_s"]
+        self.assertEqual([i["id"] for i in current.inputs[1:1 + len(published)]], published)
         self.assertEqual(old.execute().args[0], {})
         self.assertEqual(new.execute().args[0], {"include_guide_audio": False})
         self.assertEqual(new.execute(video_audio="Include", lock_first_frame="pic").args[0],
@@ -1156,8 +1156,9 @@ class AudioModeTest(unittest.TestCase):
             self.assertEqual(port["default"], 0.0)
             self.assertTrue(port["optional"] and port["socketless"])
             self.assertEqual((port["min"], port["max"]), (0.0, 600.0))
-        ref2va = v2.TelaRef2VAReferencesV2.define_schema().inputs
-        self.assertEqual([port["id"] for port in ref2va[-2:]], ["lock_start_s", "lock_end_s"])
+        ref2va = [port["id"] for port in v2.TelaRef2VAReferencesV2.define_schema().inputs]
+        locks = ref2va.index("lock_start_s")
+        self.assertEqual(ref2va[locks - 1:locks + 3], ["canvas", "lock_start_s", "lock_end_s", "size_mode_0"])
         sampler = v2.TelaRef2VASamplerV2.define_schema().inputs[-1]
         self.assertEqual((sampler["id"], sampler["default"], sampler["options"]),
                          ("audio_mode", "auto", ["auto", "generate", "none", "forced"]))

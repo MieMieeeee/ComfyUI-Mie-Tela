@@ -155,8 +155,11 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
-                    cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None, extend=None):
+                    cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None, extend=None,
+                    picture_megapixels=(), prompt_refs=()):
     executable = find_executable()
+    if prompt_refs and "prompt_refs" not in executable_features(executable):
+        raise ValueError(f"Prompt Only reference pictures require Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
     if native_upscale:
         features = executable_features(executable)
         if "native_upscale" not in features:
@@ -185,6 +188,10 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         if extend:
             media["extend"] = [{"clip": worker_file(spec["clip"], work),
                                 **{key: spec[key] for key in ("frames", "at", "include_audio", "soft")}} for spec in extend]
+        if any(picture_megapixels):
+            media["reference_megapixels"] = picture_megapixels
+        if prompt_refs:
+            media["prompt_refs"] = ",".join(f"s{index}" for index in prompt_refs)
         if cfg != 1.0:
             media["cfg"] = cfg
         if negative_prompt:

@@ -7,10 +7,75 @@ const REFERENCE_NODES = new Set([...REF2VA_NODES, "MieTelaImage",
     "MieTelaImageV2", ...BATCH_REFERENCES]);
 const PICTURE_SOCKET = /^reference_images[.]ref_image_(\d+)$/;
 const AUDIO_SOCKET = /^additional_reference_audio[.]audio_(\d+)$/;
+// Per-picture controls of Tela Ref2VA References V2, one slot per picture socket.
+const SLOT_WIDGET = /^(size_mode|megapixels|prompt_only)_(\d+)$/;
+const SLOT_DEFAULTS = { size_mode: "auto", megapixels: 1, prompt_only: false };
 
 const MEDIA_LABELS = {
     reference_video: { empty: "Add Reference Video", connected: "Video 1" },
 };
+
+// When a picture is disconnected, ComfyUI moves the later ones up a socket. Their links keep their ids, so the
+// settings follow. A wire dragged to another socket gets a new link id: it is the vanished link with the same source.
+// A slot that a moved picture leaves free returns to the defaults. Without the last picture nothing moves, so its slot
+// keeps the settings for the next one. connected maps the link ids to the socket numbers.
+function followPictures(node, connected) {
+    const before = node.mieTelaPictures;
+    const sources = node.mieTelaSources;
+    node.mieTelaPictures = new Map(connected);
+    node.mieTelaSources = new Map((node.inputs ?? []).map((input, i) => [input.link, input.link != null && node.getInputLink?.(i)])
+        .filter(([, link]) => link).map(([id, link]) => [id, `${link.origin_id}:${link.origin_slot}`]));
+    if (!before) return;
+    const vanished = [...before.keys()].filter(link => !connected.has(link));
+    for (const link of connected.keys()) {
+        const source = !before.has(link) && node.mieTelaSources.get(link);
+        const i = source ? vanished.findIndex(old => sources?.get(old) === source) : -1;
+        if (i >= 0) before.set(link, before.get(vanished.splice(i, 1)[0]));
+    }
+    if (![...connected].some(([link, index]) => before.has(link) && before.get(link) !== index)) return;
+    const values = Object.fromEntries(node.widgets.map(w => [w.name, w.value]));
+    const previous = new Map([...connected].map(([link, index]) => [index, before.get(link)]));
+    for (const widget of node.widgets) {
+        const slot = SLOT_WIDGET.exec(widget.name);
+        if (slot) widget.value = values[`${slot[1]}_${previous.get(Number(slot[2]))}`] ?? SLOT_DEFAULTS[slot[1]];
+    }
+}
+
+// Show slot N while picture socket N is connected, and its Megapixels only for custom. Widgets are never removed,
+// so saved widgets_values keep their positions. When a subgraph takes the whole group of sockets, every slot shows.
+function presentPictureSlots(node, connected) {
+    if (node.type !== "MieTelaRef2VAReferencesV2" || !Array.isArray(node.widgets)) return;
+    followPictures(node, connected);
+    const shown = [...connected.values()];
+    const group = node.inputs?.some(input => input.name === "reference_images" && input.link != null);
+    const modes = {};
+    for (const widget of node.widgets) {
+        const slot = SLOT_WIDGET.exec(widget.name);
+        if (slot?.[1] !== "size_mode") continue;
+        modes[slot[2]] = widget.value;
+        if (!widget.mieTelaSlot) {
+            widget.mieTelaSlot = true;
+            const previous = widget.callback;
+            widget.callback = function (...args) {
+                const result = previous?.apply(this, args);
+                presentReferences(node);
+                return result;
+            };
+        }
+    }
+    let changed = false;
+    for (const widget of node.widgets) {
+        const slot = SLOT_WIDGET.exec(widget.name);
+        if (!slot) continue;
+        const number = group ? Number(slot[2]) + 1 : shown.indexOf(Number(slot[2])) + 1;
+        // Named like its socket, which counts the connected pictures only.
+        if (number) widget.label = widget.label?.replace(/^Picture \d+/, `Picture ${number}`);
+        const hidden = !number || (slot[1] === "megapixels" && modes[slot[2]] !== "custom");
+        if (widget.hidden !== hidden) changed = true;
+        widget.hidden = hidden;
+    }
+    if (changed && node.computeSize && node.setSize) node.setSize([node.size[0], node.computeSize()[1]]);
+}
 
 function presentReferences(node) {
     const pictureSlots = [];
@@ -38,9 +103,12 @@ function presentReferences(node) {
     pictureSlots.sort((a, b) => a.index - b.index);
     let connectedIndex = 0;
     const prefix = BATCH_REFERENCES.has(node.type) ? "Image Input " : "Picture ";
-    for (const { input } of pictureSlots) {
+    const connected = new Map();
+    for (const { input, index } of pictureSlots) {
+        if (input.link != null) connected.set(input.link, index);
         input.label = input.link == null ? "Add Reference Picture" : prefix + (++connectedIndex);
     }
+    presentPictureSlots(node, connected);
     audioSlots.sort((a, b) => a.index - b.index);
     // A guide soundtrack can precede these clips in the model's <Audio N> tags.
     const audioLabel = REF2VA_NODES.has(node.type) ? "Reference Audio " : "Audio ";
@@ -71,6 +139,7 @@ app.registerExtension({
             const original = nodeType.prototype[hook];
             nodeType.prototype[hook] = function (...args) {
                 const result = original?.apply(this, args);
+                if (hook === "onConfigure") this.mieTelaPictures = undefined;  // Loaded settings already fit their sockets.
                 queueMicrotask(() => presentReferences(this));
                 return result;
             };
