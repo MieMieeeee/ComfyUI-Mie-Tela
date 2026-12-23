@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.25.0** · 2026-12-23
+**Plugin version 0.25.1** · 2026-12-23
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,6 +22,14 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Changes in 0.25.1 · H3 Canvas and FaceFix
+
+- **Tela H3 Canvas** edits selected regions in [images](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) and [videos](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json). Enable **FaceFix** to render a crop around your mask and blend it back into the source. See the [three-way denoise comparison](#facefix) and [wiring guide](#edit-pixels-with-h3-canvas).
+- V2 video samplers now accept width, height and frame count directly in `empty latent` mode. Existing workflows still use the dimensions from a connected `samples` input.
+
+<details>
+<summary>Earlier releases · 0.25.0 through 0.18.0</summary>
+
 ### Changes in 0.25.0 · Tela v0.5.26 compatibility
 
 - **To try v0.5.26**, download the official archive for your OS and CUDA build from [Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26), then use **Tela Check Runtime → Update Tela → Import archive** and confirm. Regular updates will neither install v0.5.26 nor downgrade it if you selected it. Both cu128 archive names are supported, with or without the `-cu128` suffix.
@@ -32,9 +40,6 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **Why v0.5.25 remains recommended.** On some Windows systems with 32 GB of RAM, the v0.5.26 host RAM check can stop decoding after sampling finishes. See [#497](https://github.com/sfumato-ai/tela/issues/497) · [#501](https://github.com/sfumato-ai/tela/issues/501) · [#502](https://github.com/sfumato-ai/tela/issues/502). **RelayVSR** also [streams frames to the video writer](https://github.com/sfumato-ai/tela/pull/489) instead of holding the whole clip. Upscaled videos keep the source audio stream unchanged when its codec fits MP4 (AAC, MP3, ALAC, AC3, E-AC3, Opus) and are trimmed to the shorter of video and audio; other tracks are still encoded as AAC 192k. No node changes.
 - **H3 Image V2 shares the resident H3 worker.** With **Model Residency** at Automatic, consecutive stills reuse the loaded model when the model configuration matches and VRAM allows, instead of starting a `tela render` process per image. This also applies to H3 Image V2 graphs without a Tela Runtime Settings node, which now keep the worker and its weights loaded after the still; to get the previous one-process-per-image behaviour, chain Tela Runtime Settings with Model Residency = Release After Run. Without a resident worker (Release After Run with no running worker, unsupported environments) a plain render keeps the `tela render` CLI path and Live Preview keeps its one-shot native worker; the original Tela Image node always uses the CLI. Saved workflows need no changes.
 - **Free only the VRAM a Tela job needs (opt-in).** **Tela Runtime Settings → Advanced → Keep ComfyUI Models** asks ComfyUI to free just the explicit **VRAM Budget** plus 2 GiB of headroom before Tela starts, so ComfyUI models that still fit stay loaded for the following steps. It is off by default and ignored with an `auto` budget, so existing workflows behave as before. **Tela Check Runtime** adds a `Resident workers` line with park and close counts and the latest memory event. See [Model residency](#model-residency).
-
-<details>
-<summary>Earlier releases · 0.24.8 through 0.18.0</summary>
 
 ### Changes in 0.24.8 · Cancel a runtime download
 
@@ -175,6 +180,22 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 
 ## Generated examples
 
+### FaceFix
+
+We used the same 56 frames at 1536 × 2816, reference image and seed for all three Ref2VA runs with Pika 6. Each row shows one moment. **From left to right, the columns show the source, 0.30, 0.50 and 0.65.**
+
+![Two close-ups comparing the source with FaceFix at denoise 0.30, 0.50 and 0.65](assets/facefix-denoise.png)
+
+[Watch the four clips side by side](assets/facefix-denoise.webp) · [Open the FaceFix workflow](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json)
+
+Compare the eyes and smile in the second row. **0.30** stayed closest to the original expression. At **0.50** the teeth look brighter, and at **0.65** the face shape changes more noticeably. These settings use 1, 2 and 3 sampling intervals respectively with Pika 6. Try 0.30 first if you want to preserve the expression.
+
+**The FaceFix workflow defaults to 0.30, which runs one step with Pika 6.** Load the source clip and a matching mask video that follows the face. Adjust `denoise` on **Tela H3 Canvas** and leave the sampler at 1. We prepared the masks with an experimental local YOLO tracker. The plugin does not include automatic face detection or tracking.
+
+We also processed all 379 frames in one run on an RTX 5080 16 GB with Tela v0.5.25. Tela rendered an 832 × 864 crop at source resolution. We used VRAM Budget 8gb, RAM Budget Custom 8 GB and Release After Run. Tela streamed some weights from disk. The 8 GB RAM setting guides weight placement and the full workflow uses additional memory.
+
+### Viggle and FastH3
+
 **[Viggle Remake Swap · Replace a character](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
 
 ![Original dance on the left and a grey tabby following the same choreography on the right](assets/viggle-swap.webp)
@@ -186,7 +207,7 @@ The source clip is on the left. The result on the right uses the same clip and a
 | ![Original yellow cup on the left and edited blue cup with white flowers on the right](assets/viggle-edit.webp) | ![A small robot reaches for a firefly in a field of daisies](assets/fasth3-firefly.webp) |
 | [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) changed the yellow cup in the first frame to a blue cup with white flowers. Viggle Edit used that image as a pin at frame 0. The cup stays blue as it moves, though the flower pattern changes. | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) turned a daytime scene into a moonlit meadow. Ref2VA V2 used the edited image with FastH3 Omni and eight Euler steps to animate the robot chasing a firefly. |
 
-#### H3 · References, continuation and upscaling
+### H3 · References, continuation and upscaling
 
 | [RefMod · Reuse a saved reference](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · Generate and upscale](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
 |---|---|
@@ -196,7 +217,7 @@ The source clip is on the left. The result on the right uses the same clip and a
 | ![A boy with a green backpack walks past rows of bread and doughnuts](assets/examples/segment-bakery.webp) | ![A tabby turns from the window to look at the camera](assets/examples/two-stage-cat.webp) |
 | Follow the boy’s stride as the bakery display changes. Each continuation reused 39 frames of video and audio history. The assembled clip runs for 294 frames (12.25 s) at 672 × 384. | Ref2VA generated the cat with Pika 6. The LMS upscaler enlarged the latent, then a separate FL2VA sampler ran three Euler steps at denoise 0.2. This shorter test produced 56 frames at 1344 × 768. |
 
-#### Ideogram 4.6 · From references to a finished image
+### Ideogram 4.6 · From references to a finished image
 
 | Workflow | Input images | Result |
 |---|:---:|:---:|
@@ -346,6 +367,16 @@ V2 keeps options available regardless of the active Tela version. If a selected 
 [Windows install](#install-on-windows) · [Linux install](#install-on-linux) · [Example workflows](#example-workflows)
 
 ## V2 samplers and settings
+
+### Edit pixels with H3 Canvas
+
+- [Video FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json) · FaceFix is enabled at `denoise=0.30`, one step with Pika 6. The regular image and video inpainting templates use 0.65. [Compare the results](#facefix).
+- [Image Canvas](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) · Choose a source image, paint the area in Load Image’s mask editor and describe the result. Select both Image VAE and Video VAE. Disconnect MASK for a full edit.
+- [Video Canvas](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json) · Load a constant 24 fps clip and a synchronized grayscale mask video or connect a single MASK. White edits, black protects. The example sends the original sound directly to Create Video. Use a matching mask for moving faces. **FaceFix** renders one fixed crop around the mask across the clip and blends it back. It does not detect or track people.
+
+Both dimensions must be multiples of 32. Use 5 + 17n video frames or choose **Pad Last Frame & Trim** to repeat the last frame and mask, then trim the output. Adjust **denoise** on Canvas and leave sampler denoise at 1. Canvas supplies the size. Use **empty latent** and the **images** output. The composited pixels have no matching full-frame video or AV latent for Replay.
+
+Without Canvas, the V2 video samplers can start from width, height and length when samples is disconnected. A connected latent takes precedence. **input latent** still requires samples.
 
 **Saved workflows keep their original controls and connections.** Existing Tela Runtime Settings, Tela Upscaler Options and Tela Ref2VA Frame Pins nodes still run even if ComfyUI marks them as deprecated. Newly added nodes and current templates use the updated controls. API clients can keep the original IDs or use `MieTelaRuntimeSettingsV2`, `MieTelaUpscalerOptionsV2` and `MieTelaRef2VAFramePinsV2` for the new inputs.
 

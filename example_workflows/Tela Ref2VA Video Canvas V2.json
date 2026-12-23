@@ -1,0 +1,1440 @@
+{
+  "id": "2c39d584-5151-4230-a966-df7a57a3c04c",
+  "revision": 0,
+  "last_node_id": 16,
+  "last_link_id": 14,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MieTelaAddLoRA",
+      "pos": [
+        430,
+        910
+      ],
+      "size": [
+        370,
+        58
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaAddLoRA"
+      },
+      "inputs": [
+        {
+          "name": "lora",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora"
+          },
+          "link": null
+        },
+        {
+          "name": "strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength"
+          },
+          "link": null
+        },
+        {
+          "name": "apply_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "apply_mode"
+          },
+          "link": null
+        },
+        {
+          "name": "stack",
+          "shape": 7,
+          "type": "MIE_TELA_LORA_STACK",
+          "link": null
+        },
+        {
+          "name": "extra_loras",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "extra_loras"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "stack",
+          "type": "MIE_TELA_LORA_STACK",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
+        1,
+        "auto",
+        "[]"
+      ],
+      "widgets_values_named": {
+        "lora": "MiniMax-H3\\pika_h3_flex_ref2va_v1_bf16.safetensors",
+        "strength": 1,
+        "apply_mode": "auto",
+        "extra_loras": "[]"
+      }
+    },
+    {
+      "id": 2,
+      "type": "MieTelaH3Models",
+      "pos": [
+        1140,
+        900
+      ],
+      "size": [
+        510,
+        154
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaH3Models"
+      },
+      "inputs": [
+        {
+          "name": "checkpoint",
+          "type": "COMBO",
+          "widget": {
+            "name": "checkpoint"
+          },
+          "link": null
+        },
+        {
+          "name": "text_encoder",
+          "type": "COMBO",
+          "widget": {
+            "name": "text_encoder"
+          },
+          "link": null
+        },
+        {
+          "name": "video_vae",
+          "type": "COMBO",
+          "widget": {
+            "name": "video_vae"
+          },
+          "link": null
+        },
+        {
+          "name": "audio_vae",
+          "type": "COMBO",
+          "widget": {
+            "name": "audio_vae"
+          },
+          "link": null
+        },
+        {
+          "name": "lora_stack",
+          "shape": 7,
+          "type": "MIE_TELA_LORA_STACK",
+          "link": 1
+        },
+        {
+          "name": "plato_key",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "plato_key"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MIE_TELA_MODEL",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "MiniMax-H3\\minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+        "qwen3vl_8b_int8_convrot.safetensors",
+        "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
+        "MiniMax-H3\\minimax_h3_audio_vae_fp32.safetensors",
+        "qwen3vl_8b_to_h3_32b_ridge.safetensors"
+      ],
+      "widgets_values_named": {
+        "checkpoint": "MiniMax-H3\\minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+        "text_encoder": "qwen3vl_8b_int8_convrot.safetensors",
+        "video_vae": "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
+        "audio_vae": "MiniMax-H3\\minimax_h3_audio_vae_fp32.safetensors",
+        "plato_key": "qwen3vl_8b_to_h3_32b_ridge.safetensors"
+      }
+    },
+    {
+      "id": 3,
+      "type": "MieTelaRef2VASamplerV2",
+      "pos": [
+        1990,
+        390
+      ],
+      "size": [
+        375,
+        442
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaRef2VASamplerV2"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MIE_TELA_MODEL",
+          "link": 2
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": 3
+        },
+        {
+          "name": "samples",
+          "shape": 7,
+          "type": "LATENT",
+          "link": null
+        },
+        {
+          "name": "start_from",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "start_from"
+          },
+          "link": null
+        },
+        {
+          "name": "seed",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "name": "steps",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "name": "sampler",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler"
+          },
+          "link": null
+        },
+        {
+          "name": "scheduler",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "name": "denoise",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        },
+        {
+          "name": "references",
+          "shape": 7,
+          "type": "MIE_TELA_REF2VA_REFERENCES",
+          "link": 5
+        },
+        {
+          "name": "options",
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "link": 4
+        },
+        {
+          "name": "video_shift",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "video_shift"
+          },
+          "link": null
+        },
+        {
+          "name": "audio_shift",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "audio_shift"
+          },
+          "link": null
+        },
+        {
+          "name": "sigmas",
+          "shape": 7,
+          "type": "SIGMAS",
+          "link": null
+        },
+        {
+          "name": "sampler_override",
+          "shape": 7,
+          "type": "SAMPLER",
+          "link": null
+        },
+        {
+          "name": "width",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": null
+        },
+        {
+          "name": "height",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": null
+        },
+        {
+          "name": "length",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "length"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video_latent",
+          "type": "LATENT",
+          "links": null
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        },
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "AV Latent",
+          "type": "LATENT",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "empty latent",
+        192614,
+        "fixed",
+        6,
+        "pika_6",
+        "default",
+        1,
+        12,
+        3,
+        512,
+        288,
+        22
+      ],
+      "widgets_values_named": {
+        "start_from": "empty latent",
+        "seed": 192614,
+        "control_after_generate": "fixed",
+        "steps": 6,
+        "sampler": "pika_6",
+        "scheduler": "default",
+        "denoise": 1,
+        "video_shift": 12,
+        "audio_shift": 3,
+        "width": 512,
+        "height": 288,
+        "length": 22
+      }
+    },
+    {
+      "id": 4,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        1140,
+        20
+      ],
+      "size": [
+        490,
+        200
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "inputs": [
+        {
+          "name": "value",
+          "type": "STRING",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "widgets_values": [
+        "A cinematic street scene, a bright bouquet of red flowers sways in the wind. Soft daylight, gentle motion."
+      ],
+      "widgets_values_named": {
+        "value": "A cinematic street scene, a bright bouquet of red flowers sways in the wind. Soft daylight, gentle motion."
+      }
+    },
+    {
+      "id": 5,
+      "type": "MieTelaRuntimeSettingsV2",
+      "pos": [
+        1570,
+        1290
+      ],
+      "size": [
+        340,
+        274
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
+      },
+      "inputs": [
+        {
+          "name": "vram_budget",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "vram_budget"
+          },
+          "link": null
+        },
+        {
+          "name": "attention_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "attention_mode"
+          },
+          "link": null
+        },
+        {
+          "name": "vae_tileshare",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "vae_tileshare"
+          },
+          "link": null
+        },
+        {
+          "name": "residency_policy",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "residency_policy"
+          },
+          "link": null
+        },
+        {
+          "name": "preload_codecs",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "preload_codecs"
+          },
+          "link": null
+        },
+        {
+          "name": "ram_budget",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "ram_budget"
+          },
+          "link": null
+        },
+        {
+          "name": "gpu_limit",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "gpu_limit"
+          },
+          "link": null
+        },
+        {
+          "name": "refiner_residency",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "refiner_residency"
+          },
+          "link": null
+        },
+        {
+          "name": "strict_fastpath",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "strict_fastpath"
+          },
+          "link": null
+        },
+        {
+          "name": "keep_comfy_models",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "keep_comfy_models"
+          },
+          "link": null
+        },
+        {
+          "name": "options",
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        "8gb",
+        "default",
+        false,
+        "Automatic",
+        "default",
+        "auto",
+        "default",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "vram_budget": "8gb",
+        "attention_mode": "default",
+        "vae_tileshare": false,
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        2460,
+        60
+      ],
+      "size": [
+        300,
+        174
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "CreateVideo"
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 6
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": null
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 7
+        },
+        {
+          "name": "bit_depth",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "bit_depth"
+          },
+          "link": null
+        },
+        {
+          "name": "color_space",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "color_space"
+          },
+          "link": null
+        },
+        {
+          "name": "chroma_subsampling",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "chroma_subsampling"
+          },
+          "link": null
+        },
+        {
+          "name": "codec",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "codec"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "widgets_values": [
+        24,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      }
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2830,
+        60
+      ],
+      "size": [
+        480,
+        130
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        },
+        {
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        },
+        {
+          "name": "format",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "format"
+          },
+          "link": null
+        },
+        {
+          "name": "format.codec",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "format.codec"
+          },
+          "link": null
+        },
+        {
+          "name": "format.codec.encoding",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "format.codec.encoding"
+          },
+          "link": null
+        },
+        {
+          "name": "codec",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "codec"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "Tela/VideoCanvas",
+        "mp4",
+        "h264",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "Tela/VideoCanvas",
+        "format": "mp4",
+        "format.codec": "h264",
+        "format.codec.encoding": "auto",
+        "codec": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "type": "LoadVideo",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        350,
+        82
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "LoadVideo"
+      },
+      "inputs": [
+        {
+          "name": "file",
+          "type": "COMBO",
+          "widget": {
+            "name": "file"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            9,
+            12
+          ]
+        }
+      ],
+      "widgets_values": [
+        "sound.mkv",
+        "image"
+      ],
+      "widgets_values_named": {
+        "file": "sound.mkv",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 9,
+      "type": "MieTelaH3Canvas",
+      "pos": [
+        1140,
+        310
+      ],
+      "size": [
+        350,
+        222
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaH3Canvas"
+      },
+      "inputs": [
+        {
+          "name": "source",
+          "type": "VIDEO,IMAGE",
+          "link": 9
+        },
+        {
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        },
+        {
+          "name": "diff_diffusion",
+          "type": "COMBO",
+          "widget": {
+            "name": "diff_diffusion"
+          },
+          "link": null
+        },
+        {
+          "name": "facefix",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "facefix"
+          },
+          "link": null
+        },
+        {
+          "name": "invert",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "invert"
+          },
+          "link": null
+        },
+        {
+          "name": "grow",
+          "type": "INT",
+          "widget": {
+            "name": "grow"
+          },
+          "link": null
+        },
+        {
+          "name": "feather",
+          "type": "INT",
+          "widget": {
+            "name": "feather"
+          },
+          "link": null
+        },
+        {
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": 10
+        },
+        {
+          "name": "frame_policy",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "frame_policy"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "canvas",
+          "type": "MIE_TELA_H3_CANVAS",
+          "links": [
+            11
+          ]
+        }
+      ],
+      "widgets_values": [
+        0.65,
+        "auto",
+        false,
+        false,
+        0,
+        2,
+        "Strict"
+      ],
+      "widgets_values_named": {
+        "denoise": 0.65,
+        "diff_diffusion": "auto",
+        "facefix": false,
+        "invert": false,
+        "grow": 0,
+        "feather": 2,
+        "frame_policy": "Strict"
+      }
+    },
+    {
+      "id": 10,
+      "type": "MieTelaRef2VAReferencesV2",
+      "pos": [
+        1550,
+        310
+      ],
+      "size": [
+        350,
+        282
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaRef2VAReferencesV2"
+      },
+      "inputs": [
+        {
+          "name": "video_audio",
+          "type": "COMBO",
+          "widget": {
+            "name": "video_audio"
+          },
+          "link": null
+        },
+        {
+          "name": "reference_images",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "Add Reference Picture",
+          "name": "reference_images.ref_image_0",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "Add Reference Video",
+          "name": "reference_video",
+          "shape": 7,
+          "type": "VIDEO,IMAGE",
+          "link": null
+        },
+        {
+          "label": "Add Reference Audio",
+          "name": "reference_audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "name": "additional_reference_audio",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "Add Reference Audio",
+          "name": "additional_reference_audio.audio_0",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "name": "source_audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "name": "lock_first_frame",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "lock_last_frame",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "persona_pack",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "persona_pack"
+          },
+          "link": null
+        },
+        {
+          "name": "frame_pins",
+          "shape": 7,
+          "type": "MIE_TELA_REF2VA_FRAME_PINS",
+          "link": null
+        },
+        {
+          "name": "canvas",
+          "shape": 7,
+          "type": "MIE_TELA_H3_CANVAS",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "references",
+          "type": "MIE_TELA_REF2VA_REFERENCES",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Ignore",
+        ""
+      ],
+      "widgets_values_named": {
+        "video_audio": "Ignore",
+        "persona_pack": ""
+      }
+    },
+    {
+      "id": 11,
+      "type": "LoadVideo",
+      "pos": [
+        0,
+        530
+      ],
+      "size": [
+        350,
+        330
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "LoadVideo"
+      },
+      "inputs": [
+        {
+          "name": "file",
+          "type": "COMBO",
+          "widget": {
+            "name": "file"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "widgets_values": [
+        "mask.mkv",
+        "image"
+      ],
+      "widgets_values_named": {
+        "file": "mask.mkv",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 12,
+      "type": "GetVideoComponents",
+      "pos": [
+        430,
+        0
+      ],
+      "size": [
+        290,
+        106
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "GetVideoComponents"
+      },
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "name": "bit_depth",
+          "type": "COMBO",
+          "links": null
+        },
+        {
+          "name": "color_space",
+          "type": "COMBO",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "GetVideoComponents",
+      "pos": [
+        430,
+        530
+      ],
+      "size": [
+        290,
+        106
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "GetVideoComponents"
+      },
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            14
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "name": "bit_depth",
+          "type": "COMBO",
+          "links": null
+        },
+        {
+          "name": "color_space",
+          "type": "COMBO",
+          "links": null
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "ImageToMask",
+      "pos": [
+        800,
+        530
+      ],
+      "size": [
+        255,
+        58
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "ImageToMask"
+      },
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 14
+        },
+        {
+          "name": "channel",
+          "type": "COMBO",
+          "widget": {
+            "name": "channel"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "widgets_values": [
+        "red"
+      ],
+      "widgets_values_named": {
+        "channel": "red"
+      }
+    },
+    {
+      "id": 15,
+      "type": "MarkdownNote",
+      "pos": [
+        430,
+        180
+      ],
+      "size": [
+        545,
+        250
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "使用说明 · Instructions",
+      "widgets_values": [
+        "**中文** 选原片和同步遮罩视频，白色重绘，黑色保护。也可把单张 MASK 直接接到 Canvas。原声直接接到 Create Video。\n\n**English** Choose a source and a matching mask video. White edits, black protects. A single MASK also works. Create Video uses the original sound."
+      ],
+      "widgets_values_named": {
+        "text": "**中文** 选原片和同步遮罩视频，白色重绘，黑色保护。也可把单张 MASK 直接接到 Canvas。原声直接接到 Create Video。\n\n**English** Choose a source and a matching mask video. White edits, black protects. A single MASK also works. Create Video uses the original sound."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 16,
+      "type": "MarkdownNote",
+      "pos": [
+        2010,
+        1250
+      ],
+      "size": [
+        475,
+        320
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "使用说明 · Instructions",
+      "widgets_values": [
+        "**中文** 画布决定尺寸。只调 Canvas 的 denoise。FaceFix 使用覆盖整段遮罩的固定裁切框。 24 fps，宽高为 32 的倍数，帧数为 5+17n。其他帧数可选补尾再裁回。只接 images，不接 latent。\n\n**English** Canvas sets the size. Adjust denoise on Canvas. FaceFix uses one crop around the mask across all frames. Use 24 fps, multiples of 32 and 5+17n frames or choose Pad Last Frame & Trim. Use images, leave latent outputs disconnected."
+      ],
+      "widgets_values_named": {
+        "text": "**中文** 画布决定尺寸。只调 Canvas 的 denoise。FaceFix 使用覆盖整段遮罩的固定裁切框。 24 fps，宽高为 32 的倍数，帧数为 5+17n。其他帧数可选补尾再裁回。只接 images，不接 latent。\n\n**English** Canvas sets the size. Adjust denoise on Canvas. FaceFix uses one crop around the mask across all frames. Use 24 fps, multiples of 32 and 5+17n frames or choose Pad Last Frame & Trim. Use images, leave latent outputs disconnected."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      4,
+      "MIE_TELA_LORA_STACK"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "MIE_TELA_MODEL"
+    ],
+    [
+      3,
+      4,
+      0,
+      3,
+      1,
+      "STRING"
+    ],
+    [
+      4,
+      5,
+      0,
+      3,
+      10,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      5,
+      10,
+      0,
+      3,
+      9,
+      "MIE_TELA_REF2VA_REFERENCES"
+    ],
+    [
+      6,
+      3,
+      2,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      12,
+      1,
+      6,
+      2,
+      "AUDIO"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ],
+    [
+      9,
+      8,
+      0,
+      9,
+      0,
+      "VIDEO"
+    ],
+    [
+      10,
+      14,
+      0,
+      9,
+      7,
+      "MASK"
+    ],
+    [
+      11,
+      9,
+      0,
+      10,
+      12,
+      "MIE_TELA_H3_CANVAS"
+    ],
+    [
+      12,
+      8,
+      0,
+      12,
+      0,
+      "VIDEO"
+    ],
+    [
+      13,
+      11,
+      0,
+      13,
+      0,
+      "VIDEO"
+    ],
+    [
+      14,
+      13,
+      0,
+      14,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "floatingLinks": null,
+  "groups": [],
+  "definitions": null,
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.48,
+      "offset": [
+        100,
+        300
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -120,8 +120,9 @@ class SamplerNodeTest(unittest.TestCase):
         v2 = load_plugin_module("sampler_v2")
         schema = v2.TelaFL2VASamplerV2.define_schema()
         self.assertEqual([port["id"] for port in schema.inputs], [
-            "model", "prompt", "samples", "references", "options", "start_from", "seed", "steps", "sampler",
-            "scheduler", "denoise", "video_shift", "audio_shift", "sigmas", "sampler_override",
+            "model", "prompt", "samples", "start_from", "seed", "steps", "sampler",
+            "scheduler", "denoise", "references", "options", "video_shift", "audio_shift", "sigmas", "sampler_override",
+            "width", "height", "length",
         ])
         self.assertTrue(schema.inputs[1]["force_input"])
         model = v2.TelaH3Models.execute("ckpt", "encoder", "video", "audio").args[0]
@@ -501,7 +502,8 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual(current.node_id, "MieTelaRef2VAReferencesV2")
         self.assertEqual(current.inputs[0]["default"], "Ignore")
         self.assertEqual(current.inputs[0]["options"], ["Ignore", "Include"])
-        self.assertEqual([i["id"] for i in current.inputs[1:]], [i["id"] for i in legacy.inputs])
+        self.assertEqual([i["id"] for i in current.inputs[1:-1]], [i["id"] for i in legacy.inputs])
+        self.assertEqual(current.inputs[-1]["id"], "canvas")
         self.assertEqual(old.execute().args[0], {})
         self.assertEqual(new.execute().args[0], {"include_guide_audio": False})
         self.assertEqual(new.execute(video_audio="Include", lock_first_frame="pic").args[0],

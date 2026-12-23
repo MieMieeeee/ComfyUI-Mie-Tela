@@ -379,6 +379,13 @@ for (const file of graphs) {
         const outgoing = graph.links.filter(([, from, slot]) => from === image.id && slot === 0);
         assert.equal(outgoing.length, 1, file + " share one resize per image");
         const resize = nodes.get(outgoing[0][3]);
+        if (file === "Tela H3 Image Canvas V2.json") {
+            assert.equal(resize.type, "MieTelaH3Canvas");
+            assert.equal(resize.inputs.find(p => p.name === "source").link, outgoing[0][0]);
+            const mask = resize.inputs.find(p => p.name === "mask");
+            assert.deepEqual(graph.links.find(l => l[0] === mask.link).slice(1, 3), [image.id, 1]);
+            continue; // Keep the painted mask and image in the same pixel grid.
+        }
         assert.equal(resize.type, "ResizeImageMaskNode", file);
         assert.equal(resize.mode, 0, file);
         const megapixels = isCrush ? 0.92 : 1;
@@ -387,6 +394,33 @@ for (const file of graphs) {
             resize_type: "scale total pixels", "resize_type.megapixels": megapixels, scale_method: "area"
         }, file);
         assert.ok(resize.outputs[0].links.length > 0, file);
+    }
+    const facefix = file === "Tela Ref2VA FaceFix V2.json";
+    if (facefix || file === "Tela Ref2VA Video Canvas V2.json" || file === "Tela H3 Image Canvas V2.json") {
+        const find = type => graph.nodes.find(n => n.type === type);
+        const source = (dst, port, slot = 0) => {
+            const link = dst.inputs.find(p => p.name === port).link;
+            const edge = graph.links.find(l => l[0] === link);
+            assert.equal(edge?.[2], slot, file + " " + port);
+            return nodes.get(edge[1]);
+        };
+        const edit = find("MieTelaH3Canvas");
+        assert.equal(edit.widgets_values_named.facefix, facefix);
+        assert.equal(edit.widgets_values_named.denoise, facefix ? 0.30 : 0.65);
+        assert.deepEqual(edit.widgets_values.slice(0, 3), [facefix ? 0.30 : 0.65, "auto", facefix]);
+        if (file.includes("Ref2VA")) {
+            const sampler = find("MieTelaRef2VASamplerV2");
+            const video = find("CreateVideo");
+            assert.equal(source(video, "images", 2), sampler);
+            assert.equal(source(source(video, "audio", 1), "video"), source(edit, "source"));
+            assert.equal(source(source(sampler, "references"), "canvas"), edit);
+            assert.equal(source(edit, "mask").type, "ImageToMask");
+            assert.equal(sampler.inputs.find(p => p.name === "samples").link, null);
+            assert.equal(sampler.widgets_values_named.denoise, 1);
+            if (facefix) assert.equal(sampler.widgets_values_named.sampler, "pika_6");
+        } else {
+            assert.equal(source(find("MieTelaImageV2"), "canvas"), edit);
+        }
     }
     if (file === "Tela FastH3 Omni V2.json") {
         const sampler = graph.nodes.find(n => n.type === "MieTelaRef2VASamplerV2");
@@ -636,7 +670,7 @@ for (const file of graphs) {
         assert.deepEqual([sampler, width, height, steps], ["lcm", 2048, 2048, 0], file);
         assert.equal(render.widgets_values.at(-1), sampler, file);
         assert.equal(graph.nodes.find(n => n.type === "MieTelaRuntimeSettingsV2").widgets_values_named.vram_budget, "8gb");
-        const expected = imageReference
+        const expected = imageReference || file === "Tela H3 Image Canvas V2.json"
             ? "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors" : "auto";
         assert.equal(image.widgets_values[3], expected);
         assert.equal(image.widgets_values_named.video_vae, expected);

@@ -137,7 +137,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
-                    cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False):
+                    cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None):
     executable = find_executable()
     if native_upscale:
         features = executable_features(executable)
@@ -154,6 +154,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
 
     width, height, frames = geometry
     with temporary_inputs("mie-tela-input-") as work:
+        if canvas is not None:
+            host_options = {**(host_options or {}), **canvas.options(work)}
         references = [
             save_reference(image, work / f"reference-{index}.png")
             for index, image in enumerate(images, start=1)
@@ -208,6 +210,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             "video_vae": str(resolve_weight("vae", video_vae, VIDEO_VAE)),
             "audio_vae": str(resolve_weight("vae", audio_vae, AUDIO_VAE)),
             "sampler": sampler, "knots": knots, "explicit_schedule": explicit_schedule,
+            "pixel_canvas": canvas is not None,
             "loras": lora_arguments(checkpoint_path, loras),
             "shift": f"{video_shift:g}/{audio_shift:g}", "audio_mode": audio_mode,
             "first_frame": first_frame.name if first_frame else None,
@@ -246,17 +249,36 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     env=tela_subprocess_env(executable, library=library), cwd=work, **progress,
                 )
             with np.load(output, allow_pickle=False) as data:
-                latent = {"samples": torch.from_numpy(data["latent"]).unsqueeze(0)}
+                latent = {} if canvas is not None else {"samples": torch.from_numpy(data["latent"]).unsqueeze(0)}
                 if "audio_latent" in data:
                     latent["generated_audio"] = torch.from_numpy(data["audio_latent"]).unsqueeze(0)
                 audio = {
                     "waveform": torch.from_numpy(data["audio"]).transpose(0, 1).unsqueeze(0).contiguous(),
                     "sample_rate": int(data["audio_rate"]),
                 }
-                preview_frames = torch.from_numpy(data["frames"]).float().div_(255) if preview else None
+                if canvas is not None:
+                    preview_frames = read_canvas_rgb(output.with_suffix(".rgb"), canvas)
+                else:
+                    preview_frames = torch.from_numpy(data["frames"]).float().div_(255) if preview else None
             return latent, audio, preview_frames
         finally:
             if preview_media is not None:
                 preview_media.close()
             output.unlink(missing_ok=True)
+            if canvas is not None:
+                output.with_suffix(".rgb").unlink(missing_ok=True)
             progress_file.unlink(missing_ok=True)
+
+
+def read_canvas_rgb(path, canvas):
+    width, height, frames = canvas.size
+    frame_bytes = height * width * 3
+    if path.stat().st_size != frames * frame_bytes:
+        raise RuntimeError("Incomplete H3 Canvas RGB frame buffer.")
+    images = torch.empty((canvas.valid, height, width, 3), dtype=torch.float32)
+    with path.open("rb") as stream:
+        for frame in images:
+            model_management.throw_exception_if_processing_interrupted()
+            raw = np.fromfile(stream, dtype=np.uint8, count=frame_bytes)
+            frame.copy_(torch.from_numpy(raw.reshape(height, width, 3))).div_(255)
+    return images

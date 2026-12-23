@@ -46,7 +46,9 @@ class FamilyTests(unittest.TestCase):
             self.assertFalse(fields & remaining)
             expected = {p.id for p in render.source.define_schema().inputs} - {"vram_budget"}
             if render is v2.TelaH3ImageV2:
-                expected.add("plato_key")
+                expected.update(("plato_key", "canvas"))
+                self.assertEqual(inputs[-1].id, "canvas")
+                self.assertTrue(inputs[-1]["optional"])
                 self.assertEqual(config.inputs[-1].id, "plato_key")
                 self.assertEqual(config.inputs[-1]["default"], "none")
             self.assertEqual(fields | remaining, expected)
@@ -61,6 +63,28 @@ class FamilyTests(unittest.TestCase):
         cmd = image.image_command(**args, plato_key=key, executable="tela", prompt_file="p",
                                   output="o", width=512, height=512, seed=1)
         self.assertEqual(cmd[cmd.index("--plato-key") + 1], str(key))
+
+    def test_h3_canvas_options_match_cli_and_still_worker(self):
+        image = load_plugin_module("image_node")
+        edit = {"canvas": "source.png", "mask": "mask.png:invert:grow=3:feather=4",
+                "denoise": "0.5", "diff-diffusion": "on", "facefix": "on"}
+        model = dict(checkpoint="c", text_encoder="te", image_vae="2d", video_vae="3d",
+                     steps=0, sampler="lcm", vram_budget="auto", canvas_options=edit.copy())
+        cmd = image.image_command(**model, executable="tela", prompt_file="p", output="o",
+                                  width=512, height=512, seed=1)
+        job = image.still_job("dll", "tok", {}, [], "prompt", 512, 512, 1, model, progress_file="progress")
+        for key, value in {**edit, "image-vae": "2d", "video-vae": "3d"}.items():
+            self.assertIn(f"{key}={value}", job["image_options"])
+            pos = cmd.index("--" + key)
+            self.assertEqual(cmd[pos+1], "-o" if key == "facefix" else value)
+        self.assertEqual(model["canvas_options"], edit)
+        self.assertEqual(job["references"], [])
+        self.assertNotIn("--ref", cmd)
+        model.pop("canvas_options")
+        plain = image.image_command(**model, executable="tela", prompt_file="p", output="o",
+                                    width=512, height=512, seed=1)
+        for flag in ("--canvas", "--mask", "--facefix", "--video-vae"):
+            self.assertNotIn(flag, plain)
 
     def test_runtime_before_or_after_ideogram_reaches_cli(self):
         weights = dict(checkpoint="c", text_encoder="te", vae="v", snapback="off")

@@ -609,13 +609,13 @@ def read_doctor_text(command, env, flags):
 
 
 def validate_reference_inputs(mode, *, primary_picture, extra_picture_count, guide, audio, has_frame_lock=False,
-                              has_refmod=False):
+                              has_refmod=False, has_canvas=False):
     if mode != "Ref2VA" and (extra_picture_count or guide or audio):
         raise ValueError("Extra reference pictures, a guide video and reference audio require Ref2VA.")
     picture_count = int(primary_picture) + extra_picture_count
     if picture_count > MAX_REFERENCE_IMAGES:
         raise ValueError("Ref2VA takes at most nine reference pictures across all image inputs.")
-    if audio and not (picture_count or guide or has_frame_lock or has_refmod):
+    if audio and not (picture_count or guide or has_frame_lock or has_refmod or has_canvas):
         raise ValueError("Reference audio needs at least one picture or guide video.")
 
 

@@ -171,12 +171,14 @@ class TelaH3ImageV2(MediaRender):
 
     @classmethod
     def define_schema(cls):
+        from .h3_canvas import CanvasInput
         schema = super().define_schema()
         sampler = io.Combo.Input("sampler", default="euler", options=[
             "euler", "lcm", "piflow", "res_2s", "euler_ancestral", "res_multistep",
             "dpmpp_2m", "dpmpp_2m_sde", "er_sde", "dpmpp_3m_sde",
         ])
         schema.inputs = [sampler if p.id == "sampler" else p for p in schema.inputs]
+        schema.inputs.append(CanvasInput.Input("canvas", optional=True))
         return schema
 
 

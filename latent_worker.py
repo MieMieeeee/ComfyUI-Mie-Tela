@@ -988,6 +988,19 @@ def render(job, output, session=None):
                 Image.frombytes("RGB", (result.width, result.height),
                                 c.string_at(result.frames, result.width * result.height * 3)).save(output)
                 return
+            if job.get("pixel_canvas"):
+                # FaceFix returns a full composited frame and a *crop* latent. They do not share geometry.
+                size = (result.width, result.height, result.frame_count)
+                if not result.frames or size != (job["width"], job["height"], job["frames"]):
+                    raise RuntimeError(f"Tela did not return the requested composited canvas. Received {size}.")
+                if not result.audio or result.audio_samples <= 0 or result.audio_rate <= 0:
+                    raise RuntimeError("Tela returned no audio for the requested Canvas audio mode.")
+                sound = np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2)
+                np.savez(output, audio=sound, audio_rate=result.audio_rate)
+                with Path(output).with_suffix(".rgb").open("wb") as rgb:
+                    count = result.width * result.height * 3 * result.frame_count
+                    np.ctypeslib.as_array(result.frames, shape=(count,)).tofile(rgb)
+                return
             shape = video_shape(result.width, result.height, result.frame_count, result.latent_floats)
             silent_mode = job.get("audio_mode") == "none"
             if not result.latent or not result.frames or (not silent_mode and (not result.audio or result.audio_samples < 1)):

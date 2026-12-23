@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.25.0** · 2026-12-23
+**插件版本 0.25.1** · 2026-12-23
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -22,6 +22,14 @@
 
 ## 更新历史
 
+### 0.25.1 更新 · H3 Canvas 局部重绘与 FaceFix 修脸
+
+- **Tela H3 Canvas** 支持[图片](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json)和[视频](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json)局部重绘。开启 **FaceFix** 后，Tela 在遮罩周围裁切、修复，再贴回原画面。需要自行提供遮罩。见 [FaceFix 三档强度对比](#facefix) 和[接线说明](#用-h3-canvas-局部重绘)。
+- V2 视频采样器在 `empty latent` 模式下可以直接设置宽、高和帧数。旧工作流已连接的 `samples` 仍决定尺寸，无需重新接线。
+
+<details>
+<summary>历史更新记录 · 0.25.0 至 0.18.0</summary>
+
 ### 0.25.0 更新 · Tela v0.5.26 适配
 
 - **按需试用 v0.5.26**。从[Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) 下载对应系统和 CUDA 构建的官方包，在 **Tela Check Runtime → Update Tela → Import archive** 导入并确认。普通更新不会升级到 0.5.26，也不会把已选用的 0.5.26 降级。cu128 离线包支持无后缀和带 `-cu128` 的文件名。
@@ -32,9 +40,6 @@
 - **推荐版本暂时保留在 0.5.25**。部分 32 GB 内存的 Windows 机器在使用 0.5.26 时，采样完成后可能因系统内存预留检查而无法解码。上游反馈见 [#497](https://github.com/sfumato-ai/tela/issues/497) · [#501](https://github.com/sfumato-ai/tela/issues/501) · [#502](https://github.com/sfumato-ai/tela/issues/502)。**RelayVSR** 还改为[逐帧流式写入视频](https://github.com/sfumato-ai/tela/pull/489)，不再整段驻留内存。放大后的视频在源音轨编码适合 MP4（AAC、MP3、ALAC、AC3、E-AC3、Opus）时原样保留音轨，并裁到视频与音频中较短的一方；其他音轨仍编码为 AAC 192k。节点无变化。
 - **H3 Image V2 共用 H3 常驻进程。** **Model Residency** 为 Automatic 时，模型配置一致且显存允许的连续出图复用已加载的模型，不再每张图单独启动 `tela render`。没有接 Tela Runtime Settings 的 H3 Image V2 工作流同样如此，出图后常驻进程和权重继续保留；要恢复以前每张图单独启动进程的方式，请串入 Tela Runtime Settings 并把 Model Residency 设为 Release After Run。没有常驻进程时（Release After Run 且无运行中的进程、不支持常驻的环境），关闭预览的渲染沿用 `tela render`，开启 Live Preview 仍走一次性原生进程；旧版 Tela Image 节点始终使用 CLI。已保存的工作流无需改动。
 - **只释放 Tela 任务需要的显存（可选）。** 开启 **Tela Runtime Settings → 高级选项 → Keep ComfyUI Models** 后，若 **VRAM Budget** 为显式数值，插件在 Tela 启动前只请求 ComfyUI 释放该预算加 2 GiB 余量，放得下的 ComfyUI 模型继续留在显存中供后续节点使用。默认关闭，预算为 `auto` 时不生效，旧工作流行为不变。**Tela Check Runtime** 新增 `Resident workers` 一行，显示常驻进程的 park 与关闭次数和最近一次让位事件。详见[模型驻留](#模型驻留)。
-
-<details>
-<summary>历史更新记录 · 0.24.8 至 0.18.0</summary>
 
 ### 0.24.8 更新 · 取消运行时下载
 
@@ -175,6 +180,22 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 ## 实测作品
 
+### FaceFix
+
+同一段 1536 × 2816、56 帧的视频，固定参考图和种子，使用 Ref2VA 和 Pika 6。下图截取两个时刻，**从左到右依次为原片、0.30、0.50、0.65**。
+
+![同一人物两个时刻的面部特写，依次对比原片和三档 FaceFix 降噪强度](assets/facefix-denoise.png)
+
+[查看四栏动态对比](assets/facefix-denoise.webp) · [打开 FaceFix 修脸工作流](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json)
+
+看第二排的眼形和笑容。**0.30** 最接近原片，**0.50** 时牙齿更亮，**0.65** 时脸形也有明显变化。三档在 Pika 6 下分别执行 1、2、3 个采样区间。想保留原表情，可以从 0.30 开始。
+
+**修脸工作流已开启 FaceFix，默认 0.30，搭配 Pika 6 实际跑一步。** 选择原片和逐帧跟随人脸的遮罩视频即可。调整强度时只改 **Tela H3 Canvas** 的 `denoise`，采样器保持 1。对比用的遮罩由本地实验版 YOLO 跟踪生成，插件不含自动检测和跟踪。
+
+同一素材的 379 帧完整视频也在 RTX 5080 16 GB、Tela v0.5.25 上一次跑完。画布保持原尺寸，修复区域为 832 × 864。实测设置为 VRAM Budget 8gb、RAM Budget Custom 8 GB、Release After Run。Tela 将部分权重转到磁盘，8 GB 是权重调度预算，整条工作流仍会占用更多内存。
+
+### Viggle 与 FastH3
+
 **[Viggle Remake Swap · 视频换角](example_workflows/Tela%20Viggle%20Remake%20Swap.json)**
 
 ![左侧是原始舞蹈，右侧是跟着相同动作跳舞的灰猫](assets/viggle-swap.webp)
@@ -186,7 +207,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | ![左侧原片为黄杯，右侧编辑后为蓝底白花杯](assets/viggle-edit.webp) | ![小机器人在雏菊丛中伸手接住萤火虫](assets/fasth3-firefly.webp) |
 | 用 [Ideogram 4.6](example_workflows/Tela%20Ideogram%20Image%20Edit.json) 把首帧的黄杯改成蓝底白花杯，再把编辑图钉在第 0 帧。举杯时蓝色保留，白花的数量和位置有变化。 | 先用 [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) 将日景改为月夜，再把夜景图接到 Ref2VA V2。FastH3 Omni 用 Euler 8 步生成小机器人追逐萤火虫的动作。 |
 
-#### H3 · 参考生成、分段续接与放大
+### H3 · 参考生成、分段续接与放大
 
 | [RefMod · 复用已保存的参考](example_workflows/Tela%20Ref2VA%20RefMod%20V2.json) | [Ref2VA + RefVSR · 生成并放大](example_workflows/Tela%20Ref2VA%20RefVSR%20V2.json) |
 |---|---|
@@ -196,7 +217,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | ![背绿色书包的男孩走过摆满面包和甜甜圈的柜台](assets/examples/segment-bakery.webp) | ![窗台上的狸花猫从窗外转头看向镜头](assets/examples/two-stage-cat.webp) |
 | 可以跟着男孩的脚步，看柜台上的面包如何逐渐换成甜甜圈。后两段各继承上一段末尾 39 帧的画面和对应音频。拼接后为 672 × 384、294 帧，共 12.25 秒。 | 先用 Ref2VA 和 Pika 6 生成猫咪，再用 LMS 放大 latent，交给独立的 FL2VA 采样器以 0.2 的降噪强度跑 Euler 3 步。本次缩短了测试时长，输出为 1344 × 768、56 帧。 |
 
-#### Ideogram 4.6 · 单图编辑与多图合成
+### Ideogram 4.6 · 单图编辑与多图合成
 
 | 工作流 | 输入图 | 实测结果 |
 |---|:---:|:---:|
@@ -346,6 +367,16 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 [Windows 安装](#windows-安装) · [Linux 安装](#linux-安装) · [示例工作流](#示例工作流)
 
 ## V2 采样节点和设置
+
+### 用 H3 Canvas 局部重绘
+
+- [视频修脸](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json) · 已开启 FaceFix。默认 `denoise=0.30`，Pika 6 实际跑一步。普通图片和视频重绘模板使用 0.65。[查看对比](#facefix)。
+- [图片局部重绘](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) · 加载原图，在加载图像节点的遮罩编辑器中涂出要修改的区域，写出修改后的画面。选好 Image VAE 和 Video VAE。整图编辑时断开 MASK。
+- [视频局部重绘](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json) · 载入恒定 24 fps 原片和同步灰度遮罩视频，也可以接一张 MASK。白色重绘，黑色保护。示例将原声直连到 Create Video。人脸移动时应提供逐帧跟随的遮罩。**FaceFix** 根据整段遮罩确定一个固定裁切框，在框内重绘后贴回原片。它本身不检测或跟踪人物。
+
+宽高都应为 32 的倍数。视频用 5 + 17n 帧，或选择 **Pad Last Frame & Trim**，重复最后一帧和遮罩，输出时裁回原长度。只在 Canvas 调整 **denoise**，采样器的 denoise 保持 1。尺寸取自画布。使用 **empty latent** 和 **images** 输出。贴回后的完整画面没有对应的视频或音画 latent，不能直接用于二采。
+
+不接 Canvas 时，V2 视频采样器可以在 samples 留空时直接设置宽、高、帧数。接入 latent 后以其尺寸为准。选择 **input latent** 仍须连接 samples。
 
 **旧工作流可以直接使用。** 已保存的 Tela Runtime Settings、Tela Upscaler Options 和 Tela Ref2VA Frame Pins 保留原来的控件和接线，即使显示旧版标记也能继续运行。新建节点和本版模板使用新控件。API 调用方可以继续用原节点 ID，使用新控件时对应的 ID 为 `MieTelaRuntimeSettingsV2`、`MieTelaUpscalerOptionsV2` 和 `MieTelaRef2VAFramePinsV2`。
 

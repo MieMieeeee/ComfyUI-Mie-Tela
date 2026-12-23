@@ -1,0 +1,810 @@
+{
+  "id": "8b00bbc4-a407-461f-b20b-16161c91d5c1",
+  "revision": 0,
+  "last_node_id": 9,
+  "last_link_id": 7,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "SaveImage",
+      "pos": [
+        1900,
+        200
+      ],
+      "size": [
+        510,
+        58
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "Tela/ImageCanvas"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "Tela/ImageCanvas"
+      }
+    },
+    {
+      "id": 2,
+      "type": "MieTelaRuntimeSettingsV2",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        320,
+        274
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaRuntimeSettingsV2"
+      },
+      "inputs": [
+        {
+          "name": "vram_budget",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "vram_budget"
+          },
+          "link": null
+        },
+        {
+          "name": "attention_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "attention_mode"
+          },
+          "link": null
+        },
+        {
+          "name": "vae_tileshare",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "vae_tileshare"
+          },
+          "link": null
+        },
+        {
+          "name": "residency_policy",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "residency_policy"
+          },
+          "link": null
+        },
+        {
+          "name": "preload_codecs",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "preload_codecs"
+          },
+          "link": null
+        },
+        {
+          "name": "ram_budget",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "ram_budget"
+          },
+          "link": null
+        },
+        {
+          "name": "gpu_limit",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "gpu_limit"
+          },
+          "link": null
+        },
+        {
+          "name": "refiner_residency",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "refiner_residency"
+          },
+          "link": null
+        },
+        {
+          "name": "strict_fastpath",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "strict_fastpath"
+          },
+          "link": null
+        },
+        {
+          "name": "keep_comfy_models",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "keep_comfy_models"
+          },
+          "link": null
+        },
+        {
+          "name": "options",
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "widgets_values": [
+        "8gb",
+        "default",
+        false,
+        "Automatic",
+        "default",
+        "auto",
+        "default",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "vram_budget": "8gb",
+        "attention_mode": "default",
+        "vae_tileshare": false,
+        "residency_policy": "Automatic",
+        "preload_codecs": "default",
+        "ram_budget": "auto",
+        "gpu_limit": "default",
+        "refiner_residency": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "MieTelaH3ImageOptions",
+      "pos": [
+        770,
+        0
+      ],
+      "size": [
+        480,
+        174
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaH3ImageOptions"
+      },
+      "inputs": [
+        {
+          "name": "checkpoint",
+          "type": "COMBO",
+          "widget": {
+            "name": "checkpoint"
+          },
+          "link": null
+        },
+        {
+          "name": "text_encoder",
+          "type": "COMBO",
+          "widget": {
+            "name": "text_encoder"
+          },
+          "link": null
+        },
+        {
+          "name": "image_vae",
+          "type": "COMBO",
+          "widget": {
+            "name": "image_vae"
+          },
+          "link": null
+        },
+        {
+          "name": "video_vae",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "video_vae"
+          },
+          "link": null
+        },
+        {
+          "name": "lora_stack",
+          "shape": 7,
+          "type": "MIE_TELA_LORA_STACK",
+          "link": null
+        },
+        {
+          "name": "options",
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "link": 2
+        },
+        {
+          "name": "plato_key",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "plato_key"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "widgets_values": [
+        "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "qwen3vl_8b_int8_convrot.safetensors",
+        "minimax_h3_image_vae_fp16.safetensors",
+        "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
+        "qwen3vl_8b_to_h3_32b_ridge.safetensors"
+      ],
+      "widgets_values_named": {
+        "checkpoint": "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "text_encoder": "qwen3vl_8b_int8_convrot.safetensors",
+        "image_vae": "minimax_h3_image_vae_fp16.safetensors",
+        "video_vae": "MiniMax-H3\\minimax_h3_video_vae_int8_convrot.safetensors",
+        "plato_key": "qwen3vl_8b_to_h3_32b_ridge.safetensors"
+      }
+    },
+    {
+      "id": 4,
+      "type": "MieTelaImageV2",
+      "pos": [
+        1330,
+        200
+      ],
+      "size": [
+        480,
+        292
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaImageV2"
+      },
+      "inputs": [
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "link": 3
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": null
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": null
+        },
+        {
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "name": "sampler",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler"
+          },
+          "link": null
+        },
+        {
+          "name": "reference_images",
+          "type": "COMFY_AUTOGROW_V3",
+          "link": null
+        },
+        {
+          "label": "Add Reference Picture",
+          "name": "reference_images.ref_image_0",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "canvas",
+          "shape": 7,
+          "type": "MIE_TELA_H3_CANVAS",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "A cinematic still. Replace the central area with a bright red bouquet of flowers. Keep the surroundings unchanged.",
+        2048,
+        2048,
+        0,
+        42,
+        "fixed",
+        "lcm"
+      ],
+      "widgets_values_named": {
+        "prompt": "A cinematic still. Replace the central area with a bright red bouquet of flowers. Keep the surroundings unchanged.",
+        "width": 2048,
+        "height": 2048,
+        "steps": 0,
+        "seed": 42,
+        "control_after_generate": "fixed",
+        "sampler": "lcm"
+      }
+    },
+    {
+      "id": 5,
+      "type": "MieTelaPreviewSettings",
+      "pos": [
+        390,
+        0
+      ],
+      "size": [
+        310,
+        178
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaPreviewSettings"
+      },
+      "inputs": [
+        {
+          "name": "live_preview",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_preview"
+          },
+          "link": null
+        },
+        {
+          "name": "preview_interval",
+          "type": "FLOAT",
+          "widget": {
+            "name": "preview_interval"
+          },
+          "link": null
+        },
+        {
+          "name": "preview_size",
+          "type": "INT",
+          "widget": {
+            "name": "preview_size"
+          },
+          "link": null
+        },
+        {
+          "name": "preview_frames",
+          "type": "INT",
+          "widget": {
+            "name": "preview_frames"
+          },
+          "link": null
+        },
+        {
+          "name": "preview_fps",
+          "type": "INT",
+          "widget": {
+            "name": "preview_fps"
+          },
+          "link": null
+        },
+        {
+          "name": "preview_decoder",
+          "type": "COMBO",
+          "widget": {
+            "name": "preview_decoder"
+          },
+          "link": null
+        },
+        {
+          "name": "options",
+          "shape": 7,
+          "type": "MIE_TELA_OPTIONS",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "options",
+          "type": "MIE_TELA_OPTIONS",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        true,
+        1,
+        512,
+        1,
+        12,
+        "Latent2RGB"
+      ],
+      "widgets_values_named": {
+        "live_preview": true,
+        "preview_interval": 1,
+        "preview_size": 512,
+        "preview_frames": 1,
+        "preview_fps": 12,
+        "preview_decoder": "Latent2RGB"
+      }
+    },
+    {
+      "id": 6,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        430
+      ],
+      "size": [
+        350,
+        314
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "inputs": [
+        {
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "links": [
+            7
+          ]
+        }
+      ],
+      "widgets_values": [
+        "canvas.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "canvas.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 7,
+      "type": "MieTelaH3Canvas",
+      "pos": [
+        770,
+        440
+      ],
+      "size": [
+        480,
+        222
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {
+        "Node name for S&R": "MieTelaH3Canvas"
+      },
+      "inputs": [
+        {
+          "name": "source",
+          "type": "VIDEO,IMAGE",
+          "link": 6
+        },
+        {
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        },
+        {
+          "name": "diff_diffusion",
+          "type": "COMBO",
+          "widget": {
+            "name": "diff_diffusion"
+          },
+          "link": null
+        },
+        {
+          "name": "facefix",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "facefix"
+          },
+          "link": null
+        },
+        {
+          "name": "invert",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "invert"
+          },
+          "link": null
+        },
+        {
+          "name": "grow",
+          "type": "INT",
+          "widget": {
+            "name": "grow"
+          },
+          "link": null
+        },
+        {
+          "name": "feather",
+          "type": "INT",
+          "widget": {
+            "name": "feather"
+          },
+          "link": null
+        },
+        {
+          "name": "mask",
+          "shape": 7,
+          "type": "MASK",
+          "link": 7
+        },
+        {
+          "name": "frame_policy",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "frame_policy"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "canvas",
+          "type": "MIE_TELA_H3_CANVAS",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        0.65,
+        "auto",
+        false,
+        false,
+        0,
+        2,
+        "Strict"
+      ],
+      "widgets_values_named": {
+        "denoise": 0.65,
+        "diff_diffusion": "auto",
+        "facefix": false,
+        "invert": false,
+        "grow": 0,
+        "feather": 2,
+        "frame_policy": "Strict"
+      }
+    },
+    {
+      "id": 8,
+      "type": "MarkdownNote",
+      "pos": [
+        385,
+        435
+      ],
+      "size": [
+        340,
+        395
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "使用说明 · Instructions",
+      "widgets_values": [
+        "**中文** 用 Load Image 的遮罩编辑器涂出花束区域。保留原图和遮罩相同的尺寸，宽高须为 32 的倍数。断开 MASK 可编辑整图。\n\n**English** Paint a bouquet area in the Load Image mask editor. Keep the image and mask aligned, with both dimensions divisible by 32. Disconnect MASK for a full edit."
+      ],
+      "widgets_values_named": {
+        "text": "**中文** 用 Load Image 的遮罩编辑器涂出花束区域。保留原图和遮罩相同的尺寸，宽高须为 32 的倍数。断开 MASK 可编辑整图。\n\n**English** Paint a bouquet area in the Load Image mask editor. Keep the image and mask aligned, with both dimensions divisible by 32. Disconnect MASK for a full edit."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 9,
+      "type": "MarkdownNote",
+      "pos": [
+        1330,
+        720
+      ],
+      "size": [
+        475,
+        320
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "showAdvanced": null,
+      "properties": {},
+      "inputs": [],
+      "outputs": [],
+      "title": "使用说明 · Instructions",
+      "widgets_values": [
+        "**中文** 画布决定尺寸。只调 Canvas 的 denoise。FaceFix 使用覆盖整段遮罩的固定裁切框。\n\n**English** Canvas sets the size. Adjust denoise on Canvas. FaceFix uses one crop around the mask across all frames."
+      ],
+      "widgets_values_named": {
+        "text": "**中文** 画布决定尺寸。只调 Canvas 的 denoise。FaceFix 使用覆盖整段遮罩的固定裁切框。\n\n**English** Canvas sets the size. Adjust denoise on Canvas. FaceFix uses one crop around the mask across all frames."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [
+      1,
+      4,
+      0,
+      1,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      5,
+      0,
+      3,
+      5,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      4,
+      7,
+      0,
+      4,
+      9,
+      "MIE_TELA_H3_CANVAS"
+    ],
+    [
+      5,
+      2,
+      0,
+      5,
+      6,
+      "MIE_TELA_OPTIONS"
+    ],
+    [
+      6,
+      6,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      6,
+      1,
+      7,
+      7,
+      "MASK"
+    ]
+  ],
+  "floatingLinks": null,
+  "groups": [],
+  "definitions": null,
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.48,
+      "offset": [
+        100,
+        300
+      ]
+    }
+  },
+  "version": 0.4
+}

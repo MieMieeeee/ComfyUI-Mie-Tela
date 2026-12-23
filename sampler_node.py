@@ -472,7 +472,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
               step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
-              include_guide_audio=None, plato_key=None, keep_comfy_models=False):
+              include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -570,7 +570,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     validate_reference_inputs(model_type, primary_picture=reference_image is not None,
                               extra_picture_count=len(extra), guide=reference_video is not None,
                               audio=bool(audio_references), has_frame_lock=locked or bool(frame_pins),
-                              has_refmod=bool(refmod_entries))
+                              has_refmod=bool(refmod_entries), has_canvas=canvas is not None)
     if last_frame is not None and model_type != "FL2VA":
         raise ValueError("The last frame socket is for FL2VA. Use Reference Pictures in Ref2VA.")
     if isinstance(reference_video, torch.Tensor):
@@ -604,6 +604,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         precision = ".9g" if explicit_schedule else ".8g"
         knots = ",".join(format(sigma, precision) for sigma in schedule.tolist())
         audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio)
+        if canvas is not None and canvas.valid != frames and source_audio is not None:
+            audio_input = fit_audio_to_frames(source_audio, frames)
         # The single sound slot replaces guide audio. Use the ABI 5 reference array
         # even for one voice when the user explicitly wants both tracks.
         separate_clips = len(audio_references) > 1 or (
@@ -643,8 +645,13 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
             host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
-            return_audio_latent=return_images, keep_comfy_models=bool(keep_comfy_models),
+            return_audio_latent=return_images and canvas is None, keep_comfy_models=bool(keep_comfy_models),
+            **({"canvas": canvas} if canvas is not None else {}),
         )
+        if canvas is not None:
+            msg = "H3 Canvas composites pixels after decoding. Use images for the complete result."
+            return io.NodeOutput(ExecutionBlocker(msg), trim_decoded_audio(audio, canvas.valid),
+                                 images, ExecutionBlocker(msg))
         generated_audio = latent.pop("generated_audio", None)
         return sampler_outputs(latent, audio, video_vae, return_images=return_images, images=images,
                                audio_vae=audio_vae, audio_latent=generated_audio,

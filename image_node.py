@@ -67,15 +67,20 @@ def image_options(*, checkpoint, text_encoder, image_vae, steps, sampler, vram_b
 
 
 def image_command(*, executable, prompt_file, output, width, height, seed,
-                  reference_images=(), video_vae=None, runtime_args=(), **model) -> list[str]:
+                  reference_images=(), video_vae=None, runtime_args=(), canvas_options=None, **model) -> list[str]:
     if width <= 0 or height <= 0 or width % 32 or height % 32:
         raise ValueError("Width and height must be positive multiples of 32.")
-    options = image_options(**model, video_vae=video_vae if reference_images else None)
+    options = image_options(**model, video_vae=video_vae if reference_images or canvas_options else None)
+    edit = []
+    for key, value in (canvas_options or {}).items():
+        edit.append("--" + key)
+        if key != "facefix":
+            edit.append(value)
     return [
         str(executable), "render", *(v for k, val in options for v in ("--" + k, val)),
         "--prompt", f"@{prompt_file}", "--width", str(width), "--height", str(height),
         "--seed", str(seed), *([] if "--cfg" in runtime_args else ["--cfg", "1.0"]),
-        "--preview", "off", *runtime_args, "-o", str(output),
+        "--preview", "off", *runtime_args, *edit, "-o", str(output),
         *(v for picture in reference_images for v in ("--ref", str(picture))),
     ]
 
@@ -96,7 +101,9 @@ def still_job(library, tokenizer, settings, pictures, prompt, width, height, see
     # unknown keys, and a PNG has no codec, so a chain the CLI accepts must not fail on the worker.
     for key in ("video-codec", "video-preset"):
         values.pop(key, None)
-    options = [*image_options(**model), ("tokenizer", str(tokenizer)), *values.items()]
+    model = dict(model)
+    edit = model.pop("canvas_options", {})
+    options = [*image_options(**model), ("tokenizer", str(tokenizer)), *values.items(), *edit.items()]
     job = {
         "library": str(library), "image_options": [f"{k}={v}" for k, v in options],
         "prompt": prompt, "negative_prompt": negative, "cfg": cfg,
@@ -238,7 +245,11 @@ class TelaImage(TelaRuntimeNode):
     @classmethod
     def execute(cls, checkpoint, text_encoder, image_vae, prompt, width, height,
                 steps, seed, sampler, vram_budget, lora_stack=None,
-                reference_images=None, video_vae="auto", runtime_options=None, plato_key="none") -> io.NodeOutput:
+                reference_images=None, video_vae="auto", runtime_options=None, plato_key="none", canvas=None) -> io.NodeOutput:
+        if canvas is not None:
+            width, height, frames = canvas.size
+            if frames != 1:
+                raise ValueError("H3 Image needs one canvas image. Use a video sampler for batches.")
         if checkpoint == MISSING_IMAGE_CHECKPOINT:
             raise ValueError(MISSING_IMAGE_CHECKPOINT)
         if text_encoder in (SELECT_ENCODER, "auto", ""):
@@ -255,7 +266,7 @@ class TelaImage(TelaRuntimeNode):
         vae_path = Path(folder_paths.get_full_path_or_raise("vae", image_vae)).resolve()
         references = ordered_reference_pictures(reference_images)
         video_path = None
-        if references and video_vae not in (None, "", "auto"):
+        if (references or canvas is not None) and video_vae not in (None, "", "auto"):
             video_path = Path(folder_paths.get_full_path_or_raise("vae", video_vae)).resolve()
 
         task = allocate_comfy_task_directory("mie-tela-image-")
@@ -268,6 +279,8 @@ class TelaImage(TelaRuntimeNode):
             model = dict(checkpoint=checkpoint_path, text_encoder=encoder_path, image_vae=vae_path,
                          video_vae=video_path, steps=steps, sampler=sampler, vram_budget=vram_budget,
                          extra_loras=tuple(lora_stack or ()), plato_key=key_path)
+            if canvas is not None:
+                model["canvas_options"] = canvas.options(work)
             try:
                 # The V2 wrapper always passes runtime_options (an empty dict when no Tela Runtime Settings
                 # is chained); Model Residency then defaults to Automatic as for the video samplers. The
@@ -275,6 +288,11 @@ class TelaImage(TelaRuntimeNode):
                 native = runtime_options is not None and render_still_natively(
                     executable, work, output, settings, pictures, prompt, width, height, seed, model)
                 if not native:
+                    # Native worker runs inside work, while the CLI runs one level above it.
+                    for key in ("canvas", "mask"):
+                        edit = model.get("canvas_options", {})
+                        if key in edit:
+                            edit[key] = str(work.relative_to(task) / edit[key])
                     prompt_file = work / "prompt.txt"
                     prompt_file.write_text(prompt, encoding="utf-8")
                     command = image_command(

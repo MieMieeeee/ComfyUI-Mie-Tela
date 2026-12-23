@@ -181,7 +181,7 @@ class RuntimeNodeTest(unittest.TestCase):
             "TelaIdeogramImageV2", "TelaH3ImageV2", "TelaViggleRemakeV2", "TelaImageUpscalerV2", "TelaVideoUpscalerV2",
             "TelaFL2VASampler", "TelaRef2VASampler", "TelaCheckRuntime", "TelaAddLoRA",
             "TelaRender", "TelaH3Sampler", "TelaPikaLatent", "TelaRefineLatent", "TelaImage",
-            "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models",
+            "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models", "TelaH3Canvas",
             "TelaRuntimeSettings", "TelaWindowSettings", "TelaPreviewSettings", "TelaGuidanceSettings", "TelaSpectralSettings",
             "TelaFL2VAReferences", "TelaRef2VAReferencesV2", "TelaRefModOptions", "TelaCreateRefMod",
             "TelaStepCacheSettings", "TelaIdeogramCanvasV2", "TelaRefVSRSettings", "TelaRefVSRVideo", "TelaVideoEncodingOptions",

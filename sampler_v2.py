@@ -4,6 +4,7 @@ import folder_paths
 import torch
 import torch.nn.functional as F
 from comfy_api.latest import io
+from .h3_canvas import CanvasInput, empty_samples, geometry
 
 from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, SAME_SIZE_REFINE, TAEH3_NAME
 from .nodes import TelaLoRAStack, TelaRuntimeNode, plato_key_input, ref2va_inputs
@@ -23,7 +24,7 @@ Ref2VAFramePins = io.Custom("MIE_TELA_REF2VA_FRAME_PINS")
 
 CATEGORY = "Mie/Tela"
 SETTINGS = f"{CATEGORY}/Settings"
-DEFAULT_SAMPLING = dict(start_from="empty latent", sampler="euler", steps=6, denoise=1.0, seed=66)
+DEFAULT_SAMPLING = dict(start_from="empty latent", sampler="euler", steps=6, denoise=1.0, seed=66, scheduler="default")
 
 
 class TelaH3Models(io.ComfyNode):
@@ -427,13 +428,17 @@ class TelaFL2VAReferences(io.ComfyNode):
                 io.Image.Input("first_frame", optional=True, display_name="First Frame"),
                 io.Image.Input("last_frame", optional=True, display_name="Last Frame"),
                 io.Audio.Input("source_audio", optional=True, display_name="Keep Audio"),
+                CanvasInput.Input("canvas", optional=True),
             ],
             outputs=[FL2VAReferences.Output("references")],
         )
 
     @classmethod
-    def execute(cls, first_frame=None, last_frame=None, source_audio=None):
-        return io.NodeOutput(dict(reference_image=first_frame, last_frame=last_frame, source_audio=source_audio))
+    def execute(cls, first_frame=None, last_frame=None, source_audio=None, canvas=None):
+        refs = dict(reference_image=first_frame, last_frame=last_frame, source_audio=source_audio)
+        if canvas is not None:
+            refs["canvas"] = canvas
+        return io.NodeOutput(refs)
 
 
 class TelaPrepareContinuation(io.ComfyNode):
@@ -637,6 +642,7 @@ class TelaRef2VAReferencesV2(TelaRef2VAReferences):
         schema.node_id = "MieTelaRef2VAReferencesV2"
         schema.display_name = "Tela Ref2VA References V2 🐑"
         schema.is_deprecated = False
+        schema.inputs.append(CanvasInput.Input("canvas", optional=True))
         schema.inputs.insert(0, io.Combo.Input(
             "video_audio", display_name="Video Audio", options=["Ignore", "Include"], default="Ignore",
             socketless=True, tooltip="Ignore uses only video frames. Include puts the guide soundtrack, if present, "
@@ -661,16 +667,17 @@ class TelaSamplerV2(TelaRuntimeNode):
             inputs=[
                 TelaModel.Input("model"),
                 io.String.Input("prompt", force_input=True),
-                io.Latent.Input("samples", display_name="H3 Latent"),
+                # V3 sorts required inputs before optional ones. Preserve legacy slots 2–14.
+                io.Latent.Input("samples", display_name="H3 Latent", optional=True),
+                io.Combo.Input("start_from", display_name="Start From", options=["empty latent", "input latent"], optional=True),
+                io.Int.Input("seed", default=66, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True, optional=True),
+                io.Int.Input("steps", default=6, min=1, max=100, optional=True,
+                             tooltip="Native M+N uses low_res_steps + high_res_steps instead. Pika requires six in total."),
+                io.Combo.Input("sampler", options=["euler", "lcm", "pika_6", "piflow"], optional=True),
+                io.Combo.Input("scheduler", options=["default", *samplers.SCHEDULER_NAMES], optional=True),
+                io.Float.Input("denoise", default=1.0, min=0.0, max=1.0, step=0.01, optional=True),
                 cls.reference_type.Input("references", optional=True),
                 TelaOptions.Input("options", optional=True, tooltip="Connect runtime, native upscale, window or preview settings."),
-                io.Combo.Input("start_from", display_name="Start From", options=["empty latent", "input latent"]),
-                io.Int.Input("seed", default=66, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True),
-                io.Int.Input("steps", default=6, min=1, max=100,
-                             tooltip="Native M+N uses low_res_steps + high_res_steps instead. Pika requires six in total."),
-                io.Combo.Input("sampler", options=["euler", "lcm", "pika_6", "piflow"]),
-                io.Combo.Input("scheduler", options=["default", *samplers.SCHEDULER_NAMES]),
-                io.Float.Input("denoise", default=1.0, min=0.0, max=1.0, step=0.01),
                 io.Float.Input("video_shift", display_name="Video Shift", default=12.0, min=1.0, max=24.0, step=0.1,
                                optional=True, advanced=True),
                 io.Float.Input("audio_shift", display_name="Audio Shift", default=AUDIO_SHIFT, min=0.1, max=24.0, step=0.1,
@@ -678,15 +685,35 @@ class TelaSamplerV2(TelaRuntimeNode):
                 io.Sigmas.Input("sigmas", display_name="Sigmas", optional=True, tooltip="Overrides scheduler and step count."),
                 io.Sampler.Input("sampler_override", display_name="Sampler Override", optional=True,
                                  tooltip="Connect KSamplerSelect set to Euler, LCM or res_multistep."),
+                io.Int.Input("width", optional=True, default=960, min=32, max=16384, step=32),
+                io.Int.Input("height", optional=True, default=544, min=32, max=16384, step=32),
+                io.Int.Input("length", optional=True, default=124, min=5, max=3600, step=17,
+                             tooltip="Frames at 24 fps. A connected latent or Canvas supplies the size and length."),
             ],
             outputs=sampler_output_ports(include_images=True),
         )
 
     @classmethod
-    def execute(cls, model, prompt, samples, references=None, options=None, **sampling):
+    def execute(cls, model, prompt, samples=None, references=None, options=None,
+                width=960, height=544, length=124, **sampling):
         if options and "media" in options:
             raise ValueError("Connect Runtime Settings before the image, upscaler or Viggle options branch to this H3 sampler.")
         settings = {**(options or {}), **DEFAULT_SAMPLING, **sampling}
+        canvas = (references or {}).get("canvas")
+        if settings["start_from"] == "input latent":
+            if samples is None:
+                raise ValueError("Connect H3 Latent for input latent.")
+            if canvas is not None:
+                raise ValueError("Replay cannot take a pixel Canvas. Choose empty latent for Canvas editing.")
+        elif samples is None:
+            size = canvas.size if canvas is not None else (width, height, length)
+            samples = empty_samples(geometry(*size))
+        if canvas is not None:
+            actual = video_geometry(split_latents(samples)[0])
+            if actual != canvas.size:
+                raise ValueError(f"Canvas {canvas.size} ({canvas.valid} source frames) conflicts with latent {actual}.")
+            if settings["denoise"] != 1.0:
+                raise ValueError("Set sampler denoise to 1 and adjust the starting sigma on Tela H3 Canvas.")
         return sample_h3(model_type=cls.mode, prompt=prompt, samples=samples,
                          strict_runtime_options=True,
                          **model, **(references or {}), **settings)

@@ -14,6 +14,46 @@ import latent_worker
 
 
 class TelaLatentTest(unittest.TestCase):
+    def test_canvas_uses_full_rgb_and_pcm_instead_of_crop_latent(self):
+        w = latent_worker
+        session, lib = Mock(), Mock()
+        session.load.return_value = lib, 5, w.InputsV5
+        spec = w.OutputSpec(fps=24, family=b"h3", latent_c=24)
+        frames = np.arange(5 * 32 * 64 * 3, dtype=np.uint8)
+        pcm = np.arange(12, dtype=np.float32).reshape(6, 2)
+        result = w.Outputs(frames=frames.ctypes.data_as(w.RGB), frame_count=5, width=64, height=32,
+                           audio=pcm.ctypes.data_as(w.PCM), audio_samples=6, audio_rate=32000,
+                           latent_floats=17)
+
+        def copy_to(ptr, obj):
+            w.c.memmove(ptr, w.c.byref(obj), w.c.sizeof(obj))
+            return 0
+
+        lib.h3_get_output_spec.side_effect = lambda engine, ptr: copy_to(ptr, spec)
+        lib.h3_render.side_effect = lambda engine, inputs, ptr: copy_to(ptr, result)
+        job = dict(library="tela.dll", checkpoint="h3", text_encoder="text", video_vae="video",
+                   audio_vae="audio", tokenizer="tok", vram_budget="auto", sampler="euler", knots="1,0",
+                   loras=[], prompt="p", seed=1, references=[], width=64, height=32, frames=5,
+                   preview=False, pixel_canvas=True, host_options={"canvas": "in.mkv", "facefix": "on"})
+        with tempfile.TemporaryDirectory() as d, patch.object(w, "video_shape", side_effect=AssertionError):
+            output = pathlib.Path(d) / "canvas.npz"
+            w.render(job, str(output), session)
+            expected_frames, expected_pcm = frames.tobytes(), pcm.copy()
+            frames.fill(0)
+            pcm.fill(0)
+            self.assertEqual(output.with_suffix(".rgb").read_bytes(), expected_frames)
+            with np.load(output) as data:
+                self.assertEqual(set(data.files), {"audio", "audio_rate"})
+                np.testing.assert_array_equal(data["audio"], expected_pcm)
+                self.assertEqual(data["audio_rate"], 32000)
+            for field in ("width", "height", "frame_count", "audio_samples", "audio_rate", "frames", "audio"):
+                with self.subTest(field=field):
+                    original = w.Outputs.from_buffer_copy(result)
+                    setattr(result, field, None if field in ("frames", "audio") else 0)
+                    with self.assertRaisesRegex(RuntimeError, "composited canvas|no audio"):
+                        w.render(job, str(output), session)
+                    result = original
+
     def test_image_preview_accepts_zero_fps_and_saves_only_the_final_rgb(self):
         from PIL import Image
 

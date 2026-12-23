@@ -2,6 +2,7 @@ from comfy_api.latest import ComfyExtension
 
 from .color_nodes import TelaColorMatch, TelaH3Soft
 from .image_node import TelaImage
+from .h3_canvas import TelaH3Canvas
 from .ideogram_node import TelaIdeogramImage
 from .upscaler import TelaImageUpscaler, TelaVideoUpscaler
 from .viggle_node import TelaViggleRemake
@@ -51,7 +52,7 @@ class TelaExtension(ComfyExtension):
     async def get_node_list(self):
         return [TelaFL2VASampler, TelaRef2VASampler, TelaCheckRuntime, TelaAddLoRA,
                 TelaRender, TelaH3Sampler, TelaPikaLatent, TelaRefineLatent, TelaImage,
-                TelaFL2VASamplerV2, TelaRef2VASamplerV2, TelaH3Models,
+                TelaFL2VASamplerV2, TelaRef2VASamplerV2, TelaH3Models, TelaH3Canvas,
                 TelaRuntimeSettingsV2, TelaUpscalerOptionsV2, TelaRef2VAFramePinsV2,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
                 TelaFL2VAReferences, TelaRefModOptions, TelaCreateRefMod,

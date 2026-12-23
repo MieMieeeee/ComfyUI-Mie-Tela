@@ -161,6 +161,8 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
                    continuation_model=None, original_audio=None, continuation_mode="video_only",
                    drift_control="off", anchor_latent=None, anchor_strength=0.25, **sampling):
     """Return an untrimmed segment. The caller owns ordering, storage and timeline cuts."""
+    if (references or {}).get("canvas") is not None:
+        raise ValueError("Pixel Canvas returns composited images. Connect it to a V2 sampler, not Segment Sampler.")
     frames = _preflight(samples, start_from, previous, history_frames, continuation_model,
                         original_audio, references)
     if continuation_mode not in CONTINUATION_MODES:
