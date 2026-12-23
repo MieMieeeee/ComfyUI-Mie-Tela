@@ -1044,5 +1044,107 @@ class SamplerNodeTest(unittest.TestCase):
                 self.assertIn(str(output), logs.output[0])
 
 
+class ReblockReuseTest(unittest.TestCase):
+    def test_window_settings_append_the_control_and_store_only_a_choice(self):
+        v2 = load_plugin_module("sampler_v2")
+        inputs = v2.TelaWindowSettings.define_schema().inputs
+        self.assertEqual([port["id"] for port in inputs], [
+            "force_single_pass", "window_blend", "window_frames", "window_overlap", "warmup_steps", "carry_frames",
+            "window_rope", "options", "reblock_reuse"])
+        reblock = inputs[-1]
+        self.assertEqual(reblock["options"], ["default", "on", "off"])
+        self.assertEqual(reblock["default"], "default")
+        self.assertTrue(reblock["optional"] and reblock["socketless"] and reblock["advanced"])
+        saved = v2.TelaWindowSettings.execute(window_frames=124).args[0]
+        self.assertEqual(saved["window_settings"], dict(window_frames=124, window_overlap=0, window_blend="auto",
+                                                        window_rope="local"))
+        self.assertEqual(v2.TelaWindowSettings.execute(window_frames=124, reblock_reuse="default").args[0], saved)
+        for mode in ("on", "off"):
+            chosen = v2.TelaWindowSettings.execute(window_frames=124, reblock_reuse=mode).args[0]
+            self.assertEqual(chosen["window_settings"], {**saved["window_settings"], "reblock_reuse": mode})
+        with self.assertRaisesRegex(ValueError, "Reblock Reuse must be one of default, on, off, got 'auto'"):
+            v2.TelaWindowSettings.execute(reblock_reuse="auto")
+
+    def test_window_choices_reach_tela_unchanged_with_its_own_error(self):
+        v2 = load_plugin_module("sampler_v2")
+        latent_worker = load_plugin_module("latent_worker")
+        install = load_plugin_module("install")
+        error = RuntimeError("original Tela diagnostic")
+        jobs = []
+
+        def render(_executable, _library, config, *_args, **_kwargs):
+            jobs.append(json.loads(config.read_text(encoding="utf-8")))
+            raise error
+
+        # Tela rejects samplers with history in blended windows and names the fix itself.
+        args = ("base", "prompt", (320, 192, 243), 1, "auto", "res_multistep", "1,.75,.5,.25,0", [], [], None, None)
+        windows = v2.TelaWindowSettings.execute(window_frames=124, window_overlap=39, window_blend="average",
+                                                reblock_reuse="off").args[0]
+        with tempfile.TemporaryDirectory() as temp:
+            exe = pathlib.Path(temp) / "bin" / "tela"
+            tokenizer = pathlib.Path(temp) / "assets" / "qwen2-tokenizer"
+            tokenizer.mkdir(parents=True)
+            (tokenizer / "vocab.json").write_text("{}", encoding="utf-8")
+            for version in ("0.5.25", "0.5.26"):
+                with (self.subTest(version=version),
+                      patch.object(latent_node, "find_executable", return_value=exe),
+                      patch.object(latent_node, "find_h3_library", return_value=exe),
+                      patch.object(latent_node, "executable_features", return_value=install.runtime_features(version, 5)),
+                      patch.object(latent_node.folder_paths, "get_temp_directory", return_value=temp),
+                      patch.object(latent_node.folder_paths, "get_full_path_or_raise", return_value=str(exe)),
+                      patch.object(latent_node, "resolve_weight", return_value=exe),
+                      patch.object(latent_node, "try_resident_task", side_effect=render) as resident,
+                      patch.object(latent_node, "run_output_process") as retry):
+                    with self.assertRaises(RuntimeError) as caught:
+                        latent_node.generate_latent(*args, **windows)
+                    self.assertIs(caught.exception, error)
+                    resident.assert_called_once()
+                    retry.assert_not_called()
+                    self.assertLessEqual({"sampler=res_multistep", "window-frames=124", "window-overlap=39",
+                                          "window-blend=average", "spark-reblock-reuse=off"},
+                                         set(latent_worker.generation_options(jobs.pop(), 5)))
+
+    def test_cli_renders_send_the_choice(self):
+        v2 = load_plugin_module("sampler_v2")
+        media = load_plugin_module("cli_media")
+        install = load_plugin_module("install")
+
+        def arguments(**changes):
+            windows = v2.TelaWindowSettings.execute(window_frames=56, window_overlap=8, **changes).args[0]
+            return media.runtime_args(windows, h3=True, frames=124)
+
+        with patch.object(media, "find_executable", return_value=pathlib.Path(__file__)) as executable:
+            untouched = arguments()
+            self.assertNotIn("--spark-reblock-reuse", untouched)
+            executable.assert_not_called()
+            with patch.object(latent_node, "executable_features", return_value=install.runtime_features("0.5.20", 5)):
+                for mode in ("on", "off"):
+                    self.assertEqual(arguments(reblock_reuse=mode), [*untouched, "--spark-reblock-reuse", mode])
+                    self.assertEqual(arguments(force_single_pass=True, reblock_reuse=mode),
+                                     ["--window-frames", "124", "--spark-reblock-reuse", mode])
+            with (patch.object(latent_node, "executable_features", return_value=install.runtime_features("0.5.19", 5)),
+                  self.assertRaisesRegex(ValueError, "Reblock Reuse requires Tela v0.5.20 or newer. Open Tela Check Runtime")):
+                arguments(reblock_reuse="on")
+
+    def test_samplers_ask_for_an_upgrade_on_an_older_runtime(self):
+        install = load_plugin_module("install")
+        args = ("base", "prompt", (320, 192, 243), 1, "auto", "lcm", "1,.75,.5,.25,0", [], [], None, None)
+        windows = dict(window_frames=124, window_overlap=39, window_blend="pin", window_rope="local")
+        with (patch.object(latent_node, "find_executable", return_value=pathlib.Path(__file__)),
+              patch.object(latent_node, "find_h3_library", side_effect=KeyError("past the gate"))):
+            with (patch.object(latent_node, "executable_features", return_value=install.runtime_features("0.5.19", 5)),
+                  self.assertRaisesRegex(ValueError, "Reblock Reuse requires Tela v0.5.20 or newer. Open Tela Check Runtime")):
+                latent_node.generate_latent(*args, window_settings=dict(windows, reblock_reuse="on"))
+            for version in ("0.5.20", "0.5.25", "0.5.26"):
+                with (self.subTest(version=version), self.assertRaises(KeyError),
+                      patch.object(latent_node, "executable_features", return_value=install.runtime_features(version, 5))):
+                    latent_node.generate_latent(*args, window_settings=dict(windows, reblock_reuse="off"))
+            # Untouched settings never read the runtime features.
+            for untouched in (windows, None):
+                with (self.assertRaises(KeyError),
+                      patch.object(latent_node, "executable_features", side_effect=AssertionError("probed"))):
+                    latent_node.generate_latent(*args, window_settings=untouched)
+
+
 if __name__ == "__main__":
     unittest.main()

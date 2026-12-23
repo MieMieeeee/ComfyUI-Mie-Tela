@@ -6,7 +6,7 @@ import torch.nn.functional as F
 from comfy_api.latest import io
 from .h3_canvas import CanvasInput, empty_samples, geometry
 
-from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, SAME_SIZE_REFINE, TAEH3_NAME
+from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, REBLOCK_REUSE_MODES, SAME_SIZE_REFINE, TAEH3_NAME
 from .nodes import TelaLoRAStack, TelaRuntimeNode, plato_key_input, ref2va_inputs
 from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_latents, video_geometry
 from .residency import normalize_residency
@@ -314,11 +314,20 @@ class TelaWindowSettings(io.ComfyNode):
                          tooltip="0 uses the engine default. Applies to pin or to warmup with explicit Warm-up Steps."),
             io.Combo.Input("window_rope", display_name="Window RoPE", options=["local", "global"],
                            default="local", advanced=True),
+        ], extra_inputs=[
+            io.Combo.Input("reblock_reuse", display_name="Reblock Reuse", options=list(REBLOCK_REUSE_MODES),
+                           default="default", optional=True, socketless=True, advanced=True,
+                           tooltip="Tela's --spark-reblock-reuse for Attention spark, first pass only (Tela v0.5.20+). "
+                                   "on, Tela's default, reuses the block order of the previous sparse step; off "
+                                   "computes it at every step. Tela advises off for windowed renders with 4 steps or "
+                                   "fewer."),
         ])
 
     @classmethod
     def execute(cls, force_single_pass=False, window_blend="auto", window_frames=0, window_overlap=0,
-                warmup_steps=0, carry_frames=0, window_rope="local", options=None):
+                warmup_steps=0, carry_frames=0, window_rope="local", options=None, reblock_reuse="default"):
+        if reblock_reuse not in REBLOCK_REUSE_MODES:
+            raise ValueError(f"Reblock Reuse must be one of {', '.join(REBLOCK_REUSE_MODES)}, got {reblock_reuse!r}.")
         if not force_single_pass:
             if window_frames and window_overlap >= window_frames:
                 raise ValueError("Window Overlap must be smaller than Window Frames.")
@@ -333,6 +342,8 @@ class TelaWindowSettings(io.ComfyNode):
                         window_blend += f":{carry_frames}"
         windows = dict(window_frames=window_frames, window_overlap=window_overlap,
                        window_blend=window_blend, window_rope=window_rope)
+        if reblock_reuse != "default":
+            windows["reblock_reuse"] = reblock_reuse
         return io.NodeOutput({**(options or {}), "force_single_pass": force_single_pass, "window_settings": windows})
 
 

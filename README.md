@@ -31,6 +31,12 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Unreleased
+
+Unless an entry says otherwise, these features ran on Windows with an RTX 5080 (16 GB) and Tela v0.5.25 cu128, though not with every value of every control. The options they send were also checked against the v0.5.26 source.
+
+- **Reblock Reuse on Tela Window Settings.** This advanced control tunes Spark attention in the first pass of the H3 video samplers and in Viggle Remake. `default` sends nothing. `on`, which is also Tela's default, reuses the block order of the previous sparse step. `off` computes it at every step, as Tela advises for windowed renders with 4 steps or fewer. Requires Tela v0.5.20 or newer. Viggle Remake has not been run with it yet.
+
 ### Changes in 0.25.1 · H3 Canvas and FaceFix
 
 - **Tela H3 Canvas** edits selected regions in [images](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) and [videos](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json). Enable **FaceFix** to render a crop around your mask and blend it back into the source. See the [three-way denoise comparison](#facefix) and [wiring guide](#edit-pixels-with-h3-canvas).
@@ -367,7 +373,7 @@ These examples default to **Tela v0.5.25**. Restart ComfyUI after upgrading the 
 | **[Model residency](#model-residency)** | Reuse loaded model weights across video jobs, H3 Image V2 stills and between the first pass and refinement when their model configurations match and VRAM allows. Tela releases VRAM when ComfyUI needs it. The policy is saved with the workflow. | v0.5.19, v0.5.20, v0.5.22, v0.5.23, v0.5.24, v0.5.25 or v0.5.26 (ABI 5) and compatible ComfyUI memory management |
 | **Sampler, scheduler, and custom `SIGMAS`** | Select `euler`, `lcm`, `piflow`, or the `pika_6` preset on V2. Connect `KSamplerSelect` for `res_multistep`. With multiple windows, use `pin` for this sampler. | `res_multistep` requires v0.5.8 or newer approved runtime (ABI 5) |
 | **VRAM budget and Spark-H3 attention** | First pass and refinement. The default VRAM budget is `auto`. V2 offers presets and a `Custom` mode for values such as 7230 MB. | All approved runtimes |
-| **Window settings and Force Single Pass** | First pass. V2 exposes length, overlap, blend, RoPE, warm-up and carry. | Warm-up and custom carry require v0.5.1 or newer approved runtime (ABI 4 or 5) |
+| **Window settings and Force Single Pass** | First pass. V2 exposes length, overlap, blend, RoPE, warm-up, carry and Reblock Reuse. | Warm-up and custom carry require v0.5.1 or newer approved runtime (ABI 4 or 5). Reblock Reuse requires v0.5.20 or newer |
 | **Live Preview** | First pass. V2 exposes refresh interval, long edge, frame count, playback FPS and preview decoder. | v0.5.1 or newer approved runtime (ABI 4 or 5) |
 | **INT8 TileShare** | First-pass native video decoding. | v0.4.8 only (ABI 2) |
 
@@ -414,7 +420,7 @@ The screenshot shows **Runtime → Window → Preview → Options** on the first
 | **Tela Runtime Settings** | VRAM budget, attention, INT8 TileShare, model residency, codec preloading, system RAM budget and, under Advanced, Keep ComfyUI Models. |
 | **Tela Spectral Settings** | Connect automatic or fixed resolution scheduling to the H3 video or image node’s `options` input. |
 | **Tela Native Upscale Settings** | Connect to the V2 sampler’s `options` input to set the upscale model, scale, steps before and after upscaling, or refinement denoise. Output dimensions are rounded to multiples of 32. With Tela v0.5.26, `same_size` refines without upscaler weights, and `refine_steps` and `refine_sampler` override the refine pass. |
-| **Tela Window Settings** | First-pass window length, overlap, blend, RoPE, warm-up, carry and Force Single Pass. Length and overlap `0` let Tela choose. `warmup` and custom carry require Tela v0.5.1 or newer. Use `pin` with `res_multistep` when generating across multiple windows. |
+| **Tela Window Settings** | First-pass window length, overlap, blend, RoPE, warm-up, carry, Force Single Pass and Reblock Reuse. Length and overlap `0` let Tela choose. `warmup` and custom carry require Tela v0.5.1 or newer. Use `pin` with `res_multistep` when generating across multiple windows. **Reblock Reuse** applies to Spark attention: `on` reuses the block order of the previous sparse step, `off` computes it at every step. Small windows use dense attention and are not affected. |
 | **Tela Preview Settings** | Enable the first-pass preview to reveal its refresh interval, size, animation and decoder controls. Defaults to off. |
 
 ## Color matching and detail softening

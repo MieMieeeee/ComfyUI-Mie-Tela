@@ -81,6 +81,9 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertFalse(install.runtime_features("0.5.20", 4))
         self.assertIn("window_audio", install.runtime_features("0.5.19", 5))
         self.assertIn("native_upscale", install.runtime_features("0.5.20", 5))
+        # --spark-reblock-reuse (upstream #286) first shipped in v0.5.20.
+        self.assertIn("spark_reblock_reuse", install.runtime_features("0.5.20", 5))
+        self.assertNotIn("spark_reblock_reuse", install.runtime_features("0.5.19", 5))
         previous = install.runtime_features("0.5.22", 5)
         self.assertNotIn("spectral", previous)
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})

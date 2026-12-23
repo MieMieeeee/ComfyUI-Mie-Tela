@@ -640,5 +640,22 @@ class TelaLatentTest(unittest.TestCase):
             self.assertEqual(progress.update(7, 0, 36, 0, 50), (362, 362))
 
 
+class ReblockReuseTest(unittest.TestCase):
+    def test_reblock_reuse_is_sent_only_when_chosen(self):
+        windows = dict(window_frames=124, window_overlap=39, window_blend="pin", window_rope="local")
+        job = dict(checkpoint="h3", text_encoder="text", video_vae="video", audio_vae="audio", tokenizer="tokenizer",
+                   frames=243, vram_budget="auto", sampler="lcm", knots="1,.75,.5,.25,0", loras=[], spark="on",
+                   window_settings=windows)
+        for changes in ({}, {"force_single_pass": True}):
+            untouched = latent_worker.generation_options(dict(job, **changes), 5)
+            self.assertEqual([option for option in untouched if "reblock" in option], [])
+            for mode in ("on", "off"):
+                with self.subTest(mode=mode, **changes):
+                    options = latent_worker.generation_options(
+                        dict(job, **changes, window_settings=dict(windows, reblock_reuse=mode)), 5)
+                    after = untouched.index("spark=on") + 1
+                    self.assertEqual(options, [*untouched[:after], f"spark-reblock-reuse={mode}", *untouched[after:]])
+
+
 if __name__ == "__main__":
     unittest.main()

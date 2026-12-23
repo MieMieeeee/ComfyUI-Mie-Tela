@@ -11,6 +11,7 @@ from comfy_api.latest import io
 
 from .backend import (find_executable, prepare_vram_for_subprocess,
                       run_output_process, spectral_wire_options, tela_subprocess_env)
+from .latent_node import gate_reblock_reuse
 from .nodes import ordered_reference_pictures, save_reference
 from .sampler_node import ATTENTION_MODES, host_memory_options, parse_gpu_limit
 
@@ -74,6 +75,10 @@ def runtime_values(settings, *, h3=False, frames=None):
             for key in ("window_frames", "window_overlap", "window_blend", "window_rope"):
                 if key in windows:
                     opts[key.replace("_", "-")] = windows[key]
+        reblock_reuse = (settings.get("window_settings") or {}).get("reblock_reuse")
+        if reblock_reuse:
+            gate_reblock_reuse(find_executable(), settings["window_settings"])
+            opts["spark-reblock-reuse"] = reblock_reuse
     return opts
 
 

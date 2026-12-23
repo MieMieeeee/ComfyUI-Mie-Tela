@@ -483,6 +483,10 @@ def generation_window_options(job, abi):
             if settings.get(key, default) != default]
 
 
+# Reblock Reuse on Tela Window Settings. default sends nothing.
+REBLOCK_REUSE_MODES = ("default", "on", "off")
+
+
 # These modes finish the main schedule first; split modes (M+N) hand Tela the step counts instead of knots.
 REFINE_AFTER_FULL_SCHEDULE = ("denoise", "upscale_only", "refvsr", SAME_SIZE_REFINE)
 
@@ -564,6 +568,9 @@ def generation_options(job, abi=2):
     options.extend(generation_window_options(job, abi))
     if job.get("spark") is not None:
         options.append(f"spark={job['spark']}")
+    reblock_reuse = (job.get("window_settings") or {}).get("reblock_reuse")
+    if reblock_reuse:
+        options.append(f"spark-reblock-reuse={reblock_reuse}")
     for key in ("first_frame", "last_frame"):
         if job.get(key):
             options.append(f"{key.replace('_', '-')}={job[key]}")

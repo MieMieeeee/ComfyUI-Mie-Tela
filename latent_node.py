@@ -19,7 +19,9 @@ from .backend import (
     spectral_wire_options, temporary_inputs, validate_guide_frames, validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_worker import NATIVE_TAEH3, PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME, uses_refine_modifiers
+from .latent_worker import (
+    NATIVE_TAEH3, PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT, uses_refine_modifiers,
+)
 from .lora_modes import lora_arguments
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, VIDEO_VAE, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
@@ -130,6 +132,12 @@ def prepare_live_preview(executable, preview_file, preview_settings):
     return settings, preview, preview_media
 
 
+def gate_reblock_reuse(executable, window_settings):
+    """Ask for an upgrade when Reblock Reuse is set to on or off and the runtime has no such option."""
+    if (window_settings or {}).get("reblock_reuse") and "spark_reblock_reuse" not in executable_features(executable):
+        raise ValueError(f"Reblock Reuse requires Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
+
+
 def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
                     images, reference_video, reference_audio, first=None, last=None, *, preview=False,
                     video_shift=12.0, audio_mode="generate", text_encoder="auto", video_vae="auto", audio_vae="auto",
@@ -147,6 +155,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         if uses_refine_modifiers(native_upscale) and "latent_refine_modifiers" not in features:
             raise ValueError("Same-size refine, refine_steps and refine_sampler require Tela v0.5.26 or newer. "
                              "Use Update Tela → Import archive, or select a compatible local runtime.")
+    gate_reblock_reuse(executable, window_settings)
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
     if not (tokenizer / "vocab.json").is_file():
