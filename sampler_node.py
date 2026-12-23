@@ -524,6 +524,16 @@ def reference_picture_options(settings, reference_images, pictures, offset=0):
     return megapixels, prompt_refs
 
 
+def validate_controlnet(spec, *, start_from):
+    """Check what the plugin needs for a ControlNet render; Tela reports the settings it cannot combine with one."""
+    if start_from != "empty latent":
+        raise ValueError("Tela ControlNet Settings needs Start From set to empty latent. Connect it to the first-pass "
+                         "sampler only; refinement passes replay the latent without control.")
+    if not Path(spec["control"]).is_file():
+        raise ValueError("The control clip is missing, probably because ComfyUI's temp folder was cleared. "
+                         "Change a value on Tela ControlNet Settings so it runs again.")
+
+
 def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, steps, denoise, seed,
               vram_budget="auto", lora_stack=None, reference_image=None, last_frame=None, reference_images=None,
               reference_video=None, reference_audio=None, source_audio=None, video_shift=12.0,
@@ -541,7 +551,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None, audio_mode="auto",
               lock_start_s=0.0, lock_end_s=0.0, extend=None, picture_settings=None, cuda_graph="default",
               qkv_chunk="default", spark_tuning=None, reuse=None, attention_precision="default",
-              decoder_precision="default", text_quant="default", ref_tokens=None, ref_cache="default"):
+              decoder_precision="default", text_quant="default", ref_tokens=None, ref_cache="default",
+              controlnet=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -578,6 +589,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         if lock_start_s or lock_end_s:
             logger.info("[Mie-Tela] Lock Start and Lock End apply to generation; the input latent pass ignores them.")
     frame_pins = tuple(frame_pins or ())
+    if controlnet:
+        validate_controlnet(controlnet, start_from=start_from)
     if frame_pins:
         if model_type != "Ref2VA" or start_from != "empty latent":
             raise ValueError("Frame Pins require Ref2VA with Start From set to empty latent.")
@@ -745,7 +758,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
             return_audio_latent=return_images and canvas is None, keep_comfy_models=bool(keep_comfy_models), extend=extend,
-            **({"canvas": canvas} if canvas is not None else {}),
+            controlnet=controlnet, **({"canvas": canvas} if canvas is not None else {}),
         )
         if canvas is not None:
             msg = "H3 Canvas composites pixels after decoding. Use images for the complete result."

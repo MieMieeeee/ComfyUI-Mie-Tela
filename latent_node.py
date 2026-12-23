@@ -156,7 +156,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
                     cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None, extend=None,
-                    picture_megapixels=(), prompt_refs=()):
+                    picture_megapixels=(), prompt_refs=(), controlnet=None):
     executable = find_executable()
     if prompt_refs and "prompt_refs" not in executable_features(executable):
         raise ValueError(f"Prompt Only reference pictures require Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
@@ -170,6 +170,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                              "Use Update Tela → Import archive, or select a compatible local runtime.")
     if extend and "extend" not in executable_features(executable):
         raise ValueError(f"Tela Extend Settings requires Tela v0.5.22 or newer. {UPGRADE_TELA_HINT}")
+    if controlnet and "controlnet" not in executable_features(executable):
+        raise ValueError(f"Tela ControlNet Settings requires Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
     gate_reblock_reuse(executable, window_settings)
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
@@ -188,6 +190,10 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         if extend:
             media["extend"] = [{"clip": worker_file(spec["clip"], work),
                                 **{key: spec[key] for key in ("frames", "at", "include_audio", "soft")}} for spec in extend]
+        if controlnet:
+            media.update(controlnet_model=str(Path(controlnet["model"]).resolve()),
+                         control=worker_file(controlnet["control"], work),
+                         controlnet={key: controlnet[key] for key in ("strength", "start", "end")})
         if any(picture_megapixels):
             media["reference_megapixels"] = picture_megapixels
         if prompt_refs:

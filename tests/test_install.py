@@ -95,6 +95,9 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertIn("prompt_refs", install.runtime_features("0.5.20", 5))
         self.assertNotIn("prompt_refs", install.runtime_features("0.5.19", 5))
         self.assertIn("prompt_refs", install.runtime_features("0.5.26", 5))
+        # --controlnet shipped in v0.5.20 as well, so the recommended v0.5.25 has it.
+        self.assertIn("controlnet", install.runtime_features("0.5.20", 5))
+        self.assertNotIn("controlnet", install.runtime_features("0.5.19", 5))
         previous = install.runtime_features("0.5.22", 5)
         self.assertNotIn("spectral", previous)
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})

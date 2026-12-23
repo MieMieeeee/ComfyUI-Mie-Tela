@@ -40,6 +40,7 @@ Unless an entry says otherwise, these features ran on Windows with an RTX 5080 (
 - **Continue a clip with Tela Extend Settings.** The node cuts the tail or head of a VIDEO or IMAGE batch into a 24 fps anchor, and Tela's `--extend` locks it at an output frame of a V2 sampler's first pass. Locking the soundtrack and guiding instead of locking (`soft`) are optional. Chain nodes for several anchors. Requires Tela v0.5.22 or newer. `soft` together with native upscale has not been run on a GPU yet. Example: [Extend V2](example_workflows/Tela%20Extend%20V2.json).
 - **Size and Prompt Only for each reference picture.** **Tela Ref2VA References V2** shows **Size** (`auto`, `max`, or `custom` with **Megapixels**) and **Prompt Only** for every connected picture. `max` keeps up to 2048 px on the short edge. A prompt-only picture reaches the text encoder only, as a hint for mood, style or lighting, and requires Tela v0.5.20 or newer. The defaults work as before. Example: [Ref2VA Picture Settings V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json). [#24](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/24)
 - **Performance and precision options with Tela Tuning Settings.** The new settings node passes Tela's options for the CUDA Graph, QKV chunks, Spark tuning, block reuse, precision and reference tokens. Every control starts at `default`, which sends nothing. Tela checks the values against the GPU, the LoRAs and the windows. See [Performance and precision tuning](#performance-and-precision-tuning).
+- **Structure control with Tela ControlNet Settings.** Make a V2 sampler's first pass follow a depth, pose or Canny clip or image. Choose an H3 ControlNet from `models/model_patches`, set its strength and the share of the schedule where it acts, and chain the node into `options`. It sends Tela's `--controlnet` and `--control`. Requires Tela v0.5.20 or newer. On a GPU it has run only with an untrained stand-in weight, so its effect on the picture is not checked yet. Example: [ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json). [#26](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/26)
 
 ### Changes in 0.25.1 · H3 Canvas and FaceFix
 
@@ -283,6 +284,7 @@ Except in H3 Image Canvas V2 and Ref2VA Picture Settings V2, each image loaded i
 | Use CFG, a negative prompt and skip-layer guidance | [Guidance Settings V2](example_workflows/Tela%20Guidance%20Settings%20V2.json) | Base model, 20 Euler steps, CFG 3 and zero-star. |
 | Animate a still or set the first and last frames | [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) | Use the same text-to-video workflow. Connect an image to **First Frame** on **Tela FL2VA References**. Connect a second image to **Last Frame** to specify the ending. |
 | Generate video with multiple references | Ref2VA [V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) · [V1](example_workflows/Tela%20Ref2VA%20Sampler.json) | The example connects two images, a guide video and a soundtrack through **Keep Audio**. Replace the media, disconnect unused inputs and update the reference numbers in the prompt. |
+| Follow a depth or pose clip | [ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json) | Put an H3 ControlNet in `models/model_patches` and connect the control clip to Tela ControlNet Settings. The example controls the whole schedule at strength 1. |
 
 **Upscaling a single clip**
 
@@ -384,6 +386,7 @@ These examples default to **Tela v0.5.25**. Restart ComfyUI after upgrading the 
 | **Window settings and Force Single Pass** | First pass. V2 exposes length, overlap, blend, RoPE, warm-up, carry and Reblock Reuse. | Warm-up and custom carry require v0.5.1 or newer approved runtime (ABI 4 or 5). Reblock Reuse requires v0.5.20 or newer |
 | **Live Preview** | First pass. V2 exposes refresh interval, long edge, frame count, playback FPS and preview decoder. | v0.5.1 or newer approved runtime (ABI 4 or 5) |
 | **Extend** | V2 first pass. Tela Extend Settings locks the tail or head of a clip at an output frame, or guides with `soft`. | v0.5.22 or newer approved runtime (ABI 5) |
+| **ControlNet (structure control)** | V2 first pass. Tela ControlNet Settings makes the render follow a depth, pose or Canny clip or image. | v0.5.20 or newer approved runtime (ABI 5) |
 | **INT8 TileShare** | First-pass native video decoding. | v0.4.8 only (ABI 2) |
 
 V2 keeps options available regardless of the active Tela version. If a selected feature requires a newer runtime, the sampler reports the requirement when it runs. Open **Tela Check Runtime 🐑** and click **Update Tela** to install an approved upgrade. If TileShare is unavailable, turn it off or restore v0.4.8 if it is the installed previous runtime.
@@ -432,6 +435,7 @@ The screenshot shows **Runtime → Window → Preview → Options** on the first
 | **Tela Native Upscale Settings** | Connect to the V2 sampler’s `options` input to set the upscale model, scale, steps before and after upscaling, or refinement denoise. Output dimensions are rounded to multiples of 32. With Tela v0.5.26, `same_size` refines without upscaler weights, and `refine_steps` and `refine_sampler` override the refine pass. |
 | **Tela Window Settings** | First-pass window length, overlap, blend, RoPE, warm-up, carry, Force Single Pass and Reblock Reuse. Length and overlap `0` let Tela choose. `warmup` and custom carry require Tela v0.5.1 or newer. Use `pin` with `res_multistep` when generating across multiple windows. **Reblock Reuse** applies to Spark attention: `on` reuses the block order of the previous sparse step, `off` computes it at every step. Small windows use dense attention and are not affected. |
 | **Tela Extend Settings** | The clip to continue, which end to use, the anchor length (`17 × n + 5` frames; 39, 90, 141… when its soundtrack is locked too), its output frame, soundtrack locking and `soft` guidance. Tela scales and crops the anchor to the render size, so choose a size with the shape of the source. Convert a clip with a variable frame rate, which screen recorders and some phones make, to a constant one first: ComfyUI hands it over at its average rate, and the anchor's pictures and sound would drift apart. With an H3 Canvas, Tela takes only a `soft` anchor. Leave FaceFix off for it: FaceFix renders just the area around the mask, and the anchor would guide it with the whole picture. To put the source in front of the new clip, connect its images and audio as A and the sampler's as B to **Tela Join H3 Segments**, and an integer node with the anchor length to `overlap_frames`. For this, the source must be 24 fps, in the render size and have sound. Tela reports lengths and positions that a locked anchor cannot take. |
+| **Tela ControlNet Settings** | The control clip or image, the ControlNet file from `models/model_patches`, its strength and the share of the schedule where it acts. An IMAGE batch counts as 24 fps; connect a VIDEO for another rate. Needs a pruned INT8 or BF16 H3 checkpoint. The INT8 Union v2 file adds about 4.3 GB of VRAM (upstream figure). Leave Window Frames at 0 and Force Single Pass off, because Tela refuses a window length with a ControlNet. It does not take an H3 Canvas with one either. If Tela asks for windows, use fewer frames, a smaller size or a higher VRAM Budget. |
 | **Tela Preview Settings** | Enable the first-pass preview to reveal its refresh interval, size, animation and decoder controls. Defaults to off. |
 
 ## Color matching and detail softening
@@ -809,6 +813,7 @@ The test machine stored weights on local disk and used `H3_HOST_RAM_MB=18432` an
 | **Tela Segment Sampler 🐑** | Returns video latent, audio, AV latent and the render call count. The output retains the overlap for trimming and decoding after assembly. |
 | **Tela Continuation Settings 🐑** | Calculates both trims from the shared canvas. Controls continuation mode, history length and drift correction across segments. |
 | **Tela Extend Settings 🐑** | Cuts an anchor from a VIDEO or IMAGE batch and passes it to the V2 samplers through `options`. Each chained node adds one anchor. |
+| **Tela ControlNet Settings 🐑** | Passes a control VIDEO or IMAGE and an H3 ControlNet to the V2 samplers through `options`. |
 | **Tela Add LoRA 🐑** | Selecting a file adds another row. Each row has its own strength (−10 to 10, default 1) and application mode. |
 
 Both samplers support `empty latent` for generation and `input latent` for refinement. Connect the decoded `IMAGE` frames and `AUDIO` to **Create Video** at 24 fps, then connect it to **Save Video**. With VideoHelperSuite, set **Video Combine** to 24 fps and enable `save_output` to save to ComfyUI’s output folder. Use `video_latent` for upscaling or another sampling stage.
@@ -869,6 +874,7 @@ Both samplers let you select registered weights under **Text Encoder**, **Video 
 | `vae` | `minimax_h3_video_vae_int8_convrot.safetensors` and `minimax_h3_audio_vae_fp32.safetensors`. |
 | `loras` | Match Pika to FL2VA or Ref2VA. The three-segment examples use Pika FL2VA, with TaoMate for separate refinement. For native upscaling, start with Pika FL2VA (4+2). The Turbo 3+1 example uses FL2VA Turbo 8. |
 | `latent_upscale_models` | `minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors` for the two-stage workflow. |
+| `model_patches` | `minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors` for Tela ControlNet Settings. |
 
 ### Using a smaller Qwen3-VL encoder
 
@@ -964,6 +970,7 @@ For your own image, describe the object, the change and what to preserve. The no
 | [Ref2VA Picture Settings V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json) | Give three reference pictures different settings: Size `max` for a person, 0.5 MP for the place, Prompt Only for the light. Requires Tela v0.5.20 or newer. |
 | [Ref2VA with three audio references V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | Use `res_multistep`, custom SIGMAS and the matching Ref2V four-step LoRA. |
 | [Extend V2](example_workflows/Tela%20Extend%20V2.json) | Continue a loaded clip. Its last 39 frames open a 124-frame FL2VA render. Requires Tela v0.5.22 or newer. |
+| [ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json) | Guide a 124-frame FL2VA render with a depth or pose clip. Requires Tela v0.5.20 or newer. |
 | [H3 two-stage upscaling V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Run Pika Ref2VA, upscale the AV Latent with the H3 3D upscaler and refine with TaoMate FL2VA. The final video keeps the first-pass audio. |
 | [Ref2VA first and last frames with two-stage upscaling V2](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) | Use two picture references in both passes and lock the first and last frames in Stage 1. The first and last frame crops follow the canvas. Upscale the AV Latent from 544 × 960 to 1088 × 1920 before refinement, keeping the first-pass audio. Requires Tela v0.5.8 or newer. |
 

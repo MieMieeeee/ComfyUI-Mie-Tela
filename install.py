@@ -50,9 +50,10 @@ COPY_PENDING = ".mie-copy-pending"
 # here for both CUDA builds. Unlisted identities get no optional native features.
 # audio_lock: --audio forced:<start>ms-<end>ms first shipped in v0.5.19.
 # spark_reblock_reuse: the --spark-reblock-reuse toggle (upstream #286) first shipped in v0.5.20.
-# 0.5.20 added --ref <path>:prompt (engine option prompt-refs) and :max alongside the latent upscaler.
+# 0.5.20 added --ref <path>:prompt (engine option prompt-refs) and :max alongside the latent upscaler, and
+# --controlnet / --control.
 _FEATURES_0520 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
-                            "ram_budget", "gpu_limit", "audio_lock", "spark_reblock_reuse", "prompt_refs"})
+                            "ram_budget", "gpu_limit", "audio_lock", "spark_reblock_reuse", "prompt_refs", "controlnet"})
 # extend: --extend first shipped in v0.5.21, which is not an approved release.
 _FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_preview", "extend"}
 _FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}

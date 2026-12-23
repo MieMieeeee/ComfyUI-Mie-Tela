@@ -30,8 +30,9 @@ POLICIES = [AUTOMATIC, RELEASE_AFTER_RUN]
 PARK_TIMEOUT = 15
 # Engine options whose values are per-render files, frame indices or picture numbers. They change the engine
 # configuration (tela_set) but not which weights are loaded, so they stay out of the warm-worker key.
+# control= is the per-render control clip; controlnet= names a model file, so it stays in the key.
 PER_RENDER_OPTIONS = frozenset({"first-frame", "last-frame", "refmod", "pins", "canvas", "mask", "extend",
-                                "prompt-refs"})
+                                "prompt-refs", "control"})
 # Engine options that decide which DiT weights the engine holds, as the plugin spells them. Tela v0.5.26
 # native/src/models/h3/pipeline.cpp needs_weight_reload() reloads the weights when the checkpoint, the
 # device, the LoRA stack (fold LoRAs; a changed branch stack is a rebranch that loads new branch weights),

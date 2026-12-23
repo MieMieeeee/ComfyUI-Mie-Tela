@@ -749,6 +749,23 @@ for (const file of graphs) {
         const indices = v2 ? [4, 3, 6, 7] : [5, 6, 7, 11];
         assert.deepEqual(indices.map(i => sampler.widgets_values[i]), [preset, steps, denoise, video_shift], file);
     }
+    if (file === "Tela ControlNet V2.json") {
+        // Widget order of the settings node, and the node is the last link of the options chain into the sampler.
+        const settings = graph.nodes.find(n => n.type === "MieTelaControlNetSettings");
+        assert.deepEqual(Object.keys(settings.widgets_values_named), ["model", "strength", "start", "end"], file);
+        assert.deepEqual(settings.widgets_values, Object.values(settings.widgets_values_named), file);
+        assert.deepEqual(settings.widgets_values.slice(1), [1, 0, 1], file);
+        assert.match(settings.widgets_values_named.model, /controlnet.*\.safetensors$/, file);
+        assert.equal(sourceOptions(graph.nodes.find(n => n.type === "MieTelaFL2VASamplerV2")), settings, file);
+        assert.equal(sourceOptions(settings).type, "MieTelaPreviewSettings", file);
+        const control = settings.inputs.find(p => p.name === "control");
+        assert.equal(nodes.get(graph.links.find(l => l[0] === control.link)[1]).type, "LoadVideo", file);
+        // Single pass only: the example keeps the window controls at their off values.
+        const window = graph.nodes.find(n => n.type === "MieTelaWindowSettings").widgets_values_named;
+        assert.deepEqual([window.force_single_pass, window.window_frames], [false, 0], file);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" &&
+            /中文[\s\S]+model_patches[\s\S]+English[\s\S]+model_patches/.test(n.widgets_values[0])), file);
+    }
     if (file === "Tela Pika Native Upscale V2.json" || file === "Tela Native Upscale V2.json") {
         const pika = file.includes("Pika");
         const native = graph.nodes.find(n => n.type === "MieTelaNativeUpscaleSettings");

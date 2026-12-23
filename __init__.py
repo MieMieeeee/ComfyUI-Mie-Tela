@@ -33,6 +33,7 @@ from .tuning_node import TelaTuningSettings
 from .media_v2 import TelaIdeogramCanvasV2
 from .refvsr_node import TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingOptions
 from .extend_node import TelaExtendSettings
+from .controlnet_node import TelaControlNetSettings
 
 WEB_DIRECTORY = "./js"
 
@@ -66,7 +67,7 @@ class TelaExtension(ComfyExtension):
                 TelaIdeogramImage, TelaImageUpscaler, TelaVideoUpscaler, TelaViggleRemake,
                 TelaIdeogramOptions, TelaH3ImageOptions, TelaViggleOptions, TelaUpscalerOptions,
                 TelaIdeogramImageV2, TelaH3ImageV2, TelaViggleRemakeV2, TelaImageUpscalerV2, TelaVideoUpscalerV2,
-                TelaExtendSettings]
+                TelaExtendSettings, TelaControlNetSettings]
 
 
 async def comfy_entrypoint():
