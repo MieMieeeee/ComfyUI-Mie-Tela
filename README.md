@@ -8,7 +8,7 @@
 
 [English](README.md) | [简体中文](README_CN.md)
 
-**Quick links**　[Features](#key-features) · [Generated examples](#generated-examples) · [Model configurations](#h3-video-model-configurations) · [Starter workflows](#which-workflow-should-i-start-with) · [Release history](#release-history) · [FAQ](#faq)
+**Quick links**　[Video tutorials](#video-tutorials) · [Features](#key-features) · [Generated examples](#generated-examples) · [Model configurations](#h3-video-model-configurations) · [Starter workflows](#which-workflow-should-i-start-with) · [Release history](#release-history) · [FAQ](#faq)
 
 **Setup**　[Windows](#install-on-windows) · [Linux](#install-on-linux) · [FFmpeg](#check-and-install-ffmpeg) · [Update Tela](#update-tela) · [Model folders](#model-files)
 
@@ -19,6 +19,15 @@
 Use the official Tela runtime in ComfyUI to generate videos with audio, edit images, replace a subject in a clip, or upscale existing images and videos.
 
 **New installs and regular updates on Windows and Linux still use Tela v0.5.25** (cu128 by default, cu134 available). [Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) is opt-in. Updating the plugin keeps your selected runtime. [Runtime builds](runtime_release.json)
+
+## Video tutorials
+
+| Part | Topic | YouTube | Bilibili |
+|:---:|---|---|---|
+| 1 | Install the plugin and run MiniMax H3 with limited VRAM | [English](https://www.youtube.com/watch?v=NV93OD3LEsg) · [Chinese](https://www.youtube.com/watch?v=C1kYB9bPqlE) | [Chinese](https://www.bilibili.com/video/BV1CDCgzcEHv/) |
+| 2 | Multiple audio references, live preview and VRAM budgets | [English](https://www.youtube.com/watch?v=CyyQUMOqUro) · [Chinese](https://www.youtube.com/watch?v=8KVbnMqsgRg) | [Chinese](https://www.bilibili.com/video/BV1tJCFzrEoU/) |
+| 3 | Native upscaling, video continuation, model residency and H3 Image | [English](https://www.youtube.com/watch?v=pDAgbCgXZ3w) · [Chinese](https://www.youtube.com/watch?v=EVbWjGI65pE) | [Chinese](https://www.bilibili.com/video/BV16wUAzEEkV/) |
+| 4 | RefMod, saving and loading latents, Plato Key, Viggle character swaps, Ideogram 4.6 and video upscaling | [Chinese](https://www.youtube.com/watch?v=IkqoDBMAZIE) | [Chinese](https://www.bilibili.com/video/BV1VJUUzeEUK/) |
 
 ## Release history
 

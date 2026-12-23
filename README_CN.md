@@ -8,7 +8,7 @@
 
 [English](README.md) | [简体中文](README_CN.md)
 
-**快速导航**　[功能介绍](#核心功能) · [效果展示](#实测作品) · [模型配置](#h3-视频模型配置) · [工作流入门](#从哪份工作流开始) · [更新历史](#更新历史) · [常见问题](#常见问题)
+**快速导航**　[视频教程](#视频教程) · [功能介绍](#核心功能) · [效果展示](#实测作品) · [模型配置](#h3-视频模型配置) · [工作流入门](#从哪份工作流开始) · [更新历史](#更新历史) · [常见问题](#常见问题)
 
 **安装与更新**　[Windows](#windows-安装) · [Linux](#linux-安装) · [FFmpeg](#检查和安装-ffmpeg) · [更新 Tela](#更新-tela) · [模型文件位置](#模型文件)
 
@@ -19,6 +19,15 @@
 在 ComfyUI 中使用 Tela 官方运行时生成有声视频、编辑图片、替换视频角色，或放大已有图片和视频。
 
 **Windows 和 Linux 的新安装与普通更新继续推荐 Tela v0.5.25**（默认 cu128，可选 cu134）。[Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) 仅供手动选择。更新插件会保留当前运行时。[运行时清单](runtime_release.json)
+
+## 视频教程
+
+| 期数 | 主要内容 | 哔哩哔哩 | YouTube |
+|:---:|---|---|---|
+| 1 | 安装插件，用 MiniMax H3 生成视频，了解低显存设置 | [中文](https://www.bilibili.com/video/BV1CDCgzcEHv/) | [中文](https://www.youtube.com/watch?v=C1kYB9bPqlE) · [英文](https://www.youtube.com/watch?v=NV93OD3LEsg) |
+| 2 | 多音频参考、实时预览与显存预算 | [中文](https://www.bilibili.com/video/BV1tJCFzrEoU/) | [中文](https://www.youtube.com/watch?v=8KVbnMqsgRg) · [英文](https://www.youtube.com/watch?v=CyyQUMOqUro) |
+| 3 | 原生放大、视频续接、模型常驻与 H3 Image | [中文](https://www.bilibili.com/video/BV16wUAzEEkV/) | [中文](https://www.youtube.com/watch?v=EVbWjGI65pE) · [英文](https://www.youtube.com/watch?v=pDAgbCgXZ3w) |
+| 4 | RefMod、Latent 存取、Plato Key、Viggle 换角、Ideogram 4.6 与视频超分 | [中文](https://www.bilibili.com/video/BV1VJUUzeEUK/) | [中文](https://www.youtube.com/watch?v=IkqoDBMAZIE) |
 
 ## 更新历史
 
