@@ -231,7 +231,7 @@ class RuntimeGateTests(unittest.TestCase):
                 patch.object(ref, "find_executable", return_value=Path(__file__)), \
                 patch.object(ref, "executable_features", return_value=install.runtime_features("0.5.26", 5)), \
                 patch.object(ref, "allocate_comfy_task_directory", return_value=Path(folder)), \
-                patch.object(ref, "video_source", return_value=Path(folder) / "source.mp4"), \
+                patch.object(ref, "upright_video_source", return_value=Path(folder) / "source.mp4"), \
                 patch.object(ref, "video_output", side_effect=lambda path: path), \
                 patch.object(ref, "run_cli", return_value=Path(folder) / "refvsr.mp4") as run:
             self.assertEqual(ref.TelaRefVSRVideo.execute(model, options, object(), "prompt", 7), Path(folder) / "refvsr.mp4")

@@ -33,6 +33,11 @@
 
 ## 更新历史
 
+### 未发布
+
+- **修复手机竖拍视频画面错乱**。这类视频通常横着存储，另带 90° 或 270° 的旋转标记。**Viggle Remake**、**RefVSR Video**、**Video Upscaler**、**Create RefMod**、**H3 Canvas** 和旧版 **Tela Render** 现在会把转正的无损临时副本交给 Tela。副本包含整段视频，1080p、30 fps 每分钟约占 1–4 GB，较长的视频建议先剪短。旧版本用这类视频做的 RefMod 需要重新制作。
+- **H3 Canvas** 和 **Tela Face Detection** 直接接入 VIDEO 时，改为按播放器显示的方向读取，包括带 180° 标记的视频。**Tela Face Blend** 使用同样的画面。按显示画面做的遮罩现在能对上。已有工作流照常打开。如果之前为此旋转过遮罩或成片，或对调过 latent 的宽高，请改回来。
+
 ### 0.27.0 更新 · 多视频参考、独立声样与模型常驻
 
 更新插件并重启 ComfyUI 即可，已有工作流无需改线。使用 Tela v0.5.25 的用户可以继续使用当前运行时。
@@ -421,7 +426,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 - [RelayVSR](https://huggingface.co/Comfy-Org/RelayVSR) 的主模型放在 `diffusion_models/RelayVSR`，Flash 解码器放在 `vae/RelayVSR`。x2 用 `relayvsr_x2_lightx2v_int8_convrot` 和 `relayvsr_flash_vae_x2_fp32`，x4 用 `relayvsr_x4_int8_convrot` 和 `relayvsr_flash_vae_x4_fp32`。
 - FastH3 使用 `fasth3_omniref_8step_pruned_int8_convrot.safetensors`。[Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) 使用 `viggle_remake_swap_pruned_int8_convrot` 或 `viggle_remake_edit_pruned_int8_convrot`。主模型放在 `diffusion_models/MiniMax-H3`，复用 H3 的 32B 编码器与视频、音频 VAE。Edit 默认使用官方六步时间表，可在 Tela Viggle Options 接入 `SIGMAS` 覆盖默认调度。
 
-**超分设置**　切换 family 时请同时选择匹配的主模型、解码器和倍率。支持从 upscale_models、diffusion_models、vae 与 SEEDVR2 选取对应文件。空白字段省略，0 会传给 Tela。SeedVR2 的 batch 和 tile 填 0 表示自动，color_fix 选 off 关闭校色。RelayVSR 的 detail 可以为 0。视频节点按整段调用，未裁切的文件直接传入，来自组件的帧和音频会写入临时文件。视频文件直传时，Tela 0.5.22 可能重编码音频，改变变帧率素材的帧数和时长。经 Create Video 组装时，组件只提供一个帧率，无法还原原片的逐帧时间戳。即使是恒帧率视频，也建议在需要精确对齐时核对输出音轨的起止时间。H3 的 M+N 原生放大仍在采样过程中执行。
+**超分设置**　切换 family 时请同时选择匹配的主模型、解码器和倍率。支持从 upscale_models、diffusion_models、vae 与 SEEDVR2 选取对应文件。空白字段省略，0 会传给 Tela。SeedVR2 的 batch 和 tile 填 0 表示自动，color_fix 选 off 关闭校色。RelayVSR 的 detail 可以为 0。视频节点按整段调用，未裁切的文件直接传入，来自组件的帧和音频，以及带 90° 或 270° 旋转标记的手机视频，会写入临时文件。视频文件直传时，Tela 0.5.22 可能重编码音频，改变变帧率素材的帧数和时长。经 Create Video 组装时，组件只提供一个帧率，无法还原原片的逐帧时间戳。即使是恒帧率视频，也建议在需要精确对齐时核对输出音轨的起止时间。H3 的 M+N 原生放大仍在采样过程中执行。
 
 **视频文件中的提示词与路径**　Tela 会把提示词、设置和模型文件的完整路径写进 Tela Render、Viggle、RefVSR Video 和视频放大节点输出的视频，Save Video 保存时会保留这些文字。Tela v0.5.20 及更早版本不会写入。启动 ComfyUI 时加上 `--disable-metadata` 即可不写入。此时 ComfyUI 保存的图片和视频中也不再包含工作流，以后无法从这些文件载入工作流。
 
@@ -468,7 +473,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 - [图片局部重绘](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) · 加载原图，在加载图像节点的遮罩编辑器中涂出要修改的区域，写出修改后的画面。选好 Image VAE 和 Video VAE。整图编辑时断开 MASK。
 - [视频局部重绘](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json) · 载入恒定 24 fps 原片和同步灰度遮罩视频，也可以接一张 MASK。白色重绘，黑色保护。示例将原声直连到 Create Video。人脸移动时应提供逐帧跟随的遮罩。**FaceFix** 根据整段遮罩确定一个固定裁切框，在框内重绘后贴回原片。它本身不检测或跟踪人物。
 
-宽高都应为 32 的倍数。视频用 5 + 17n 帧，或选择 **Pad Last Frame & Trim**，重复最后一帧和遮罩，输出时裁回原长度。只在 Canvas 调整 **denoise**，采样器的 denoise 保持 1。尺寸取自画布。使用 **empty latent** 和 **images** 输出。贴回后的完整画面没有对应的视频或音画 latent，不能直接用于二采。
+宽高都应为 32 的倍数。视频用 5 + 17n 帧，或选择 **Pad Last Frame & Trim**，重复最后一帧和遮罩，输出时裁回原长度。只在 Canvas 调整 **denoise**，采样器的 denoise 保持 1。尺寸取自画布。手机竖拍的视频，尺寸和遮罩都以竖直画面为准。使用 **empty latent** 和 **images** 输出。贴回后的完整画面没有对应的视频或音画 latent，不能直接用于二采。
 
 不接 Canvas 时，V2 视频采样器可以在 samples 留空时直接设置宽、高、帧数。接入 latent 后以其尺寸为准。选择 **input latent** 仍须连接 samples。
 

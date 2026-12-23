@@ -2,12 +2,12 @@
 
 import math
 
-from comfy_api.latest import io
+from comfy_api.latest import InputImpl, io
 
 from .backend import allocate_comfy_task_directory, temporary_inputs
 from .cli_media import (
-    keep_comfy_models, pictures_input, run_cli, runtime_args, video_output, video_source, weight_input, weight_path,
-    write_pictures, write_prompt,
+    keep_comfy_models, pictures_input, run_cli, runtime_args, upright_video_source, video_output, weight_input,
+    weight_path, write_pictures, write_prompt,
 )
 from .nodes import TelaRuntimeNode
 
@@ -113,18 +113,22 @@ class TelaViggleRemake(TelaRuntimeNode):
                 frames, seed, pins, knots, vram_budget, reference_images=None, runtime_options=None,
                 size="", size_mode=None, megapixels=0.5, width=960, height=544, guide_megapixels=0.0):
         # An externally wired size or an old API value must still reach Tela verbatim.
+        match_source = False
         if not size.strip() and size_mode is not None:
             if isinstance(size_mode, str):
                 size_mode = dict(size_mode=size_mode, megapixels=megapixels, width=width, height=height)
-            size = viggle_size(video, size_mode)
+            match_source = size_mode["size_mode"] == "Match Source"
+            size = "" if match_source else viggle_size(video, size_mode)
         task = allocate_comfy_task_directory("mie-tela-remake-")
         with temporary_inputs("inputs-", parent=task) as work:
-            args = viggle_args(
-                weight_path("diffusion_models", checkpoint), weight_path("text_encoders", text_encoder),
-                weight_path("vae", video_vae), weight_path("vae", audio_vae), task_type,
-                video_source(video, work), write_pictures(reference_images, work),
-                write_prompt(work, prompt), size, frames, seed, pins, knots, vram_budget, guide_megapixels,
-            )
+            weights = (weight_path("diffusion_models", checkpoint), weight_path("text_encoders", text_encoder),
+                       weight_path("vae", video_vae), weight_path("vae", audio_vae))
+            source = upright_video_source(video, work)
+            if match_source:  # Measure the file for Tela. get_dimensions() of the input ignores a rotation tag.
+                size = viggle_size(InputImpl.VideoFromFile(str(source)), size_mode)
+            args = viggle_args(*weights, task_type, source, write_pictures(reference_images, work),
+                               write_prompt(work, prompt), size, frames, seed, pins, knots, vram_budget,
+                               guide_megapixels)
             args.extend(runtime_args(runtime_options, h3=True, work=work, frames=frames))
             output = run_cli(task, args, "remake.mp4", vram_budget=vram_budget,
                              keep_comfy_models=keep_comfy_models(runtime_options))

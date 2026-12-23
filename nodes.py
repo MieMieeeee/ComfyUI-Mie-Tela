@@ -335,8 +335,10 @@ class TelaRender(TelaRuntimeNode):
                         for index, image in enumerate(extra_images, start=1)]
             guide = None
             if reference_video is not None:
+                from .cli_media import upright_clip
                 guide = work / "guide.mp4"
                 reference_video.save_to(str(guide), format=Types.VideoContainer.MP4, codec=Types.VideoCodec.AUTO)
+                guide = upright_clip(guide, work)  # ComfyUI can copy the streams with their rotation tag.
             sound = save_audio_reference(reference_audio, work / "audio.wav") if reference_audio is not None else None
             first = save_reference(reference_image, work / "reference.png")
             last = save_reference(last_frame, work / "last.png")

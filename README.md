@@ -33,6 +33,11 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Unreleased
+
+- **Vertical phone videos are no longer scrambled.** Phones often store them sideways with a 90° or 270° rotation tag. **Viggle Remake**, **RefVSR Video**, **Video Upscaler**, **Create RefMod**, **H3 Canvas** and the legacy **Tela Render** now give Tela a temporary upright copy. It is lossless and covers the whole clip, about 1 to 4 GB per minute of 1080p at 30 fps, so trim long clips first. Recreate RefMods that earlier versions made from such clips.
+- **H3 Canvas** and **Tela Face Detection** now read a directly connected VIDEO the way a player shows it, including clips tagged with 180°. **Tela Face Blend** uses the same picture. Masks made from the upright frames now fit. Saved workflows open unchanged. If yours rotates the mask or the result, or swaps the latent's width and height, to work around this, undo that.
+
 ### Changes in 0.27.0 · Multiple reference videos, voices and model residency
 
 Update the plugin and restart ComfyUI. Existing workflows keep their connections. If you already use Tela v0.5.25, keep that runtime.
@@ -421,7 +426,7 @@ These examples default to **Tela v0.5.25**. Restart ComfyUI after upgrading the 
 - [RelayVSR](https://huggingface.co/Comfy-Org/RelayVSR) uses `diffusion_models/RelayVSR` for weights and `vae/RelayVSR` for Flash decoders. Pair `relayvsr_x2_lightx2v_int8_convrot` with `relayvsr_flash_vae_x2_fp32`, or `relayvsr_x4_int8_convrot` with `relayvsr_flash_vae_x4_fp32`.
 - FastH3 uses `fasth3_omniref_8step_pruned_int8_convrot.safetensors`. [Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) uses `viggle_remake_swap_pruned_int8_convrot` or `viggle_remake_edit_pruned_int8_convrot`. Put these in `diffusion_models/MiniMax-H3` and reuse the H3 32B encoder and video and audio VAEs. Edit uses the official six-step schedule unless you connect `SIGMAS` to Tela Viggle Options.
 
-**Upscaler settings**　When changing family, select the matching weights, decoder and scale. Pick files from upscale_models, diffusion_models, vae and SEEDVR2. Blank fields are omitted. Zero is explicit. SeedVR2 uses 0 for automatic batch and tile, and off disables color correction. RelayVSR accepts detail 0. The video node sends a whole clip, passing unedited local files directly and writing temporary files for components. With direct file input, Tela 0.5.22 may re-encode audio and change frame counts and duration on variable-frame-rate clips. Create Video supplies a single frame rate, so it cannot restore the original per-frame timestamps. For precise sync, check audio start and end times even on constant-frame-rate clips. Native H3 M+N upscaling still runs during sampling.
+**Upscaler settings**　When changing family, select the matching weights, decoder and scale. Pick files from upscale_models, diffusion_models, vae and SEEDVR2. Blank fields are omitted. Zero is explicit. SeedVR2 uses 0 for automatic batch and tile, and off disables color correction. RelayVSR accepts detail 0. The video node sends a whole clip, passing unedited local files directly and writing temporary files for components and for phone clips with a 90° or 270° rotation tag. With direct file input, Tela 0.5.22 may re-encode audio and change frame counts and duration on variable-frame-rate clips. Create Video supplies a single frame rate, so it cannot restore the original per-frame timestamps. For precise sync, check audio start and end times even on constant-frame-rate clips. Native H3 M+N upscaling still runs during sampling.
 
 **Prompts and paths in video files**　Tela writes the prompt, the settings and the full paths of your model files into every video from Tela Render, Viggle, RefVSR Video and the video upscaler. Save Video keeps this text. Tela v0.5.20 and older never write it. Start ComfyUI with `--disable-metadata` to leave it out. ComfyUI then also saves no workflow in your images and videos, so you cannot load it from these files later.
 
@@ -468,7 +473,7 @@ V2 keeps options available regardless of the active Tela version. If a selected 
 - [Image Canvas](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) · Choose a source image, paint the area in Load Image’s mask editor and describe the result. Select both Image VAE and Video VAE. Disconnect MASK for a full edit.
 - [Video Canvas](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json) · Load a constant 24 fps clip and a synchronized grayscale mask video or connect a single MASK. White edits, black protects. The example sends the original sound directly to Create Video. Use a matching mask for moving faces. **FaceFix** renders one fixed crop around the mask across the clip and blends it back. It does not detect or track people.
 
-Both dimensions must be multiples of 32. Use 5 + 17n video frames or choose **Pad Last Frame & Trim** to repeat the last frame and mask, then trim the output. Adjust **denoise** on Canvas and leave sampler denoise at 1. Canvas supplies the size. Use **empty latent** and the **images** output. The composited pixels have no matching full-frame video or AV latent for Replay.
+Both dimensions must be multiples of 32. Use 5 + 17n video frames or choose **Pad Last Frame & Trim** to repeat the last frame and mask, then trim the output. Adjust **denoise** on Canvas and leave sampler denoise at 1. Canvas supplies the size. For a vertical phone video, the size and the mask follow the upright picture. Use **empty latent** and the **images** output. The composited pixels have no matching full-frame video or AV latent for Replay.
 
 Without Canvas, the V2 video samplers can start from width, height and length when samples is disconnected. A connected latent takes precedence. **input latent** still requires samples.
 

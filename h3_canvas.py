@@ -11,6 +11,8 @@ from comfy import model_management
 from comfy_api.latest import io
 from PIL import Image
 
+from .cli_media import shown_turn, upright_clip
+
 CanvasInput = io.Custom("MIE_TELA_H3_CANVAS")
 PAD = "Pad Last Frame & Trim"
 
@@ -49,6 +51,7 @@ def original_file(video):
 
 
 def video_size(path):
+    """Width and height as shown, and the number of frames."""
     import av
 
     with av.open(str(path)) as container:
@@ -63,22 +66,36 @@ def video_size(path):
             if count == 0:
                 start = frame.pts * frame.time_base
                 width, height = frame.width, frame.height
+                turned = frame.rotation % 180 == 90
             if (abs(frame.pts * frame.time_base - start - Fraction(count, 24)) > Fraction(1, 1000)
                     or (frame.width, frame.height) != (width, height)):
                 raise ValueError("Convert the canvas video to constant 24 fps and a fixed size before editing.")
             count += 1
         if not count:
             raise ValueError("Canvas video contains no frames.")
-        return width, height, count
+        return (height, width, count) if turned else (width, height, count)
+
+
+def shown_pixels(frame, turn):
+    """The RGB picture that a player shows. PyAV leaves the rotation tag of a phone clip to the caller."""
+    pixels = frame.to_ndarray(format="rgb24")
+    if not any(turn):
+        return pixels
+    swapped, across, down = turn
+    if swapped:
+        pixels = pixels.swapaxes(0, 1)
+    return pixels[::-1 if down else 1, ::-1 if across else 1].copy()
 
 
 def file_frames(path):
     import av
 
+    turn = None
     with av.open(str(path)) as container:
         for frame in container.decode(video=0):
             model_management.throw_exception_if_processing_interrupted()
-            yield torch.from_numpy(frame.to_ndarray(format="rgb24")).float().div_(255)
+            turn = turn or shown_turn(frame)  # H.264 can carry the tag in the first frame only. It counts for the clip.
+            yield torch.from_numpy(shown_pixels(frame, turn)).float().div_(255)
 
 
 def rgb8(frame):
@@ -130,11 +147,15 @@ class Canvas:
         # names relative to the worker's task directory, even for Unicode inputs.
         name = uuid4().hex
         frames = self.size[2]
-        if isinstance(self.source, Path) and self.valid == frames and str(self.source).isascii():
-            source = str(self.source)
-        elif isinstance(self.source, Path) and self.valid == frames:
-            source = name + self.source.suffix
-            shutil.copyfile(self.source, work / source)
+        if isinstance(self.source, Path) and self.valid == frames:
+            clip = upright_clip(self.source, work)
+            source = name + clip.suffix
+            if clip is not self.source:
+                clip.rename(work / source)
+            elif str(clip).isascii():
+                source = str(clip)
+            else:
+                shutil.copyfile(clip, work / source)
         else:
             source = name + (".png" if frames == 1 else ".mkv")
             images = file_frames(self.source) if isinstance(self.source, Path) else self.source

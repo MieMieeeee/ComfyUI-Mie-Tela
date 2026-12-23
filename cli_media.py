@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 from io import BytesIO
+import logging
 from pathlib import Path
 import shutil
 import struct
@@ -17,6 +18,8 @@ from .latent_worker import option_items
 from .nodes import ordered_reference_pictures, save_reference
 from .runtime_tuning import REFERENCE_KEYS, TUNING_KEYS, reference_token_options, tuning_options
 from .sampler_node import ATTENTION_MODES, host_memory_options, parse_gpu_limit
+
+logger = logging.getLogger(__name__)
 
 SELECT = "Choose a model"
 
@@ -221,6 +224,18 @@ def video_source(video, work):
     return target
 
 
+def shown_turn(frame):
+    """What a player does with a tagged frame: swap the sides, then mirror left and right, and top and bottom."""
+    if not frame.rotation:  # Side data is read only when needed. PyAV 18 crashes on that of some PNG clips.
+        return False, False, False
+    try:
+        a, b, _, c, d, *_ = struct.unpack("9i", frame.side_data["DISPLAYMATRIX"])
+    except ValueError:  # PyAV 18 refuses side data that it cannot name, such as the EXIF of a JPEG frame.
+        turns = {90: (True, False, True), 180: (False, True, True), 270: (True, True, False)}
+        return turns.get(frame.rotation % 360, (False, False, False))
+    return (True, c < 0, b < 0) if frame.rotation % 180 == 90 else (False, a < 0, d < 0)
+
+
 def upright_clip(source, work):
     """The same file, or an upright copy of a phone clip that a rotation tag turns by 90 or 270 degrees.
 
@@ -234,12 +249,13 @@ def upright_clip(source, work):
             picture = clip.streams.video[0]
             if picture.codec_context is not None:  # PyAV 18 crashes without a decoder.
                 first = next(clip.decode(picture), None)
-    except Exception:
-        pass  # PyAV refuses some files that FFmpeg reads. Tela reports what is wrong with the others.
+    except Exception as error:  # PyAV refuses some files that FFmpeg reads. Tela reports what is wrong with the others.
+        logger.warning("[Mie-Tela] Could not look for a rotation tag in %s: %s", Path(source).name, error)
     if first is None or first.rotation % 180 != 90:
         return source
 
     target = work / "upright.mkv"
+    logger.info("[Mie-Tela] Writing an upright copy of %s for Tela.", Path(source).name)
     # One frame at a time. Six seconds of 1080p at 60 fps take 9 GB as an IMAGE batch.
     with av.open(str(source)) as clip, av.open(str(target), "w", format="matroska") as container:
         picture = clip.streams.video[0]
@@ -252,11 +268,11 @@ def upright_clip(source, work):
             audio = container.add_stream("pcm_f32le", rate=sound.codec_context.sample_rate)
             audio.codec_context.layout = sound.codec_context.layout
         # FFmpeg's filter for the tag: 0 swaps the axes, 1 also mirrors left and right, 2 top and bottom, 3 both.
-        _, b, _, c, *_ = struct.unpack("9i", first.side_data["DISPLAYMATRIX"])
+        _, across, down = shown_turn(first)
         turn = av.filter.Graph()
-        turn.link_nodes(turn.add_buffer(template=first), turn.add("transpose", str((c < 0) + 2 * (b < 0))),
+        turn.link_nodes(turn.add_buffer(template=first), turn.add("transpose", str(across + 2 * down)),
                         turn.add("format", "bgr0"), turn.add("buffersink")).configure()
-        count = cursor = 0
+        count, cursor = 0, None
         for packet in clip.demux(picture, *sounds):
             model_management.throw_exception_if_processing_interrupted()
             try:
@@ -271,8 +287,11 @@ def upright_clip(source, work):
                     container.mux(video.encode(frame))
                     count += 1
                 else:
-                    frame.pts, frame.time_base = cursor, Fraction(1, frame.sample_rate)
-                    container.mux(audio.encode(frame))
+                    if cursor is None:  # The copy starts with the first picture. The sound keeps its distance to it.
+                        cursor = round(((frame.time or 0) - (first.time or 0)) * frame.sample_rate)
+                    if cursor >= 0:
+                        frame.pts, frame.time_base = cursor, Fraction(1, frame.sample_rate)
+                        container.mux(audio.encode(frame))
                     cursor += frame.samples
         container.mux(video.encode())
         if sounds:
