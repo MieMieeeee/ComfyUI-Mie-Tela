@@ -22,7 +22,8 @@ from .backend import (
     resolve_runtime, runtime_cache_key, runtime_root,
 )
 from .install import (
-    approved_runtime_releases, cuda_build_error, detect_cuda_driver_version, format_cuda_driver_version,
+    approved_runtime_releases, automatic_releases, cuda_build_error, detect_cuda_driver_version, downgrade_reason,
+    format_cuda_driver_version,
     installed_runtimes, load_runtime_release, managed_runtime, previous_runtime, required_runtime_files,
     rollback_runtime, runtime_build, runtime_selection, update_runtime, verify_runtime,
     discard_archive, windows_access_error,
@@ -186,13 +187,13 @@ def runtime_build_choices(root):
     if release is None:
         return {"choices": [], "reason": "No managed runtime is available for this platform."}
     releases = {}
-    for candidate in approved_runtime_releases(release):
+    for candidate in automatic_releases(release):
         releases.setdefault(runtime_build(candidate), candidate)
     driver = detect_cuda_driver_version()
     current = managed_runtime(root / ".runtime", release)
     choices = []
     for build, target in releases.items():
-        error = cuda_build_error(build, driver)
+        error = downgrade_reason(current, target) or cuda_build_error(build, driver)
         choices.append({"build": build, "version": target["version"], "enabled": error is None,
                         "reason": error, "url": target.get("url")})
     return {"choices": choices, "active_build": runtime_build(current[1] if current else release),

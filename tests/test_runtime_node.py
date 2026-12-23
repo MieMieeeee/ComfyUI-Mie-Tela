@@ -212,7 +212,7 @@ class RuntimeNodeTest(unittest.TestCase):
             catalog = json.loads((ROOT / "runtime_release.json").read_text("utf8"))
             (root / "runtime_release.json").write_text(json.dumps(catalog), "utf8")
             external = next(r for r in catalog["win32"] if r["version"] == "v0.5.8")
-            managed = next(r for r in catalog["win32"] if r.get("cuda") == "cu134")
+            managed = next(r for r in catalog["win32"] if r.get("cuda") == "cu134" and install.is_automatic(r))
             for parent, item in ((shared, external), (root / ".runtime", managed)):
                 for rel in install.required_runtime_files(item):
                     path = install.runtime_directory(parent, item) / rel

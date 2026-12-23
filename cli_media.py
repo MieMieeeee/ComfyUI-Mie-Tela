@@ -9,7 +9,7 @@ import folder_paths
 from comfy import model_management
 from comfy_api.latest import io
 
-from .backend import (check_cfg_negative_prompt, executable_features, find_executable, prepare_vram_for_subprocess,
+from .backend import (find_executable, prepare_vram_for_subprocess,
                       run_output_process, spectral_wire_options, tela_subprocess_env)
 from .nodes import ordered_reference_pictures, save_reference
 from .sampler_node import ATTENTION_MODES, host_memory_options, parse_gpu_limit
@@ -50,9 +50,6 @@ def runtime_values(settings, *, h3=False, frames=None):
     if "cfg" in settings:
         if not h3:
             raise ValueError("Tela Guidance Settings requires an H3 render.")
-        # RefVSR Video, Viggle Remake and both H3 Image transports forward CFG from here.
-        check_cfg_negative_prompt(lambda: executable_features(find_executable()), settings["cfg"],
-                                  settings.get("negative_prompt"))
         opts["cfg"] = str(settings["cfg"])
         if settings.get("negative_prompt"):
             opts["prompt-neg"] = settings["negative_prompt"]

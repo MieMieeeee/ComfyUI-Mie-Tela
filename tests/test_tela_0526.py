@@ -1,4 +1,4 @@
-"""Tela v0.5.26 adaptation: manifest, Spectral delta cap, same-size refine, refine modifiers, CFG and progress bands."""
+"""Tela v0.5.26 adaptation: manifest, Spectral forwarding, same-size refine, refine modifiers, CFG and progress bands."""
 import ctypes as c
 import hashlib
 import json
@@ -7,7 +7,7 @@ import sys
 import tempfile
 import types
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from _comfy_stubs import load_plugin_module
 
@@ -43,6 +43,7 @@ class ManifestTests(unittest.TestCase):
             entries = [item for item in manifest[platform] if item["version"] == "v0.5.26"]
             self.assertEqual({item.get("cuda", "cu128") for item in entries}, {"cu128", "cu134"})
             for item in entries:
+                self.assertIs(item["recommended"], False)
                 self.assertEqual(item["abi"], 5)
                 self.assertEqual(item["sha256"], SHA256SUMS[item["name"]])
                 self.assertEqual(item["url"], f"https://github.com/sfumato-ai/tela/releases/download/v0.5.26/{item['name']}")
@@ -82,33 +83,17 @@ class ManifestTests(unittest.TestCase):
                              suffixed)
 
 
-class SpectralDeltaTests(unittest.TestCase):
-    def test_delta_parsing(self):
-        for value, expected in (("on", None), ("off", None), ("speed", None), ("on:0.3", 0.3), ("on:0.3:0.5", 0.3),
-                                ("speed:0.02:0.5", 0.02), ("fixed:0.65@0,1@2", None), ("on:0.65@0,1@2", None),
-                                ("speed:20x36@0,1@2", None), ("on:abc", None)):
-            self.assertEqual(backend.spectral_delta(value), expected, value)
-
-    def test_runtime_dependent_delta_cap(self):
-        wide = {"spectral": "on:0.3:0.0", "ram-budget": "16gb"}
-        with identity("0.5.25"):
-            self.assertEqual(backend.spectral_wire_options(wide, Path(__file__)), wide)
-        with identity("0.5.26"):
-            with self.assertRaisesRegex(ValueError, r"\(0, 0\.25\].*0\.3"):
-                backend.spectral_wire_options(wide, Path(__file__))
-            with self.assertRaisesRegex(ValueError, "Spectral delta"):
-                backend.spectral_wire_options({"spectral": "speed:0.5"}, Path(__file__))
-            for value in ("on", "speed", "off", "on:0.25:0.5", "speed:0.01", "on:0.65@0,1@2"):
-                self.assertEqual(backend.spectral_wire_options({"spectral": value}, Path(__file__))["spectral"], value)
-            self.assertEqual(backend.spectral_wire_options({"spectral": "fixed:0.65@0,1@2"}, Path(__file__))["spectral"],
-                             "on:0.65@0,1@2")
+class SpectralForwardingTests(unittest.TestCase):
+    def test_tela_validates_delta_and_fixed_schedules_still_translate(self):
+        for version in ("0.5.25", "0.5.26"):
+            with self.subTest(version=version), identity(version):
+                for mode in ("on", "speed"):
+                    options = v2.TelaSpectralSettings.execute(mode, 0.3, 0.0, "").args[0]
+                    self.assertEqual(backend.spectral_wire_options(options, Path(__file__))["spectral"],
+                                     f"{mode}:0.3:0.0")
+                self.assertEqual(backend.spectral_wire_options({"spectral": "fixed:0.65@0,1@2"}, Path(__file__)),
+                                 {"spectral": "on:0.65@0,1@2"})
         self.assertEqual(backend.spectral_wire_options(None, None), {})
-
-    def test_settings_node_values_reach_the_cap_check(self):
-        options = v2.TelaSpectralSettings.execute("on", 0.3, 0.0, "").args[0]
-        self.assertEqual(backend.spectral_delta(options["spectral"]), 0.3)
-        with identity("0.5.26"), self.assertRaises(ValueError):
-            backend.spectral_wire_options(options, Path(__file__))
 
 
 class LatentUpscalerArgumentTests(unittest.TestCase):
@@ -257,19 +242,17 @@ class RuntimeGateTests(unittest.TestCase):
             self.assertEqual(args[args.index("--seed") + 1], "7")
             self.assertEqual(args[args.index("--canvas") + 1], str(Path(folder) / "source.mp4"))
 
-    def test_cli_render_applies_the_spectral_delta_cap_before_starting_tela(self):
-        with tempfile.TemporaryDirectory() as folder, \
-                patch.object(media, "find_executable", return_value=Path(__file__)), \
-                patch.object(media, "tela_subprocess_env", return_value={}), \
-                patch.object(media, "prepare_vram_for_subprocess") as prepare, \
-                patch.object(media, "run_output_process") as run:
-            task = Path(folder)
-            with identity("0.5.26"), self.assertRaisesRegex(ValueError, r"\(0, 0\.25\]"):
-                media.run_cli(task, ["--prompt", "@prompt.txt", "--spectral", "on:0.5"], "out.mp4")
-            run.assert_not_called()
-            prepare.assert_not_called()
-            with identity("0.5.25"):
-                media.run_cli(task, ["--spectral", "on:0.5"], "out.mp4")
+    def test_cli_preserves_tela_error_and_does_not_retry(self):
+        error = RuntimeError("original Tela diagnostic")
+        with (tempfile.TemporaryDirectory() as folder, identity("0.5.26"),
+              patch.object(media, "find_executable", return_value=Path(__file__)),
+              patch.object(media, "tela_subprocess_env", return_value={}),
+              patch.object(media, "prepare_vram_for_subprocess"),
+              patch.object(media, "run_output_process", side_effect=error) as run):
+            with self.assertRaises(RuntimeError) as caught:
+                media.run_cli(Path(folder), ["--spectral", "on:0.5"], "out.mp4")
+            self.assertIs(caught.exception, error)
+            run.assert_called_once()
             command = run.call_args.args[0]
             self.assertEqual(command[command.index("--spectral") + 1], "on:0.5")
 
@@ -366,64 +349,47 @@ class ProgressBandTests(unittest.TestCase):
         self.assertEqual(latent_worker.banded_units((82, 82), decode), (1000, 1000))
 
 
-class CfgNegativePromptTests(unittest.TestCase):
-    NEW = install.runtime_features("0.5.26", 5)
-    OLD = install.runtime_features("0.5.25", 5)
-
-    def test_helper_gates_on_the_runtime_feature(self):
-        check = backend.check_cfg_negative_prompt
-        self.assertIn("cfg_needs_negative", self.NEW)
-        self.assertNotIn("cfg_needs_negative", self.OLD)
-        for blank in ("", "   ", "\n", None):
-            with self.assertRaisesRegex(ValueError, "Negative Prompt on Tela Guidance Settings"):
-                check(self.NEW, 3.0, blank)
-        with self.assertRaisesRegex(ValueError, "Lower CFG to 1.0 or fill in the Negative Prompt on Node X"):
-            check(self.NEW, 1.5, "", control="Node X")
-        check(self.OLD, 3.0, "")
-        check(self.NEW, 1.0, "")
-        check(self.NEW, 0.5, "")
-        check(self.NEW, 3, " blurry ")
-        # The runtime is only probed when the combination can fail.
-        probe = Mock(return_value=self.NEW)
-        check(probe, 1.0, "")
-        check(probe, 2.0, "blur")
-        probe.assert_not_called()
-        with self.assertRaises(ValueError):
-            check(probe, 2.0, "")
-        probe.assert_called_once_with()
-
-    def test_native_generation_checks_cfg_before_loading_the_library(self):
+class CfgForwardingTests(unittest.TestCase):
+    def test_native_generation_forwards_cfg_and_spectral_without_retry(self):
         args = ("base", "prompt", (320, 192, 22), 1, "auto", "euler", "1,.5,0", [], [], None, None)
-        with patch.object(latent_node, "find_executable", return_value=Path(__file__)), \
-                patch.object(latent_node, "find_h3_library", side_effect=KeyError("past the gate")):
-            with patch.object(latent_node, "executable_features", return_value=self.NEW) as features:
-                with self.assertRaisesRegex(ValueError, "Negative Prompt on Tela Guidance Settings"):
-                    latent_node.generate_latent(*args, cfg=3.0)
-                with self.assertRaisesRegex(ValueError, "Negative Prompt"):
-                    latent_node.generate_latent(*args, cfg=3.0, negative_prompt=" \n")
-                with self.assertRaises(KeyError):
-                    latent_node.generate_latent(*args, cfg=3.0, negative_prompt="blurry")
-                features.reset_mock()
-                with self.assertRaises(KeyError):
-                    latent_node.generate_latent(*args)
-                features.assert_not_called()
-            with patch.object(latent_node, "executable_features", return_value=self.OLD), self.assertRaises(KeyError):
-                latent_node.generate_latent(*args, cfg=3.0)
+        error = RuntimeError("original Tela diagnostic")
 
-    def test_cli_settings_check_cfg_for_every_h3_transport(self):
-        settings = {"cfg": 2.0, "negative_prompt": ""}
+        def render(executable, library, config, *args, **kwargs):
+            job = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(job["cfg"], 3.0)
+            self.assertEqual(job.get("negative_prompt", ""), "")
+            self.assertEqual(job["host_options"]["spectral"], "on:0.3")
+            raise error
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            exe = root / "bin" / "tela"
+            tokenizer = root / "assets" / "qwen2-tokenizer"
+            tokenizer.mkdir(parents=True)
+            (tokenizer / "vocab.json").write_text("{}", encoding="utf-8")
+            with (identity("0.5.26"), patch.object(latent_node, "find_executable", return_value=exe),
+                  patch.object(latent_node, "find_h3_library", return_value=exe),
+                  patch.object(latent_node.folder_paths, "get_temp_directory", return_value=temp),
+                  patch.object(latent_node.folder_paths, "get_full_path_or_raise", return_value=str(exe)),
+                  patch.object(latent_node, "resolve_weight", return_value=exe),
+                  patch.object(latent_node, "try_resident_task", side_effect=render) as resident,
+                  patch.object(latent_node, "run_output_process") as retry):
+                with self.assertRaises(RuntimeError) as caught:
+                    latent_node.generate_latent(*args, cfg=3.0, negative_prompt="", host_options={"spectral": "on:0.3"})
+                self.assertIs(caught.exception, error)
+                resident.assert_called_once()
+                retry.assert_not_called()
+
+    def test_cli_and_resident_image_pass_cfg_and_prompt_unchanged(self):
         model = dict(checkpoint="h3", text_encoder="text", image_vae="2d", steps=0, sampler="lcm", vram_budget="8gb")
-        with patch.object(media, "find_executable", return_value=Path(__file__)):
-            with patch.object(media, "executable_features", return_value=self.NEW):
-                with self.assertRaisesRegex(ValueError, "Negative Prompt on Tela Guidance Settings"):
-                    media.runtime_values(settings, h3=True)
-                with self.assertRaisesRegex(ValueError, "Negative Prompt"):
-                    image_node.still_job(Path("tela.dll"), Path("tokenizer"), settings, [], "a cat", 64, 32, 1, model,
-                                         progress_file=Path("progress.json"))
-                filled = media.runtime_values({**settings, "negative_prompt": "blur"}, h3=True)
-                self.assertEqual((filled["cfg"], filled["prompt-neg"]), ("2.0", "blur"))
-            with patch.object(media, "executable_features", return_value=self.OLD):
-                self.assertEqual(media.runtime_values(settings, h3=True)["cfg"], "2.0")
+        for negative in ("", " ", "blur"):
+            settings = {"cfg": 2.0, "negative_prompt": negative}
+            with self.subTest(negative=negative), identity("0.5.26"):
+                opts = media.runtime_values(settings, h3=True)
+                self.assertEqual((opts["cfg"], opts.get("prompt-neg", "")), ("2.0", negative))
+                job = image_node.still_job(Path("tela.dll"), Path("tokenizer"), settings, [], "a cat", 64, 32, 1,
+                                           model, progress_file=Path("progress.json"))
+                self.assertEqual((job["cfg"], job["negative_prompt"]), (2.0, negative))
 
 
 if __name__ == "__main__":

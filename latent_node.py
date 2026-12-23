@@ -12,14 +12,14 @@ from comfy import model_management
 from comfy_api.latest import io
 
 from .backend import (
-    H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, check_cfg_negative_prompt, executable_features,
+    H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, executable_features,
     find_executable, find_h3_library,
     make_comfy_progress_callback, manual_runtime_identity, prepare_vram_for_subprocess, reference_frame_indices,
     run_output_process, runtime_root, tela_subprocess_env,
     spectral_wire_options, temporary_inputs, validate_guide_frames, validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_worker import NATIVE_TAEH3, PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT, uses_refine_modifiers
+from .latent_worker import NATIVE_TAEH3, PIKA_KNOTS, PREVIEW_DEFAULTS, TAEH3_NAME, uses_refine_modifiers
 from .lora_modes import lora_arguments
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, VIDEO_VAE, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
@@ -146,8 +146,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                              "Use Update Tela in Tela Check Runtime, or update your external runtime.")
         if uses_refine_modifiers(native_upscale) and "latent_refine_modifiers" not in features:
             raise ValueError("Same-size refine, refine_steps and refine_sampler require Tela v0.5.26 or newer. "
-                             f"{UPGRADE_TELA_HINT}")
-    check_cfg_negative_prompt(lambda: executable_features(executable), cfg, negative_prompt)
+                             "Use Update Tela → Import archive, or select a compatible local runtime.")
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
     if not (tokenizer / "vocab.json").is_file():

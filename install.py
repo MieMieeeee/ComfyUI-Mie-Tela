@@ -52,10 +52,7 @@ _FEATURES_0522 = frozenset({"resident", "native_replay", "replay_audio", "native
                             "ram_budget", "gpu_limit", "refiner_residency", "guidance", "native_preview"})
 _FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
 _FEATURES_0525 = _FEATURES_0524 | {"strict_fastpath", "hf_cache"}
-# 0.5.26 caps the Spectral delta at 0.25, adds same-size refine (none:denoise), :steps and :sampler
-# latent-upscaler modifiers, tela_get_progress_pass for weighted two-stage progress, and rejects
-# --cfg > 1.0 without a negative prompt (0.5.25 silently skipped CFG in that case).
-_FEATURES_0526 = _FEATURES_0525 | {"spectral_delta_cap", "latent_refine_modifiers", "progress_pass", "cfg_needs_negative"}
+_FEATURES_0526 = _FEATURES_0525 | {"latent_refine_modifiers", "progress_pass"}
 RUNTIME_FEATURES = {
     ("0.4.8", 2): frozenset(),
     ("0.5.1", 4): frozenset(),
@@ -88,7 +85,8 @@ def runtime_catalog(root):
         return None
     manifest = json.loads((root / "runtime_release.json").read_text(encoding="utf-8"))
     releases = sorted(manifest.get(sys.platform, ()),
-                      key=lambda item: (runtime_build(item) == "cu128", version_key(item["version"])), reverse=True)
+                      key=lambda item: (is_automatic(item), runtime_build(item) == "cu128",
+                                        version_key(item["version"])), reverse=True)
     if not releases:
         return None
     if (len({runtime_key(item) for item in releases}) != len(releases)
@@ -115,6 +113,23 @@ def runtime_directory(runtime_root, release):
 
 def approved_runtime_releases(release):
     return (release, *release.get("older", ()))
+
+
+def is_automatic(release):
+    # Unmarked legacy packages remain eligible. Opt-in packages can still be
+    # verified, imported and explicitly activated, including after a restart.
+    return release.get("recommended", True) is True
+
+
+def automatic_releases(catalog):
+    return [r for r in approved_runtime_releases(catalog) if is_automatic(r)]
+
+
+def downgrade_reason(current, target):
+    if current and version_key(current[1]["version"]) > version_key(target["version"]):
+        return (f"Tela {current[1]['version']} is newer than the recommended {target['version']}. "
+                "Use Restore Previous Version or Import archive to switch back.")
+    return None
 
 
 def archive_aliases(release):
@@ -282,7 +297,7 @@ def selected_runtime(installed, selection):
     active = selection.get("active")
     if isinstance(active, str) and active in installed:
         return installed[active]
-    return next(iter(installed.values()), None)
+    return next((item for item in installed.values() if is_automatic(item[1])), None)
 
 
 def managed_runtime(runtime_root, bundled):
@@ -297,7 +312,8 @@ def previous_runtime(installed, selection):
     if isinstance(previous, str) and previous in installed and installed[previous] != current:
         return installed[previous]
     release = current[1]
-    return next((item for item in installed.values() if runtime_build(item[1]) == runtime_build(release)
+    return next((item for item in installed.values() if is_automatic(item[1])
+                 and runtime_build(item[1]) == runtime_build(release)
                  and version_key(item[1]["version"]) < version_key(release["version"])), None)
 
 
@@ -601,6 +617,10 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
             if checksum == release["sha256"]:
                 archive = offline_archive
             elif previous is not None:
+                if offline_only and not is_automatic(previous):
+                    print(f"[Mie-Tela] Keeping the optional Tela {previous['version']} archive. "
+                          "Select Update Tela > Import archive to activate it.", flush=True)
+                    return None
                 if offline_only:
                     return install_runtime(runtime_root, previous, offline_archive=offline_archive, offline_only=True,
                                            verify=verify, on_progress=on_progress)
@@ -790,12 +810,15 @@ def update_runtime(root, *, build=None, on_progress=None, allow_offline_recovery
     selection = runtime_selection(runtime_root)
     current = selected_runtime(installed_versions, selection)
     build = build or runtime_build(current[1] if current else catalog)
-    releases = [item for item in approved_runtime_releases(catalog) if runtime_build(item) == build]
+    releases = [item for item in automatic_releases(catalog) if runtime_build(item) == build]
     if not releases:
         raise RuntimeError(f"CUDA build {build} is not approved on this platform.")
     if reason := cuda_build_error(build, detect_cuda_driver_version()):
         raise RuntimeError(reason)
     latest = releases[0]
+    if reason := downgrade_reason(current, latest):
+        print(f"[Mie-Tela] {reason}", flush=True)
+        return current[0]
     if before_install:
         before_install(latest)
     best = installed_versions.get(runtime_key(latest))
@@ -834,7 +857,11 @@ def main(*, offline_only=False, update=False):
             print("[Mie-Tela] Automatic runtime setup is available on Windows and Linux x86_64.")
         return 0
 
-    archive = offline_archive_path(root, release, approved_runtime_releases(release))
+    automatic = automatic_releases(release)
+    if not automatic:
+        print("[Mie-Tela] No recommended release. Use Import archive to select a runtime.", flush=True)
+        return 0
+    archive = offline_archive_path(root, release, automatic)
     runtime_root = root / ".runtime"
     repair_linux_layout(root, release)
     if offline_only and not (archive.is_file() or (runtime_root / release["name"]).is_file()):
@@ -866,7 +893,7 @@ def main(*, offline_only=False, update=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group()
-    action.add_argument("--update", action="store_true", help="Install and activate the latest approved Tela release.")
+    action.add_argument("--update", action="store_true", help="Install the recommended Tela release without downgrading.")
     action.add_argument("--cleanup", action="store_true", help="List retired managed runtimes and abandoned staging folders.")
     parser.add_argument("--apply", action="store_true", help="Remove cleanup candidates. Stop ComfyUI first.")
     args = parser.parse_args()

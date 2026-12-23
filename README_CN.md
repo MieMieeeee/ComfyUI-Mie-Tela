@@ -2,7 +2,7 @@
 
 <img align="right" src="assets/icon.png" alt="ComfyUI-Mie-Tela 图标" width="96">
 
-[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.26 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)
+[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
 **插件版本 0.25.0** · 2026-12-23
 
@@ -18,18 +18,18 @@
 
 在 ComfyUI 中使用 Tela 官方运行时生成有声视频、编辑图片、替换视频角色，或放大已有图片和视频。
 
-**Windows 和 Linux 新安装默认使用 Tela v0.5.26（cu128），也可选 cu134。** 更新插件会保留当前运行时。需要升级时，打开 **Tela Check Runtime → Update Tela**。[运行时清单](runtime_release.json)
+**Windows 和 Linux 的新安装与普通更新继续推荐 Tela v0.5.25**（默认 cu128，可选 cu134）。[Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) 仅供手动选择。更新插件会保留当前运行时。[运行时清单](runtime_release.json)
 
 ## 更新历史
 
 ### 0.25.0 更新 · Tela v0.5.26 适配
 
-- **Windows 和 Linux 新安装默认使用 [Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)**（cu128，也可选 cu134）。已安装的托管运行时保持不变，可在 **Tela Check Runtime → Update Tela** 升级。上游的 cu128 包同时提供无后缀和 `-cu128` 后缀两种文件名，插件离线安装现在两种都能识别。
-- **Spectral 的 `delta` 只接受 (0, 0.25]**。在 v0.5.26 上，超出范围的工作流会在渲染前报错并提示上限；v0.5.23 至 v0.5.25 不受影响。上游同时[调整了自动模式（`on`/`speed`）下 Spectral 配合 LCM 的尾段策略](https://github.com/sfumato-ai/tela/pull/477)，这些模式下 Spectral + LCM（含 `pika_6`）同种子的输出可能与 v0.5.25 不同；固定调度不受影响。插件未复测。
-- **Tela v0.5.26 上 CFG 需要负面提示词。** Tela 现在拒绝负面提示词为空时大于 1.0 的 `cfg`（v0.5.25 在这种情况下静默忽略 CFG）。插件在渲染前停止并指向 Tela Guidance Settings；填入 Negative Prompt 或把 CFG 改回 1.0。旧运行时不变。
+- **按需试用 v0.5.26**。从[Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) 下载对应系统和 CUDA 构建的官方包，在 **Tela Check Runtime → Update Tela → Import archive** 导入并确认。普通更新不会升级到 0.5.26，也不会把已选用的 0.5.26 降级。cu128 离线包支持无后缀和带 `-cu128` 的文件名。
+- **Spectral**。Tela v0.5.26 将自动模式的 `delta` 限制在 (0, 0.25]。插件原样传递该值，由 Tela 校验并返回错误。上游同时[调整了自动模式（`on`/`speed`）下 Spectral 配合 LCM 的尾段策略](https://github.com/sfumato-ai/tela/pull/477)，这些模式下 Spectral + LCM（含 `pika_6`）同种子的输出可能与 v0.5.25 不同；固定调度不受影响。插件未复测。
+- **CFG**。Tela v0.5.26 要求 CFG 大于 1 时提供负面提示词。插件把参数交给当前运行时处理，保留其原始报错。
 - **Tela Native Upscale Settings** 新增 `same_size` 模式，不加载放大模型，按当前尺寸精修 latent；新增可选的 `refine_steps`（`denoise`、`same_size`）和 `refine_sampler`（`denoise`、`same_size`、`M+N`），用于精修阶段。**Tela RefVSR Settings** 新增 `refine_sampler`。这些都需要 v0.5.26，旧运行时会提示升级。已保存的工作流原样加载。
 - **两阶段渲染只有一条进度条。** 在 v0.5.26 上，原生采样器按 Tela 的加权进度区间汇报，放大后的精修阶段接着同一条进度条，不再从头开始。
-- **上游的内存与音轨变化，来自 Tela 的说明，插件未复测。** Tela v0.5.26 在每次视频渲染和读取素材前检查可用主机内存，覆盖 H3 解码帧、SeedVR2、RelayVSR 和链式放大的阶段交接，放不下时立即以 Tela 的 `needs … GiB host RAM` 消息停止。请缩短片段或降低分辨率，若设置了自定义 **RAM Budget** 请调高。**RelayVSR** 还改为[逐帧流式写入视频](https://github.com/sfumato-ai/tela/pull/489)，不再整段驻留内存。放大后的视频在源音轨编码适合 MP4（AAC、MP3、ALAC、AC3、E-AC3、Opus）时原样保留音轨，并裁到视频与音频中较短的一方；其他音轨仍编码为 AAC 192k。节点无变化。
+- **推荐版本暂时保留在 0.5.25**。部分 32 GB 内存的 Windows 机器在使用 0.5.26 时，采样完成后可能因系统内存预留检查而无法解码。上游反馈见 [#497](https://github.com/sfumato-ai/tela/issues/497) · [#501](https://github.com/sfumato-ai/tela/issues/501) · [#502](https://github.com/sfumato-ai/tela/issues/502)。**RelayVSR** 还改为[逐帧流式写入视频](https://github.com/sfumato-ai/tela/pull/489)，不再整段驻留内存。放大后的视频在源音轨编码适合 MP4（AAC、MP3、ALAC、AC3、E-AC3、Opus）时原样保留音轨，并裁到视频与音频中较短的一方；其他音轨仍编码为 AAC 192k。节点无变化。
 - **H3 Image V2 共用 H3 常驻进程。** **Model Residency** 为 Automatic 时，模型配置一致且显存允许的连续出图复用已加载的模型，不再每张图单独启动 `tela render`。没有接 Tela Runtime Settings 的 H3 Image V2 工作流同样如此，出图后常驻进程和权重继续保留；要恢复以前每张图单独启动进程的方式，请串入 Tela Runtime Settings 并把 Model Residency 设为 Release After Run。没有常驻进程时（Release After Run 且无运行中的进程、不支持常驻的环境），关闭预览的渲染沿用 `tela render`，开启 Live Preview 仍走一次性原生进程；旧版 Tela Image 节点始终使用 CLI。已保存的工作流无需改动。
 - **只释放 Tela 任务需要的显存（可选）。** 开启 **Tela Runtime Settings → 高级选项 → Keep ComfyUI Models** 后，若 **VRAM Budget** 为显式数值，插件在 Tela 启动前只请求 ComfyUI 释放该预算加 2 GiB 余量，放得下的 ComfyUI 模型继续留在显存中供后续节点使用。默认关闭，预算为 `auto` 时不生效，旧工作流行为不变。**Tela Check Runtime** 新增 `Resident workers` 一行，显示常驻进程的 park 与关闭次数和最近一次让位事件。详见[模型驻留](#模型驻留)。
 
@@ -131,7 +131,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 ### 0.19.4 更新 · Tela 0.5.22 适配
 
 - **Tela Runtime Settings**　GPU Limit 选 `default` 沿用运行时设置，选 `Custom` 后用滑块调整到 10–100%。100 表示明确请求全速。Text Refiner Residency 选择 host 时，将 H3 的文本精炼模块和条件投影放在系统内存。
-- **Tela Guidance Settings**　接到 V2 采样器的 Options。一采可设置 CFG、负面提示词、Guidance 和 SLG。在 Tela v0.5.26 上，CFG 大于 1.0 时负面提示词不能为空；缺少时插件会在渲染前停止并指向本节点。独立二采和续接回放暂未接入这组设置。
+- **Tela Guidance Settings**　接到 V2 采样器的 Options。一采可设置 CFG、负面提示词、Guidance 和 SLG。在 Tela v0.5.26 上，CFG 大于 1.0 时负面提示词不能为空，由 Tela 校验。独立二采和续接回放暂未接入这组设置。
 - **TAEH3 Native**　将 `taeh3.safetensors` 或 `taeh3_decoder_int8.safetensors` 放入 `models/vae_approx`，开启 Live Preview 并选择该解码器。Frames 控制预览帧数，Playback FPS 控制播放速度。原 CPU 解码器保持可选。
 - [更新运行时](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22) 后，原生 M+N 在放大时延续音频采样状态。插件支持 GB 和 GiB 两种诊断单位，并在任务结束时转发 Tela 的警告和预览信息。
 
@@ -292,7 +292,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使用 H3 的常驻策略、TileShare、采样预览或原生潜空间放大，V9 上切换到此类任务会释放空闲的 H3 常驻进程（开启 Keep ComfyUI Models 且预算为显式数值时改为 park，进程及其主机内存保留，见模型驻留）。H3 Image V2 则在 Model Residency 允许时使用 H3 常驻进程渲染。没有常驻进程时（Release After Run 且无运行中的进程、不支持常驻的环境），关闭预览的渲染沿用 `tela render`，开启 Live Preview 仍走一次性原生进程；旧版 Tela Image 节点始终使用 CLI。视频输出文件保留给下游和缓存使用，临时输入会清理。旧单节点工作流可继续加载。
 
-下面的示例使用 Tela **v0.5.26**。升级插件后重启 ComfyUI，旧 H3 工作流保留原有接线。使用旧运行时的用户可以在 **Tela Check Runtime → Update Tela** 更新。模型需要单独下载，请遵循各模型的访问和许可条件。示例中的图片、视频文件名是占位符，运行前用加载节点选择自己的素材。
+下面的示例默认使用 Tela **v0.5.25**。升级插件后重启 ComfyUI，旧 H3 工作流保留原有接线。使用旧运行时的用户可以在 **Tela Check Runtime → Update Tela** 更新。模型需要单独下载，请遵循各模型的访问和许可条件。示例中的图片、视频文件名是占位符，运行前用加载节点选择自己的素材。
 
 | 目标 | 示例 | 设置 |
 | --- | --- | --- |
@@ -505,12 +505,12 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 
 | 模式 | 适用场景 | 设置 |
 |---|---|---|
-| `on` | 第一次使用，建议先从这里开始 | Tela 自动决定何时切换。`delta` 是噪声阈值，默认 0.01。`min_scale = 0` 采用 v0.5.23 默认的 0.65 倍边长，实际潜空间网格会对齐。Tela v0.5.26 起 `delta` 只接受 (0, 0.25]，在该运行时上插件会在渲染前提示超出范围的值 |
+| `on` | 第一次使用，建议先从这里开始 | Tela 自动决定何时切换。`delta` 是噪声阈值，默认 0.01。`min_scale = 0` 采用 v0.5.23 默认的 0.65 倍边长，实际潜空间网格会对齐。Tela v0.5.26 起 `delta` 只接受 (0, 0.25]，由 Tela 校验 |
 | `fixed` | 对比不同切换时机 | 例如 `0.65@0,1.0@2`。从第 0 步开始以 65% 的高和宽采样，从第 2 步起恢复全尺寸。六步采样中前两步低分辨率、后四步全尺寸 |
 | `speed` / `speed fixed` | 自动或手动缩放参考 | 需要 v0.5.24 或更高版本。手动格式同 `fixed`，旧图的固定调度会按运行时自动转换参数写法。Tela v0.5.26 起 `speed` 的 `delta` 同样只接受 (0, 0.25] |
 | `off` | 接线不变，做开关对照 | 显式向 Tela 发送 `spectral=off`。固定种子和生成后控制，再切换比较 |
 
-**旧运行时请断开或旁路该节点。** 在 v0.5.20 和 v0.5.22 实测，三个模式都会返回 `unknown option 'spectral'`，包括 `off`。也可以先在 **Tela Check Runtime → Update Tela** 升级到 v0.5.26。
+**旧运行时请断开或旁路该节点。** 在 v0.5.20 和 v0.5.22 实测，三个模式都会返回 `unknown option 'spectral'`，包括 `off`。也可以先在 **Tela Check Runtime → Update Tela** 升级到 v0.5.25。
 
 - **低分辨率起步还是原生放大？** Spectral 在同一次采样中调整计算尺度，不需要放大模型。要用 [Pika 4+2 原生放大](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，请使用独立示例。Tela 不允许两者同时开启。
 - **二采与续接。** 建议只把 Spectral 接到一采或首段的 `options`。已实测 Segment Sampler 首段开启、后两段不接，三段音画续接成功。把 Spectral 传给带视频遮罩的续接段时，普通和动态遮罩均被 Tela 拒绝。
@@ -614,7 +614,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 ## Windows 安装
 
 1. 在 **Mie V9 启动器**或 **ComfyUI Manager** 里通过 Git URL 安装 [MieMieeeee/ComfyUI-Mie-Tela](https://github.com/MieMieeeee/ComfyUI-Mie-Tela.git)。管理器会执行插件的安装脚本。部分 Manager 设置会等到下次启动 ComfyUI 时执行。
-2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.5.26（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
+2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.5.25（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
 3. 启动 ComfyUI，添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。节点在当前 ComfyUI 服务器上检查运行时文件，并试启动 Tela 验证 CUDA。缺少运行时时，打开 **Update Tela** 查看下载链接和安装指引。显示 **Runtime ready** 后，导入示例工作流并选择模型和参考素材。
 
 手工安装时，把仓库克隆到 `ComfyUI/custom_nodes`，再用 ComfyUI 自带的 Python 在插件目录执行 `python install.py`。以下命令适用于标准 Windows 便携版，请在插件目录执行。
@@ -625,21 +625,21 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ### 自动下载太慢或失败
 
-1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版；上游同时提供 `tela-windows-x86_64-cu128.zip`，两种文件名插件都能识别。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.26 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版；上游同时提供 `tela-windows-x86_64-cu128.zip`，两种文件名插件都能识别。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.25 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 2. 保持 ZIP 原样，放到**插件根目录**，和 `install.py` 同级。之前的下载半成品无需手动清理。
-3. 重启 ComfyUI。首次离线安装推荐用 **v0.5.26 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
+3. 重启 ComfyUI。首次离线安装推荐用 **v0.5.25 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
 
 ## Linux 安装
 
 1. 通过 **ComfyUI Manager** 安装插件，或将仓库克隆到 `ComfyUI/custom_nodes`。手动安装时，激活 ComfyUI 使用的 Python 环境，再在插件目录执行 `python install.py`。
-2. 首次安装会下载并校验 **Tela v0.5.26（cu128）**。离线安装时，将 v0.5.26 的 `tela-linux-x86_64.tar.gz`（或 `tela-linux-x86_64-cu128.tar.gz`）完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.5.26 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+2. 首次安装会下载并校验 **Tela v0.5.25（cu128）**。离线安装时，将 v0.5.25 的 `tela-linux-x86_64.tar.gz`（或 `tela-linux-x86_64-cu128.tar.gz`）完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.5.25 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 3. 添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。确认 CUDA 初始化成功后，再运行工作流。
 
 ### 使用本地运行时
 
 **Check Runtime** 只检查当前环境。点击 **Update Tela**，按下面的说明选择安装方式。节点会显示当前版本和目标版本，确认后才会安装或切换。点击 **Cancel** 或 3 分钟内未确认，当前版本保持不变。选择保存在服务器上，不随工作流分享。
 
-- **Install / update（普通升级）** 适合首次安装或日常升级。选择 CUDA 构建后，插件会自动下载并安装清单内最新的兼容版本。连接或下载缓慢时，在发起更新的面板点击 **Cancel download（取消下载）**。取消完成后，当前运行时保持不变，临时下载会被清理。可重新下载或改用 **Import archive**。下载结束进入校验后，取消按钮会消失。
+- **Install / update（普通升级）** 适合首次安装或日常升级。选择 CUDA 构建后，插件会自动下载并安装清单内推荐版本。连接或下载缓慢时，在发起更新的面板点击 **Cancel download（取消下载）**。取消完成后，当前运行时保持不变，临时下载会被清理。可重新下载或改用 **Import archive**。下载结束进入校验后，取消按钮会消失。
 
 - **Import archive（导入压缩包）** 适用于 Windows x64 的 ZIP 和 Linux x86_64 的 TAR.GZ。可从局域网浏览器上传，选择与服务器系统匹配的[清单内官方包](runtime_release.json)。插件根据 SHA-256 识别版本和 CUDA 构建，验证通过后启用。浏览器选择的原文件保留。放在插件根目录供启动脚本使用的归档仍会在成功安装后清理。
 - **Choose tela.exe / Choose tela（选择本机程序）** 适用于已经解压或自行编译的运行时。在服务器桌面通过 localhost 打开 ComfyUI，选取可信目录中的 `bin/tela.exe` 或 `bin/tela` 并确认。请保留原目录、动态库和 assets。插件会检查版本、ABI、资源和 CUDA。在 **Update Tela** 中点 **Disconnect（取消指定）** 可恢复自动选择，不删除本地文件。
@@ -667,13 +667,13 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 Tela 从 v0.5.2 起更换了上游运行时许可，使用时请查看对应版本的条款。[Tela v0.5.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.1/LICENSE) · [Tela v0.5.8 BSL 1.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.8/LICENSE)
 
-Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install / update**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)
+Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install / update**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-在 **Tela Check Runtime 🐑** 节点点 **Update Tela**，或在插件目录运行 `python install.py --update`，即可安装当前插件清单里对应平台和 CUDA 构建的最新版本。ComfyUI Manager 日常更新插件时沿用当前仍在清单里的 Tela。切换运行时后，同一工作流会重新采样，固定种子的生成结果也可能变化。
+在 **Tela Check Runtime 🐑** 节点点 **Update Tela**，或在插件目录运行 `python install.py --update`，即可安装当前插件清单里对应平台和 CUDA 构建的推荐版本。ComfyUI Manager 日常更新插件时沿用当前仍在清单里的 Tela。切换运行时后，同一工作流会重新采样，固定种子的生成结果也可能变化。
 
-如果新版跑某个工作流有问题，点 **Restore Previous Version** 恢复已安装的上一版本。这个选择会在重启后保留，下一次点 **Update Tela** 可以重新启用最新版。更新过程中即使关掉浏览器，ComfyUI 服务器仍会继续处理。重新打开页面后点 **Check Runtime** 可查看进度或当前启用的版本。
+如果新版跑某个工作流有问题，点 **Restore Previous Version** 恢复已安装的上一版本。这个选择会在重启后保留，下一次点 **Update Tela** 可以重新启用推荐版。更新过程中即使关掉浏览器，ComfyUI 服务器仍会继续处理。重新打开页面后点 **Check Runtime** 可查看进度或当前启用的版本。
 
-如果已经下载了清单内的最新归档，可以放到插件根目录并点 **Update Tela**。文件的 SHA-256 和清单匹配后即可安装。清单外的归档原样保留。手动管理也可以解压清单内的官方包，并在启动 ComfyUI 前把 `TELA_EXECUTABLE` 指向其中的可执行文件。
+如果已经下载了当前推荐版本的归档，可以放到插件根目录并点 **Update Tela**。文件的 SHA-256 和清单匹配后即可安装。清单外的归档原样保留。手动管理也可以解压清单内的官方包，并在启动 ComfyUI 前把 `TELA_EXECUTABLE` 指向其中的可执行文件。
 
 ### 确认采样实际使用的运行时
 

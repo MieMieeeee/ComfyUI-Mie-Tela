@@ -4,7 +4,7 @@ from comfy_api.latest import io
 from .backend import allocate_comfy_task_directory, executable_features, find_executable, temporary_inputs
 from .cli_media import (keep_comfy_models, pictures_input, run_cli, runtime_args, video_output, video_source,
                         weight_input, weight_path, write_pictures, write_prompt)
-from .latent_worker import UPGRADE_TELA_HINT, latent_upscaler_argument, uses_refine_modifiers
+from .latent_worker import latent_upscaler_argument, uses_refine_modifiers
 from .lora_modes import lora_arguments
 from .nodes import TelaRuntimeNode
 from .sampler_node import effective_vram_budget
@@ -77,7 +77,8 @@ class TelaRefVSRVideo(TelaRuntimeNode):
         vae = weight_path("vae", model["video_vae"])
         budget = effective_vram_budget(settings.get("vram_budget", "auto"), settings.get("custom_vram_budget", ""))
         if uses_refine_modifiers(spec) and "latent_refine_modifiers" not in executable_features(find_executable()):
-            raise ValueError(f"RefVSR refine_sampler requires Tela v0.5.26 or newer. {UPGRADE_TELA_HINT}")
+            raise ValueError("RefVSR refine_sampler requires Tela v0.5.26 or newer. "
+                             "Use Update Tela → Import archive, or select a compatible local runtime.")
         task = allocate_comfy_task_directory("mie-tela-refvsr-")
         with temporary_inputs("inputs-", parent=task) as work:
             args = ["--checkpoint", str(checkpoint),

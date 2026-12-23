@@ -2,6 +2,7 @@
   "win32": [
     {
       "version": "v0.5.26",
+      "recommended": false,
       "abi": 5,
       "name": "tela-windows-x86_64.zip",
       "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.26/tela-windows-x86_64.zip",
@@ -9,6 +10,7 @@
     },
     {
       "version": "v0.5.26",
+      "recommended": false,
       "abi": 5,
       "cuda": "cu134",
       "name": "tela-windows-x86_64-cu134.zip",
@@ -152,6 +154,7 @@
   "linux": [
     {
       "version": "v0.5.26",
+      "recommended": false,
       "abi": 5,
       "name": "tela-linux-x86_64.tar.gz",
       "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.26/tela-linux-x86_64.tar.gz",
@@ -160,6 +163,7 @@
     },
     {
       "version": "v0.5.26",
+      "recommended": false,
       "abi": 5,
       "cuda": "cu134",
       "name": "tela-linux-x86_64-cu134.tar.gz",

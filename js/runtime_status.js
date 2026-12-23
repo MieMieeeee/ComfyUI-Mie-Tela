@@ -49,7 +49,7 @@ function mountStatus(node) {
                     <button type="button" data-role="install">Install / update</button>
                     <select aria-label="CUDA build" data-role="build"></select>
                 </div>
-                <p>For a first install or a regular update. Tela downloads automatically for the selected CUDA build.</p>
+                <p>Install the recommended release for the selected CUDA build. This will not downgrade your runtime.</p>
                 <p data-role="driver"></p>
                 <p data-role="buildReason" hidden></p>
             </div>
@@ -59,7 +59,7 @@ function mountStatus(node) {
                     <a data-role="official" target="_blank" rel="noopener noreferrer">Official download</a>
                     <input type="file" data-role="file" accept=".zip,.tar.gz" hidden>
                 </div>
-                <p>Already downloaded Tela? Select the original ZIP or TAR.GZ. The server detects its version and CUDA build.</p>
+                <p>For other supported releases, select the original ZIP or TAR.GZ. Check the detected version and CUDA build before confirming.</p>
             </div>
             <div data-role="custom">
                 <div class="tela-runtime-build-controls">

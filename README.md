@@ -2,7 +2,7 @@
 
 <img align="right" src="assets/icon.png" alt="ComfyUI-Mie-Tela icon" width="96">
 
-[Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.26 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)
+[Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
 **Plugin version 0.25.0** · 2026-12-23
 
@@ -18,18 +18,18 @@
 
 Use the official Tela runtime in ComfyUI to generate videos with audio, edit images, replace a subject in a clip, or upscale existing images and videos.
 
-**New Windows and Linux installations default to Tela v0.5.26 (cu128), with cu134 also available.** Updating the plugin keeps your current runtime. To upgrade, open **Tela Check Runtime → Update Tela**. [Runtime builds](runtime_release.json)
+**New installs and regular updates on Windows and Linux still use Tela v0.5.25** (cu128 by default, cu134 available). [Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) is opt-in. Updating the plugin keeps your selected runtime. [Runtime builds](runtime_release.json)
 
 ## Release history
 
 ### Changes in 0.25.0 · Tela v0.5.26 compatibility
 
-- **New installations default to [Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)** (cu128, with cu134 available) on Windows and Linux. Existing managed runtimes are kept. Upgrade with **Tela Check Runtime → Update Tela**. Tela publishes the cu128 archives both unsuffixed and with a `-cu128` suffix; offline installation now accepts either name.
-- **Spectral `delta` must be in (0, 0.25]** on v0.5.26. A workflow with a larger value stops before rendering with the limit and a hint, and still runs on v0.5.23 through v0.5.25. Upstream also [changed the Spectral LCM tail policy](https://github.com/sfumato-ai/tela/pull/477) for automatic (`on`/`speed`) schedules; Spectral + LCM renders such as `pika_6` in those modes may differ from v0.5.25 at the same seed. Fixed schedules keep the previous tail. Not re-verified by the plugin.
-- **CFG needs a negative prompt on Tela v0.5.26.** Tela now rejects `cfg` above 1.0 with an empty negative prompt (v0.5.25 silently ignored CFG in that case). The plugin stops before rendering and names Tela Guidance Settings; fill in the Negative Prompt or set CFG to 1.0. Older runtimes are unchanged.
+- **To try v0.5.26**, download the official archive for your OS and CUDA build from [Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26), then use **Tela Check Runtime → Update Tela → Import archive** and confirm. Regular updates will neither install v0.5.26 nor downgrade it if you selected it. Both cu128 archive names are supported, with or without the `-cu128` suffix.
+- **Spectral**. Tela v0.5.26 limits automatic `delta` to (0, 0.25]. The plugin passes the value through and surfaces Tela’s own errors. Upstream also [changed the Spectral LCM tail policy](https://github.com/sfumato-ai/tela/pull/477) for automatic (`on`/`speed`) schedules; Spectral + LCM renders such as `pika_6` in those modes may differ from v0.5.25 at the same seed. Fixed schedules keep the previous tail. Not re-verified by the plugin.
+- **CFG**. Tela v0.5.26 requires a negative prompt when CFG exceeds 1. The plugin passes the settings to the selected runtime and preserves its diagnostics.
 - **Tela Native Upscale Settings** adds the mode `same_size`, which refines the latent at its current size without an upscaler file, plus the optional `refine_steps` (`denoise`, `same_size`) and `refine_sampler` (`denoise`, `same_size`, `M+N`) for the refine pass. **Tela RefVSR Settings** adds `refine_sampler`. These require v0.5.26 and are rejected with an upgrade hint on older runtimes. Saved workflows load unchanged.
 - **One progress bar for two-stage renders.** On v0.5.26 the native sampler follows Tela's weighted progress bands, so the upscaled refine pass continues the same bar instead of restarting it.
-- **Upstream memory and audio changes, reported by Tela and not re-tested by the plugin.** Tela v0.5.26 checks available host RAM before every video render and clip read, covering H3 decoded frames, SeedVR2, RelayVSR and chained upscaler hand-offs, and stops at once with Tela's `needs … GiB host RAM` message when the clip would not fit. Shorten the clip or lower the resolution, and raise **RAM Budget** if you set a custom one. **RelayVSR** also [streams frames to the video writer](https://github.com/sfumato-ai/tela/pull/489) instead of holding the whole clip. Upscaled videos keep the source audio stream unchanged when its codec fits MP4 (AAC, MP3, ALAC, AC3, E-AC3, Opus) and are trimmed to the shorter of video and audio; other tracks are still encoded as AAC 192k. No node changes.
+- **Why v0.5.25 remains recommended.** On some Windows systems with 32 GB of RAM, the v0.5.26 host RAM check can stop decoding after sampling finishes. See [#497](https://github.com/sfumato-ai/tela/issues/497) · [#501](https://github.com/sfumato-ai/tela/issues/501) · [#502](https://github.com/sfumato-ai/tela/issues/502). **RelayVSR** also [streams frames to the video writer](https://github.com/sfumato-ai/tela/pull/489) instead of holding the whole clip. Upscaled videos keep the source audio stream unchanged when its codec fits MP4 (AAC, MP3, ALAC, AC3, E-AC3, Opus) and are trimmed to the shorter of video and audio; other tracks are still encoded as AAC 192k. No node changes.
 - **H3 Image V2 shares the resident H3 worker.** With **Model Residency** at Automatic, consecutive stills reuse the loaded model when the model configuration matches and VRAM allows, instead of starting a `tela render` process per image. This also applies to H3 Image V2 graphs without a Tela Runtime Settings node, which now keep the worker and its weights loaded after the still; to get the previous one-process-per-image behaviour, chain Tela Runtime Settings with Model Residency = Release After Run. Without a resident worker (Release After Run with no running worker, unsupported environments) a plain render keeps the `tela render` CLI path and Live Preview keeps its one-shot native worker; the original Tela Image node always uses the CLI. Saved workflows need no changes.
 - **Free only the VRAM a Tela job needs (opt-in).** **Tela Runtime Settings → Advanced → Keep ComfyUI Models** asks ComfyUI to free just the explicit **VRAM Budget** plus 2 GiB of headroom before Tela starts, so ComfyUI models that still fit stay loaded for the following steps. It is off by default and ignored with an `auto` budget, so existing workflows behave as before. **Tela Check Runtime** adds a `Resident workers` line with park and close counts and the latest memory event. See [Model residency](#model-residency).
 
@@ -131,7 +131,7 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 ### Changes in 0.19.4 · Tela 0.5.22 support
 
 - **Tela Runtime Settings** lets you choose `default` for GPU Limit or select `Custom` and move the slider between 10% and 100%. Use 100 to request full speed. Text Refiner Residency set to host places the text refiner and conditioning projection in system RAM.
-- Connect **Tela Guidance Settings** to Options on a V2 sampler to use CFG, a negative prompt, guidance stages and SLG during generation. On Tela v0.5.26 a CFG above 1.0 needs a non-empty negative prompt; the plugin stops before rendering and names this node when it is missing. Separate refinement and continuation replay do not implement these settings.
+- Connect **Tela Guidance Settings** to Options on a V2 sampler to use CFG, a negative prompt, guidance stages and SLG during generation. On Tela v0.5.26 a CFG above 1.0 needs a non-empty negative prompt. Tela validates this combination. Separate refinement and continuation replay do not implement these settings.
 - **TAEH3 Native** uses `taeh3.safetensors` or `taeh3_decoder_int8.safetensors` in `models/vae_approx`. Enable Live Preview and select the decoder. Frames sets the preview frame count. Playback FPS controls animation playback. The CPU decoder remains available.
 - [Tela 0.5.22](https://github.com/sfumato-ai/tela/releases/tag/v0.5.22) carries the audio sampling state across the M+N upscale boundary. The plugin accepts both GB and GiB in diagnostic reports and forwards Tela warnings and preview messages when a job finishes.
 
@@ -292,7 +292,7 @@ All five render nodes can forward VRAM and RAM budgets, GPU Limit and Preload Co
 
 Ideogram, the upscalers and Viggle launch separate CLI processes. H3 model residency, TileShare, live previews and native latent upscaling do not apply to them, and on V9 switching to these tasks releases idle H3 workers (with Keep ComfyUI Models on and an explicit VRAM Budget they are parked instead and keep their host memory; see Model residency). H3 Image V2 instead renders on the resident H3 worker when Model Residency allows it. Without a resident worker (Release After Run with no running worker, unsupported environments) a plain render keeps the `tela render` CLI path and Live Preview keeps its one-shot native worker; the original Tela Image node always uses the CLI. Video output files remain available to downstream nodes and the cache. Temporary inputs are cleaned up. Existing single-node workflows still load.
 
-These examples use **Tela v0.5.26**. Restart ComfyUI after upgrading the plugin. Existing H3 graphs keep their connections. Use **Tela Check Runtime → Update Tela** for an older managed runtime. Download the weights separately under each model's access and license terms. Replace example image and video filenames with your own inputs before running.
+These examples default to **Tela v0.5.25**. Restart ComfyUI after upgrading the plugin. Existing H3 graphs keep their connections. Use **Tela Check Runtime → Update Tela** for an older managed runtime. Download the weights separately under each model's access and license terms. Replace example image and video filenames with your own inputs before running.
 
 | Goal | Workflow | Settings |
 | --- | --- | --- |
@@ -505,12 +505,12 @@ Chain **Tela Spectral Settings 🐑** through `options` to the H3 sampler or ima
 
 | Mode | When to use it | Settings |
 |---|---|---|
-| `on` | Start here for automatic scaling | Tela decides when to switch. The noise threshold `delta` defaults to 0.01. With `min_scale = 0`, v0.5.23 starts at its default of 0.65 per side, rounded to the latent grid. Tela v0.5.26 limits `delta` to (0, 0.25]; on that runtime the plugin reports a larger value before rendering |
+| `on` | Start here for automatic scaling | Tela decides when to switch. The noise threshold `delta` defaults to 0.01. With `min_scale = 0`, v0.5.23 starts at its default of 0.65 per side, rounded to the latent grid. Tela v0.5.26 limits `delta` to (0, 0.25]. Tela validates the value |
 | `fixed` | Compare different switch points | Try `0.65@0,1.0@2`. Steps start at 0. The first two steps run at 65% of the target width and height. The remaining four steps of a six-step run use full resolution |
 | `speed` / `speed fixed` | Automatic or manual reference scaling | Requires v0.5.24 or later. Use the same schedule format as `fixed`. Saved fixed schedules are translated for the selected runtime. Tela v0.5.26 also limits `delta` for `speed` to (0, 0.25]. |
 | `off` | Compare runs without rewiring | Explicitly sends `spectral=off`. Fix the seed and set control after generation to fixed before comparing |
 
-**Disconnect or bypass the node on older runtimes.** In tests on v0.5.20 and v0.5.22, all three modes returned `unknown option 'spectral'`, including `off`. You can also upgrade to v0.5.26 via **Tela Check Runtime → Update Tela**.
+**Disconnect or bypass the node on older runtimes.** In tests on v0.5.20 and v0.5.22, all three modes returned `unknown option 'spectral'`, including `off`. You can also upgrade to v0.5.25 via **Tela Check Runtime → Update Tela**.
 
 - **Spectral or native upscaling?** Spectral adjusts the compute resolution during sampling without an upscaler model. For [Pika 4+2 native upscaling](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json), use the separate example. Tela rejects the two together.
 - **Refinement and continuation.** Connect Spectral only to the first pass or first segment. A three-segment audio and video continuation ran successfully with Spectral on the first segment and disconnected on the next two. Tela rejected both regular and dynamic video masks when Spectral was also connected to a continuation segment.
@@ -615,7 +615,7 @@ With the same seed, the kitten’s final pose differed slightly between `branch`
 ## Install on Windows
 
 1. In the **Mie V9 launcher** or **ComfyUI Manager**, install from the Git URL [MieMieeeee/ComfyUI-Mie-Tela](https://github.com/MieMieeeee/ComfyUI-Mie-Tela.git). The manager runs the plugin’s install script. Depending on your Manager settings, it may run during the next ComfyUI startup.
-2. The installer downloads and verifies the approved official Windows x64 package, currently **v0.5.26 (cu128)**. Installed runtimes are stored by version under `.runtime/`.
+2. The installer downloads and verifies the approved official Windows x64 package, currently **v0.5.25 (cu128)**. Installed runtimes are stored by version under `.runtime/`.
 3. Start ComfyUI, add **Tela Check Runtime 🐑**, and click **Check Runtime**. The node checks the installed files and launches Tela to verify CUDA on the current ComfyUI server. If the runtime is missing, open **Update Tela** for download and installation options. When it reports **Runtime ready**, import an example workflow and select your models and references.
 
 For a manual Git installation, clone the plugin into `ComfyUI/custom_nodes` and run `python install.py` from the plugin folder using ComfyUI’s Python. For a standard Windows portable layout, use the following command from the plugin folder.
@@ -626,21 +626,21 @@ For a manual Git installation, clone the plugin into `ComfyUI/custom_nodes` and 
 
 ### If the automatic download is slow or fails
 
-1. If Python reports a TLS error or the download stalls, end the current attempt and download `tela-windows-x86_64.zip` for a version supported by your installed plugin. The unsuffixed archive is the cu128 build; Tela also publishes it as `tela-windows-x86_64-cu128.zip`, and the plugin accepts either name. The Quark Drive mirror is updated with new Windows and Linux packages. [Tela v0.5.26 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) · [Quark Drive offline packages](https://pan.quark.cn/s/bdd6b7526ce2)
+1. If Python reports a TLS error or the download stalls, end the current attempt and download `tela-windows-x86_64.zip` for a version supported by your installed plugin. The unsuffixed archive is the cu128 build; Tela also publishes it as `tela-windows-x86_64-cu128.zip`, and the plugin accepts either name. The Quark Drive mirror is updated with new Windows and Linux packages. [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25) · [Quark Drive offline packages](https://pan.quark.cn/s/bdd6b7526ce2)
 2. Place the intact ZIP in the **plugin root**, next to `install.py`. Leave files from the failed attempt alone.
-3. Restart ComfyUI. For a first offline installation, use **v0.5.26 cu128** with the exact filename above. Startup checks the archive against approved SHA-256 hashes and keeps an existing working managed installation. To upgrade or switch to cu134, use **Tela Check Runtime 🐑 → Update Tela**.
+3. Restart ComfyUI. For a first offline installation, use **v0.5.25 cu128** with the exact filename above. Startup checks the archive against approved SHA-256 hashes and keeps an existing working managed installation. To upgrade or switch to cu134, use **Tela Check Runtime 🐑 → Update Tela**.
 
 ## Install on Linux
 
 1. Install the plugin with **ComfyUI Manager** or clone it into `ComfyUI/custom_nodes`. For a manual installation, activate ComfyUI’s Python environment and run `python install.py` from the plugin directory.
-2. A fresh installation downloads and verifies **Tela v0.5.26 (cu128)**. For offline installation, place the v0.5.26 `tela-linux-x86_64.tar.gz` (or `tela-linux-x86_64-cu128.tar.gz`) archive intact next to `install.py` and restart ComfyUI. Use the same offline steps if your Python environment reports a TLS certificate error. [Tela v0.5.26 official release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) · [Quark Drive offline packages](https://pan.quark.cn/s/bdd6b7526ce2)
+2. A fresh installation downloads and verifies **Tela v0.5.25 (cu128)**. For offline installation, place the v0.5.25 `tela-linux-x86_64.tar.gz` (or `tela-linux-x86_64-cu128.tar.gz`) archive intact next to `install.py` and restart ComfyUI. Use the same offline steps if your Python environment reports a TLS certificate error. [Tela v0.5.25 official release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25) · [Quark Drive offline packages](https://pan.quark.cn/s/bdd6b7526ce2)
 3. Add **Tela Check Runtime 🐑** and click **Check Runtime** to verify CUDA before running a workflow.
 
 ### Use a local runtime
 
 **Check Runtime** only checks the current environment. Open **Update Tela** to choose an installation method. Review the current and target versions before confirming. Select **Cancel** or let the 3-minute prompt expire to keep the current runtime. Selections stay on the server and are not shared with workflows.
 
-- **Install / update** downloads the latest approved version for your selected CUDA build. If the connection or download stalls, click **Cancel download** in the panel that started it. After cancellation, the server removes the partial download and keeps your current runtime. Retry or use **Import archive**. Cancellation is available until the download finishes and verification starts.
+- **Install / update** downloads the recommended version for your selected CUDA build. If the connection or download stalls, click **Cancel download** in the panel that started it. After cancellation, the server removes the partial download and keeps your current runtime. Retry or use **Import archive**. Cancellation is available until the download finishes and verification starts.
 
 - **Import archive** uploads an official Windows x64 ZIP or Linux x86_64 TAR.GZ from your browser, including over LAN. Choose a [listed package](runtime_release.json) for the server OS. SHA-256 identifies the version and CUDA build. The plugin verifies the runtime before activating it. The original browser file is preserved. The startup installer still removes archives it consumes from the plugin folder after a successful install.
 - **Choose tela.exe** on Windows or **Choose tela** on Linux uses an extracted or self-built runtime in place. Open ComfyUI via localhost on the server desktop. Choose a trusted `bin/tela.exe` or `bin/tela` and confirm. Keep the directory, libraries and assets in place. The plugin checks version, ABI, assets and CUDA. **Disconnect** restores automatic selection without deleting files.
@@ -668,13 +668,13 @@ If Windows blocks a directory move, the installer retries, then copies the files
 
 The upstream runtime changed its license in Tela v0.5.2. See the terms for the version you run. [Tela v0.5.1 license](https://github.com/sfumato-ai/tela/blob/v0.5.1/LICENSE) · [Tela v0.5.8 BSL 1.1 license](https://github.com/sfumato-ai/tela/blob/v0.5.8/LICENSE)
 
-On Windows and Linux, **Update Tela** lets you select a CUDA build and defaults to the active one. New installations start with cu128. To select cu134, the NVIDIA driver must report CUDA 13.0 or later (R580+). The plugin checks the driver before downloading and verifies that the new runtime can initialize CUDA before activating it. For an offline cu134 update, place the matching archive in the plugin root (`tela-windows-x86_64-cu134.zip` or `tela-linux-x86_64-cu134.tar.gz`), select cu134 and click **Install / update**. [Official Tela archives and driver requirements](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)
+On Windows and Linux, **Update Tela** lets you select a CUDA build and defaults to the active one. New installations start with cu128. To select cu134, the NVIDIA driver must report CUDA 13.0 or later (R580+). The plugin checks the driver before downloading and verifies that the new runtime can initialize CUDA before activating it. For an offline cu134 update, place the matching archive in the plugin root (`tela-windows-x86_64-cu134.zip` or `tela-linux-x86_64-cu134.tar.gz`), select cu134 and click **Install / update**. [Official Tela archives and driver requirements](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-Click **Update Tela** in **Tela Check Runtime 🐑**, or run `python install.py --update` from the plugin directory, to install the newest release approved for your platform in the plugin manifest. New Tela versions become available once the plugin's manifest includes them. Routine ComfyUI Manager updates keep the selected runtime while it remains approved. Switching runtime versions causes workflows to rerun and can change the result for a fixed seed.
+Click **Update Tela** in **Tela Check Runtime 🐑**, or run `python install.py --update` from the plugin directory, to install the recommended release for your platform in the plugin manifest. Routine ComfyUI Manager updates keep the selected runtime while it remains approved. Switching runtime versions causes workflows to rerun and can change the result for a fixed seed.
 
-Click **Restore Previous Version** if a workflow stops working after an update. The selection persists after restart, and **Update Tela** can activate the newest compatible version again. ComfyUI continues an update if you close the browser. Reopen the page and click **Check Runtime** to see the progress or active version.
+Click **Restore Previous Version** if a workflow stops working after an update. The selection persists after restart, and **Update Tela** can activate the recommended version again. ComfyUI continues an update if you close the browser. Reopen the page and click **Check Runtime** to see the progress or active version.
 
-If you already have the newest approved archive, place it next to `install.py` and click **Update Tela**. The installer reuses the file when its SHA-256 matches the manifest. Archives outside the manifest stay in place. To manage Tela manually, extract an approved official package and set `TELA_EXECUTABLE` to its executable before starting ComfyUI.
+If you already have the recommended archive, place it next to `install.py` and click **Update Tela**. The installer reuses the file when its SHA-256 matches the manifest. Archives outside the manifest stay in place. To manage Tela manually, extract an approved official package and set `TELA_EXECUTABLE` to its executable before starting ComfyUI.
 
 ### Which runtime does the sampler use?
 
