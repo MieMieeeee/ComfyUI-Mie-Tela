@@ -37,6 +37,7 @@
 
 - **Tela Window Settings 新增 Reblock Reuse。** 这个高级选项调整 Spark 注意力，用于 H3 视频采样节点的一采和 Viggle Remake。`default` 不传参数。`on` 沿用上一个稀疏步的分块顺序，与 Tela 的默认行为相同。`off` 每步重新计算，Tela 建议在 4 步及以内的分窗渲染中使用。需要 Tela v0.5.20 或更新版本。尚未在 Viggle Remake 上实测。
 - **Audio Mode 与局部音频锁定。** V2 采样节点新增 **Audio Mode**（`auto`、`generate`、`none`、`forced`），对应 Tela 的 `audio` 选项。**Tela FL2VA References** 和 **Tela Ref2VA References V2** 新增 **Lock Start (s)** 和 **Lock End (s)**，只保留固定音轨的这一段，其余声音由 Tela 生成。默认值沿用原有行为。锁定时间需要 Tela v0.5.19 或更新版本。
+- **用 Tela Extend Settings 续接片段。** 节点把 VIDEO 或 IMAGE 批次的尾部或头部截成 24 fps 锚点，由 Tela 的 `--extend` 锁定在 V2 采样器一采的指定输出帧。可选连同音轨锁定，或只做引导不锁定（`soft`）。串接多个节点可以使用多个锚点。需要 Tela v0.5.22 或更新版本。`soft` 与原生放大同用尚未在 GPU 上实测。示例：[Extend V2](example_workflows/Tela%20Extend%20V2.json)。
 
 ### 0.25.1 更新 · H3 Canvas 局部重绘与 FaceFix 修脸
 
@@ -302,6 +303,7 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 | 先看片，再从磁盘续接下一段 | [保存与续接](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) | 先运行 A，确认后加载两份 latent，只运行 B。可重启后继续。[操作步骤](#保存后再续接) |
 | 放大多段视频，独立选择二采模型和 LoRA | [三段续接与独立二采](example_workflows/Tela%20Segment%20Two%20Stage.json) | Pika 6 步一采，TaoMate 3 步二采，保留一采原音。 |
 | 用上一段末尾的几张图约束下一段 | [Ref2VA 多帧钉帧](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | 从图片批次尾部取 N 帧，约束下一段开头的 N 帧。参考视频接口仍可另接素材。 |
+| 从已有片段的末尾继续生成 | [Extend V2](example_workflows/Tela%20Extend%20V2.json) | 在 **加载视频** 中选择片段。Tela Extend Settings 把它的最后 39 帧锁定在新片段开头，其余画面由提示词生成。 |
 
 单段原生放大和两份三段续接示例都无需外部素材。**分窗**处理同一次生成里的长视频，**续接**让你按段换提示词。两种方式的重叠参数分别设置。
 
@@ -377,6 +379,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可选 `Custom` 设为 7230 MB。 | 所有已验收版本 |
 | **分窗设置与强制单窗** | 用于一采。V2 可设窗口长度、重叠、混合模式、RoPE、Warm-up、Carry 和 Reblock Reuse。 | Warm-up 和自定义 Carry 需要 v0.5.1 或更新的已验收版本（ABI 4 或 5）。Reblock Reuse 需要 v0.5.20 或更新版本 |
 | **实时预览** | 用于一采。V2 可设刷新间隔、长边、帧数、播放帧率和预览解码器。 | v0.5.1 或更新的已验收版本（ABI 4 或 5） |
+| **Extend 续接** | V2 一采。Tela Extend Settings 把片段的尾部或头部锁定在指定输出帧，也可以用 `soft` 只做引导。 | v0.5.22 或更新的已验收版本（ABI 5） |
 | **INT8 TileShare** | 用于一采的 Tela 原生视频解码。 | 仅 v0.4.8（ABI 2） |
 
 V2 的选项始终可见。所选功能需要更新的运行时，执行采样时会提示所需版本。打开 **Tela Check Runtime 🐑**，点击 **Update Tela** 即可安装已验收的升级版本。当前运行时不支持 TileShare 时，可以关闭它。如果上一版是已安装的 v0.4.8，也可以通过运行时检查节点回退。
@@ -423,6 +426,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | **Tela Spectral Settings** | 将自动或固定的分辨率调度接到 H3 视频或图像节点的 `options`。 |
 | **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、倍率、放大前后步数或细化降噪。输出尺寸对齐到 32 的倍数。Tela v0.5.26 起可选 `same_size` 同尺寸精修（不需要放大模型），以及覆盖精修阶段的 `refine_steps` 和 `refine_sampler`。 |
 | **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数、强制单窗和 Reblock Reuse。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep` 分窗时请选择 `pin`。**Reblock Reuse** 用于 Spark 注意力，`on` 沿用上一个稀疏步的分块顺序，`off` 每步重新计算。窗口较小时 Tela 使用密集注意力，这个选项不起作用。 |
+| **Tela Extend Settings** | 设置要续接的片段、取尾部还是头部、锚点长度（`17 × n + 5` 帧，连同音轨锁定时为 39、90、141……）、锁定到哪个输出帧、是否连同音轨锁定、是否用 `soft` 只做引导。Tela 会把锚点缩放并裁切到成片尺寸，成片宽高比请与原片一致。录屏和部分手机的素材是可变帧率，请先转成固定帧率：ComfyUI 按平均帧率给出画面，锚点的画面和声音会错开。接入 H3 Canvas 时，Tela 只接受 `soft` 锚点，并请关闭 FaceFix：FaceFix 只渲染遮罩周围的区域，锚点却会用整幅画面去引导它。要把原片接在新片段前面，请将原片的图像和音频作为 A、采样节点的输出作为 B 接入 **Tela Join H3 Segments**，再用整数节点把锚点长度接到 `overlap_frames`。拼接时，原片须为 24 fps，尺寸与成片相同，并带有音轨。锁定锚点不支持的长度和位置由 Tela 报错说明。 |
 | **Tela Preview Settings** | 默认关闭。开启一采预览后可设置间隔、尺寸、动画和解码器。 |
 
 ## 成片调色与柔化
@@ -780,6 +784,7 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 | **Tela RefMod Options 🐑** | 查看每个文件的素材数量，分别调节强度和副本数。 |
 | **Tela Segment Sampler 🐑** | 逐段采样，返回视频 latent、音频、AV latent 和渲染调用次数。保留重叠区，方便统一裁切和解码。 |
 | **Tela Continuation Settings 🐑** | 从共用画布计算画面和音频裁切值，同时控制各段的续接模式、历史帧数和画面漂移校正。 |
+| **Tela Extend Settings 🐑** | 从 VIDEO 或 IMAGE 批次截取锚点，经 `options` 传给 V2 采样器。串接的每个节点各加一个锚点。 |
 | **Tela Add LoRA 🐑** | 选中一个文件后自动出现下一行。每行可独立设置权重（−10 至 10，默认 1）和应用方式。 |
 
 两个采样器都支持 `empty latent` 一采和 `input latent` 二采。将解码后的 `IMAGE` 帧批次和 `AUDIO` 接入 **创建视频**，帧率设为 24，再接 **保存视频**。使用 VideoHelperSuite 时，把 **Video Combine** 的帧率设为 24，并打开 `save_output` 将成片保存到 ComfyUI 的输出目录。`video_latent` 可以接放大或下一阶段采样。
@@ -932,6 +937,7 @@ Blackwell 用户还可选 NVFP4 主模型和 NVFP4 AWQ 编码器，加上两份 
 | [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | 在一个节点中叠加 Pika 和角色替换 LoRA，接入双图、引导视频，并通过 **Keep Audio** 保留独立音轨。 |
 | [Ref2VA 视频伴音 V2](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json) | 给引导视频搭配一份独立声样，切换仅参考画面和同时参考伴音两种用法。 |
 | [Ref2VA 三路参考音频 V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | 使用 `res_multistep`、自定义 SIGMAS 和匹配的 Ref2V 四步 LoRA。 |
+| [Extend V2](example_workflows/Tela%20Extend%20V2.json) | 续接已加载的片段，最后 39 帧作为 124 帧 FL2VA 成片的开头。需要 Tela v0.5.22 或更新版本。 |
 | [H3 两阶段放大 V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Pika Ref2VA 一采，用 H3 3D 放大模型放大 AV Latent，再用 TaoMate FL2VA 二采。成片保留一采音轨。 |
 | [Ref2VA 首尾帧两阶段放大 V2](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) | 两次采样都接两张参考图，首尾帧只在一采锁定。首尾帧自动按画布尺寸裁切。默认把 AV Latent 从 544 × 960 等比放大到 1088 × 1920 后二采，成片保留一采音轨。需要 Tela v0.5.8 或更新版本。 |
 

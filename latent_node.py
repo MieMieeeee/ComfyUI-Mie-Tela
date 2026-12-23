@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 
@@ -138,6 +139,15 @@ def gate_reblock_reuse(executable, window_settings):
         raise ValueError(f"Reblock Reuse requires Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
 
 
+def worker_file(path, work):
+    """A media file under a name that FFmpeg can open from the worker, which runs in `work`.
+
+    Before v0.5.26, Tela garbles names outside ASCII for FFmpeg on Windows, and so for a ComfyUI in such a folder.
+    """
+    path = Path(path).resolve()
+    return str(path) if str(path).isascii() else os.path.relpath(path, work.resolve())
+
+
 def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
                     images, reference_video, reference_audio, first=None, last=None, *, preview=False,
                     video_shift=12.0, audio_mode="generate", text_encoder="auto", video_vae="auto", audio_vae="auto",
@@ -145,7 +155,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
-                    cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None):
+                    cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None, extend=None):
     executable = find_executable()
     if native_upscale:
         features = executable_features(executable)
@@ -155,6 +165,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         if uses_refine_modifiers(native_upscale) and "latent_refine_modifiers" not in features:
             raise ValueError("Same-size refine, refine_steps and refine_sampler require Tela v0.5.26 or newer. "
                              "Use Update Tela → Import archive, or select a compatible local runtime.")
+    if extend and "extend" not in executable_features(executable):
+        raise ValueError(f"Tela Extend Settings requires Tela v0.5.22 or newer. {UPGRADE_TELA_HINT}")
     gate_reblock_reuse(executable, window_settings)
     library = find_h3_library(executable)
     tokenizer = runtime_root(executable) / "assets" / "qwen2-tokenizer"
@@ -170,6 +182,9 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             for index, image in enumerate(images, start=1)
         ]
         media = {}
+        if extend:
+            media["extend"] = [{"clip": worker_file(spec["clip"], work),
+                                **{key: spec[key] for key in ("frames", "at", "include_audio", "soft")}} for spec in extend]
         if cfg != 1.0:
             media["cfg"] = cfg
         if negative_prompt:

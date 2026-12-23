@@ -31,6 +31,7 @@ from .create_refmod import TelaCreateRefMod
 from .sampler_v2 import TelaStepCacheSettings
 from .media_v2 import TelaIdeogramCanvasV2
 from .refvsr_node import TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingOptions
+from .extend_node import TelaExtendSettings
 
 WEB_DIRECTORY = "./js"
 
@@ -62,7 +63,8 @@ class TelaExtension(ComfyExtension):
                 TelaContinuationSettings, TelaNativeUpscaleSettings, TelaColorMatch, TelaH3Soft,
                 TelaIdeogramImage, TelaImageUpscaler, TelaVideoUpscaler, TelaViggleRemake,
                 TelaIdeogramOptions, TelaH3ImageOptions, TelaViggleOptions, TelaUpscalerOptions,
-                TelaIdeogramImageV2, TelaH3ImageV2, TelaViggleRemakeV2, TelaImageUpscalerV2, TelaVideoUpscalerV2]
+                TelaIdeogramImageV2, TelaH3ImageV2, TelaViggleRemakeV2, TelaImageUpscalerV2, TelaVideoUpscalerV2,
+                TelaExtendSettings]
 
 
 async def comfy_entrypoint():

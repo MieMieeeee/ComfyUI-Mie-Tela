@@ -35,6 +35,9 @@ def runtime_values(settings, *, h3=False, frames=None):
         raise ValueError("Native latent upscale needs an H3 video sampler.")
     if settings.get("live_preview"):
         raise ValueError("Live previews require H3 Image V2 or an H3 video sampler.")
+    if settings.get("extend"):
+        raise ValueError("Tela Extend Settings needs Tela FL2VA Sampler V2 or Tela Ref2VA Sampler V2 "
+                         "(video generation from empty latent).")
     opts = host_memory_options(settings.get("preload_codecs", "default"), settings.get("ram_budget", "auto"),
                                settings.get("strict_fastpath", "default"))
     if "spectral" in settings:
@@ -157,10 +160,10 @@ def _components_to_file(components, path):
     audio = components.audio
     if audio is not None:
         waveform = audio["waveform"]
-        if waveform.ndim != 3 or waveform.shape[0] != 1 or waveform.shape[1] not in (1, 2):
-            raise ValueError("Video conversion supports one mono or stereo audio track.")
-        hz = int(audio["sample_rate"])
-        layout = "mono" if waveform.shape[1] == 1 else "stereo"
+        layouts = {1: "mono", 2: "stereo", 6: "5.1"}
+        if waveform.ndim != 3 or waveform.shape[0] != 1 or waveform.shape[1] not in layouts:
+            raise ValueError("Video conversion supports one mono, stereo or 5.1 audio track.")
+        hz, layout = int(audio["sample_rate"]), layouts[waveform.shape[1]]
     with av.open(str(path), "w", format="matroska") as container:
         video = container.add_stream("ffv1", rate=rate)
         video.width, video.height = frames.shape[2], frames.shape[1]

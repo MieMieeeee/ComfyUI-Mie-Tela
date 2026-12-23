@@ -3,6 +3,7 @@
 from fractions import Fraction
 import logging
 from numbers import Integral
+from pathlib import Path
 import re
 
 import comfy.sd
@@ -461,6 +462,16 @@ def validate_frame_pins(frame_pins, frames, frame_locks):
         occupied[index] = f"frame pin {number}"
 
 
+def validate_extend(anchors, *, start_from):
+    """Check what the plugin needs for the anchors; Tela reports lengths, positions and settings they cannot take."""
+    if start_from != "empty latent":
+        raise ValueError("Tela Extend Settings needs Start From set to empty latent. Connect it to the first-pass sampler only; "
+                         "refinement passes replay the latent and cannot take an anchor.")
+    if not all(Path(spec["clip"]).is_file() for spec in anchors):
+        raise ValueError("The extend anchor clip is missing, probably because ComfyUI's temp folder was cleared. "
+                         "Change a value on Tela Extend Settings so it runs again.")
+
+
 def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, steps, denoise, seed,
               vram_budget="auto", lora_stack=None, reference_image=None, last_frame=None, reference_images=None,
               reference_video=None, reference_audio=None, source_audio=None, video_shift=12.0,
@@ -476,7 +487,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
               step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
               include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None, audio_mode="auto",
-              lock_start_s=0.0, lock_end_s=0.0):
+              lock_start_s=0.0, lock_end_s=0.0, extend=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -504,6 +515,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         raise ValueError("Connect the masked latent to a sampler with Start From set to input latent.")
     geometry = video_geometry(video)
     frames = geometry[2]
+    if extend:
+        validate_extend(extend, start_from=start_from)
     if start_from == "input latent":
         if audio_mode != "auto":
             raise ValueError("Audio Mode applies to empty latent generation. Set Audio Mode to auto for input latent.")
@@ -616,6 +629,9 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio, audio_mode)
         if canvas is not None and canvas.valid != frames and audio_mode == "forced" and audio_input is not None:
             audio_input = fit_audio_to_frames(audio_input, frames)
+        if canvas is not None and canvas.valid != frames and extend:
+            # Tela counts a negative at from the end of the padded clip, which is cut off again.
+            extend = [{**spec, "at": spec["at"] - (frames - canvas.valid)} if spec["at"] < 0 else spec for spec in extend]
         audio_mode = lock_audio(audio_mode, lock_start_s, lock_end_s, frames)
         if audio_mode.startswith("forced:") and "audio_lock" not in executable_features(find_executable()):
             raise ValueError(f"Lock Start and Lock End require Tela v0.5.19 or newer. {UPGRADE_TELA_HINT}")
@@ -659,7 +675,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
             host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
-            return_audio_latent=return_images and canvas is None, keep_comfy_models=bool(keep_comfy_models),
+            return_audio_latent=return_images and canvas is None, keep_comfy_models=bool(keep_comfy_models), extend=extend,
             **({"canvas": canvas} if canvas is not None else {}),
         )
         if canvas is not None:

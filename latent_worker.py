@@ -524,6 +524,18 @@ def latent_upscaler_argument(spec):
     return value
 
 
+def extend_argument(clip, spec):
+    """<clip>:<frames>[:at=<index>][:no-audio][:soft], the spelling of --extend."""
+    value = f"{clip}:{spec['frames']}"
+    if spec.get("at"):
+        value += f":at={spec['at']}"
+    if not spec.get("include_audio", True):
+        value += ":no-audio"
+    if spec.get("soft"):
+        value += ":soft"
+    return value
+
+
 def generation_options(job, abi=2):
     if job["sampler"] == "res_multistep" and abi < 5:
         raise ValueError(f"res_multistep requires Tela v0.5.8 (H3 ABI 5). {UPGRADE_TELA_HINT}")
@@ -574,6 +586,7 @@ def generation_options(job, abi=2):
     for key in ("first_frame", "last_frame"):
         if job.get(key):
             options.append(f"{key.replace('_', '-')}={job[key]}")
+    options.extend("extend=" + extend_argument(spec["clip"], spec) for spec in job.get("extend") or ())
     options.extend(f"lora={spec}" for spec in job["loras"])
     if pins:
         options.append("pins=" + ",".join("none" if frame is None else str(frame) for frame in pins))
@@ -583,7 +596,7 @@ def generation_options(job, abi=2):
 
 WINDOWS_PATH_OPTIONS = {
     "checkpoint", "text-encoder", "video-vae", "video-vae-decode", "audio-vae", "image-vae",
-    "plato-key", "tokenizer", "first-frame", "last-frame", "lora", "refmod",
+    "plato-key", "tokenizer", "first-frame", "last-frame", "lora", "refmod", "extend",
 }
 
 

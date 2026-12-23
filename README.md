@@ -37,6 +37,7 @@ Unless an entry says otherwise, these features ran on Windows with an RTX 5080 (
 
 - **Reblock Reuse on Tela Window Settings.** This advanced control tunes Spark attention in the first pass of the H3 video samplers and in Viggle Remake. `default` sends nothing. `on`, which is also Tela's default, reuses the block order of the previous sparse step. `off` computes it at every step, as Tela advises for windowed renders with 4 steps or fewer. Requires Tela v0.5.20 or newer. Viggle Remake has not been run with it yet.
 - **Audio Mode and partial audio locks.** The V2 samplers gain **Audio Mode** (`auto`, `generate`, `none`, `forced`), sent as Tela's `audio` option. **Tela FL2VA References** and **Tela Ref2VA References V2** gain **Lock Start (s)** and **Lock End (s)**, which keep only that part of a fixed soundtrack while Tela generates the sound around it. The defaults work as before. Lock times require Tela v0.5.19 or newer.
+- **Continue a clip with Tela Extend Settings.** The node cuts the tail or head of a VIDEO or IMAGE batch into a 24 fps anchor, and Tela's `--extend` locks it at an output frame of a V2 sampler's first pass. Locking the soundtrack and guiding instead of locking (`soft`) are optional. Chain nodes for several anchors. Requires Tela v0.5.22 or newer. `soft` together with native upscale has not been run on a GPU yet. Example: [Extend V2](example_workflows/Tela%20Extend%20V2.json).
 
 ### Changes in 0.25.1 · H3 Canvas and FaceFix
 
@@ -302,6 +303,7 @@ Open [Tela Pika Native Upscale V2 (recommended 4+2)](example_workflows/Tela%20Pi
 | Review a segment before continuing from disk | [Save and resume](example_workflows/Tela%20Segment%20Save%20and%20Resume.json) | Run A, review the preview, then load both latents and run only B. This works across restarts. [Instructions](#save-and-resume) |
 | Upscale several segments with a different model or LoRA | [Three segments with separate refinement](example_workflows/Tela%20Segment%20Two%20Stage.json) | Run six Pika steps, then three TaoMate steps. Keep the first-pass audio. |
 | Guide a new segment with the last few frames of a clip | [Ref2VA frame pins](example_workflows/Tela%20Ref2VA%20Frame%20Pins%20V2.json) | Pin the last N images in a batch to the first N frames of the next clip. The reference video input stays available. |
+| Continue a finished clip from its last frames | [Extend V2](example_workflows/Tela%20Extend%20V2.json) | Choose the clip in **Load Video**. Tela Extend Settings locks its last 39 frames at the start of the new clip and the prompt drives the rest. |
 
 Native upscale and both three-segment examples need no external media. **Windowing** divides one long generation into shorter windows. **Continuation** lets you change the prompt between segments. Each has its own overlap setting.
 
@@ -377,6 +379,7 @@ These examples default to **Tela v0.5.25**. Restart ComfyUI after upgrading the 
 | **VRAM budget and Spark-H3 attention** | First pass and refinement. The default VRAM budget is `auto`. V2 offers presets and a `Custom` mode for values such as 7230 MB. | All approved runtimes |
 | **Window settings and Force Single Pass** | First pass. V2 exposes length, overlap, blend, RoPE, warm-up, carry and Reblock Reuse. | Warm-up and custom carry require v0.5.1 or newer approved runtime (ABI 4 or 5). Reblock Reuse requires v0.5.20 or newer |
 | **Live Preview** | First pass. V2 exposes refresh interval, long edge, frame count, playback FPS and preview decoder. | v0.5.1 or newer approved runtime (ABI 4 or 5) |
+| **Extend** | V2 first pass. Tela Extend Settings locks the tail or head of a clip at an output frame, or guides with `soft`. | v0.5.22 or newer approved runtime (ABI 5) |
 | **INT8 TileShare** | First-pass native video decoding. | v0.4.8 only (ABI 2) |
 
 V2 keeps options available regardless of the active Tela version. If a selected feature requires a newer runtime, the sampler reports the requirement when it runs. Open **Tela Check Runtime 🐑** and click **Update Tela** to install an approved upgrade. If TileShare is unavailable, turn it off or restore v0.4.8 if it is the installed previous runtime.
@@ -423,6 +426,7 @@ The screenshot shows **Runtime → Window → Preview → Options** on the first
 | **Tela Spectral Settings** | Connect automatic or fixed resolution scheduling to the H3 video or image node’s `options` input. |
 | **Tela Native Upscale Settings** | Connect to the V2 sampler’s `options` input to set the upscale model, scale, steps before and after upscaling, or refinement denoise. Output dimensions are rounded to multiples of 32. With Tela v0.5.26, `same_size` refines without upscaler weights, and `refine_steps` and `refine_sampler` override the refine pass. |
 | **Tela Window Settings** | First-pass window length, overlap, blend, RoPE, warm-up, carry, Force Single Pass and Reblock Reuse. Length and overlap `0` let Tela choose. `warmup` and custom carry require Tela v0.5.1 or newer. Use `pin` with `res_multistep` when generating across multiple windows. **Reblock Reuse** applies to Spark attention: `on` reuses the block order of the previous sparse step, `off` computes it at every step. Small windows use dense attention and are not affected. |
+| **Tela Extend Settings** | The clip to continue, which end to use, the anchor length (`17 × n + 5` frames; 39, 90, 141… when its soundtrack is locked too), its output frame, soundtrack locking and `soft` guidance. Tela scales and crops the anchor to the render size, so choose a size with the shape of the source. Convert a clip with a variable frame rate, which screen recorders and some phones make, to a constant one first: ComfyUI hands it over at its average rate, and the anchor's pictures and sound would drift apart. With an H3 Canvas, Tela takes only a `soft` anchor. Leave FaceFix off for it: FaceFix renders just the area around the mask, and the anchor would guide it with the whole picture. To put the source in front of the new clip, connect its images and audio as A and the sampler's as B to **Tela Join H3 Segments**, and an integer node with the anchor length to `overlap_frames`. For this, the source must be 24 fps, in the render size and have sound. Tela reports lengths and positions that a locked anchor cannot take. |
 | **Tela Preview Settings** | Enable the first-pass preview to reveal its refresh interval, size, animation and decoder controls. Defaults to off. |
 
 ## Color matching and detail softening
@@ -781,6 +785,7 @@ The test machine stored weights on local disk and used `H3_HOST_RAM_MB=18432` an
 | **Tela RefMod Options 🐑** | Inspect file contents and set strength and copies for each file. |
 | **Tela Segment Sampler 🐑** | Returns video latent, audio, AV latent and the render call count. The output retains the overlap for trimming and decoding after assembly. |
 | **Tela Continuation Settings 🐑** | Calculates both trims from the shared canvas. Controls continuation mode, history length and drift correction across segments. |
+| **Tela Extend Settings 🐑** | Cuts an anchor from a VIDEO or IMAGE batch and passes it to the V2 samplers through `options`. Each chained node adds one anchor. |
 | **Tela Add LoRA 🐑** | Selecting a file adds another row. Each row has its own strength (−10 to 10, default 1) and application mode. |
 
 Both samplers support `empty latent` for generation and `input latent` for refinement. Connect the decoded `IMAGE` frames and `AUDIO` to **Create Video** at 24 fps, then connect it to **Save Video**. With VideoHelperSuite, set **Video Combine** to 24 fps and enable `save_output` to save to ComfyUI’s output folder. Use `video_latent` for upscaling or another sampling stage.
@@ -933,6 +938,7 @@ For your own image, describe the object, the change and what to preserve. The no
 | [Ref2VA multimodal references V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | Stack Pika and a character swap LoRA in one node. Connect two images, a guide video and a soundtrack through **Keep Audio**. |
 | [Ref2VA Video Audio V2](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json) | Pair a guide video with a voice clip. Switch between frames alone and frames with the guide soundtrack. |
 | [Ref2VA with three audio references V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | Use `res_multistep`, custom SIGMAS and the matching Ref2V four-step LoRA. |
+| [Extend V2](example_workflows/Tela%20Extend%20V2.json) | Continue a loaded clip. Its last 39 frames open a 124-frame FL2VA render. Requires Tela v0.5.22 or newer. |
 | [H3 two-stage upscaling V2](example_workflows/Tela%20H3%20Two%20Stage%20V2.json) | Run Pika Ref2VA, upscale the AV Latent with the H3 3D upscaler and refine with TaoMate FL2VA. The final video keeps the first-pass audio. |
 | [Ref2VA first and last frames with two-stage upscaling V2](example_workflows/Tela%20Ref2VA%20First%20and%20Last%20Frames%20Two%20Stage%20V2.json) | Use two picture references in both passes and lock the first and last frames in Stage 1. The first and last frame crops follow the canvas. Upscale the AV Latent from 544 × 960 to 1088 × 1920 before refinement, keeping the first-pass audio. Requires Tela v0.5.8 or newer. |
 

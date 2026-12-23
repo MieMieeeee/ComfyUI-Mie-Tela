@@ -599,6 +599,21 @@ for (const file of graphs) {
             }
         }
     }
+    if (file === "Tela Extend V2.json") {
+        // Widget order of the settings node, and the node is the last link of the options chain into the sampler.
+        const settings = graph.nodes.find(n => n.type === "MieTelaExtendSettings");
+        assert.deepEqual(Object.keys(settings.widgets_values_named),
+                         ["anchor", "frames", "at", "include_audio", "soft"], file);
+        assert.deepEqual(settings.widgets_values, Object.values(settings.widgets_values_named), file);
+        assert.deepEqual(settings.widgets_values, ["tail", 39, 0, true, false], file);
+        assert.equal(sourceOptions(graph.nodes.find(n => n.type === "MieTelaFL2VASamplerV2")), settings, file);
+        assert.equal(sourceOptions(settings).type, "MieTelaPreviewSettings", file);
+        const port = name => settings.inputs.find(p => p.name === name);
+        assert.equal(nodes.get(graph.links.find(l => l[0] === port("source").link)[1]).type, "LoadVideo", file);
+        assert.equal(port("audio").link, null, file);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" &&
+            /中文[\s\S]+at = 0[\s\S]+English[\s\S]+at = 0/.test(n.widgets_values[0])), file);
+    }
     for (const [id, from, output, to, input] of graph.links) {
         assert(nodes.get(from)?.outputs[output].links?.includes(id), file + " source link " + id);
         assert.equal(nodes.get(to)?.inputs[input].link, id, file + " target link " + id);
