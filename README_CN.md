@@ -36,6 +36,7 @@
 除条目中另有说明外，以下功能均已在 Windows、RTX 5080 16 GB 和 Tela v0.5.25 cu128 上实跑，但不是每个取值都跑过。发送给 Tela 的选项也按 v0.5.26 源码核对过。
 
 - **Tela Window Settings 新增 Reblock Reuse。** 这个高级选项调整 Spark 注意力，用于 H3 视频采样节点的一采和 Viggle Remake。`default` 不传参数。`on` 沿用上一个稀疏步的分块顺序，与 Tela 的默认行为相同。`off` 每步重新计算，Tela 建议在 4 步及以内的分窗渲染中使用。需要 Tela v0.5.20 或更新版本。尚未在 Viggle Remake 上实测。
+- **Audio Mode 与局部音频锁定。** V2 采样节点新增 **Audio Mode**（`auto`、`generate`、`none`、`forced`），对应 Tela 的 `audio` 选项。**Tela FL2VA References** 和 **Tela Ref2VA References V2** 新增 **Lock Start (s)** 和 **Lock End (s)**，只保留固定音轨的这一段，其余声音由 Tela 生成。默认值沿用原有行为。锁定时间需要 Tela v0.5.19 或更新版本。
 
 ### 0.25.1 更新 · H3 Canvas 局部重绘与 FaceFix 修脸
 
@@ -366,6 +367,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | **Ref2VA 首尾帧锁定** | 一采和二采均可锁定任一端，并保留最多 9 张普通参考图。 | 一采单独锁帧需要 v0.5.1 或更新版本。与普通参考图混用需要 v0.5.8 或更新版本。 |
 | **[Ref2VA 多帧钉帧](#ref2va-多帧钉帧)** | V2 一采。指定参考图约束哪些成片帧，可同时接普通参考图和参考视频。 | 已用 v0.5.19 在 Windows 实测 |
 | **两至三路独立参考音频** | Ref2VA 一采。断开 Keep Audio 后，Tela 可以根据多段参考生成音轨。 | v0.5.8 或更新的已验收版本（ABI 5） |
+| **Audio Mode 与局部音频锁定** | 一采。在 V2 采样节点上选择生成音频、固定音轨或静音，也可只保留固定音轨的一段。 | Audio Mode 支持所有已验收版本。锁定时间需要 v0.5.19 或更新版本 |
 | **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。`auto` 按主模型选择 `fold` 或 `branch`。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
 | **[主机内存与性能提示](#主机内存与性能提示)** | V2 可预加载文本编码器和 VAE、设置系统内存预算。采样日志提示权重映射、文本编码器换出和 LoRA 性能。 | 预加载支持所有已验收版本。自定义 RAM 预算需要 v0.5.16 或更新的已适配版本。 |
 | **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25 和 v0.5.26 |
@@ -799,6 +801,8 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 - **旧版参考输入**。原版采样器和 **Tela Ref2VA References** 只接一份独立声样时，该声样会替代视频伴音。接两到三份且有伴音时，声样排在伴音之后。普通无时间遮罩的独立二采仍只接受一份独立声样。
 - **Ref2VA 锁定首尾帧**。原版采样节点可接 **First Frame (Ref2VA)** 或 **Last Frame (Ref2VA)**，V2 在 **Tela Ref2VA References** 里接 **First Frame** 和 **Last Frame**。`empty latent` 模式下，Tela 把首尾帧追加在普通参考图之后并钉在指定帧上。普通参考图最多 9 张，仍从 `<Picture 1>` 开始编号。可以继续接入引导视频，也可在 **Persona Pack** 填已有 RefMod 的名称或路径。一采单独锁帧需要 Tela v0.5.1 或更新版本，与普通参考图混用需要 v0.5.8 或更新版本。`input latent` 模式下，ComfyUI 把首尾帧作为 H3 引导帧加进参考条件。**Persona Pack** 仅用于带锁帧的一采。
 - **Keep Audio**。FL2VA 和 Ref2VA 在 `empty latent` 模式下会使用这条固定音轨。使用多路独立参考来生成新音频时，请断开此插口。选用 `input latent` 时，两个采样节点都会忽略此插口。
+- **Audio Mode**。用于 V2 采样节点的 `empty latent` 模式。`auto` 在接了 Keep Audio 时等于 `forced`，否则等于 `generate`。`none` 输出静音，并忽略所有参考音频。接了 Keep Audio 时，选 `generate` 或 `none` 会报错。`forced` 把 Keep Audio、一路 Reference Audio 或已包含的引导视频伴音作为成片音轨。使用 H3 Canvas 时，请把原片的声音接到 Keep Audio。
+- **Lock Start (s) 和 Lock End (s)**。在 **Tela FL2VA References** 或 **Tela Ref2VA References V2** 上设置，Tela 保留固定音轨的这一段，其余重新生成。整条音轨仍会作为参考，新生成的声音可能接近原声。两项都为 `0` 时保留整条音轨，仅终点为 `0` 时表示片尾。需要 Tela v0.5.19 或更新版本，与 **Tela Native Upscale Settings** 或 **Tela RefVSR Settings** 同用时需要 v0.5.26。
 
 插件支持一段引导视频。使用 Tela v0.4.8 或 v0.5.1 时，插件支持一段独立参考音频。
 

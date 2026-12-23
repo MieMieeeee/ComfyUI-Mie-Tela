@@ -12,7 +12,10 @@ import torch
 from comfy_api.latest import InputImpl, Types, io
 from comfy_execution.graph_utils import ExecutionBlocker
 
-from .backend import H3_FPS, find_executable, manual_runtime_identity, sampler_generation_audio, validate_reference_inputs
+from .backend import (
+    H3_FPS, executable_features, find_executable, lock_audio, manual_runtime_identity, sampler_generation_audio,
+    validate_reference_inputs,
+)
 from .install import runtime_features
 from .latent_node import generate_latent, video_at_h3_fps
 from .nodes import (
@@ -472,7 +475,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
               step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
-              include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None):
+              include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None, audio_mode="auto",
+              lock_start_s=0.0, lock_end_s=0.0):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -500,6 +504,12 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         raise ValueError("Connect the masked latent to a sampler with Start From set to input latent.")
     geometry = video_geometry(video)
     frames = geometry[2]
+    if start_from == "input latent":
+        if audio_mode != "auto":
+            raise ValueError("Audio Mode applies to empty latent generation. Set Audio Mode to auto for input latent.")
+        # Both stages of a two-stage graph can share one References node.
+        if lock_start_s or lock_end_s:
+            logger.info("[Mie-Tela] Lock Start and Lock End apply to generation; the input latent pass ignores them.")
     frame_pins = tuple(frame_pins or ())
     if frame_pins:
         if model_type != "Ref2VA" or start_from != "empty latent":
@@ -603,20 +613,24 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             raise ValueError("split_sigma must be below the previous sigma. Use 0 for automatic.")
         precision = ".9g" if explicit_schedule else ".8g"
         knots = ",".join(format(sigma, precision) for sigma in schedule.tolist())
-        audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio)
-        if canvas is not None and canvas.valid != frames and source_audio is not None:
-            audio_input = fit_audio_to_frames(source_audio, frames)
+        audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio, audio_mode)
+        if canvas is not None and canvas.valid != frames and audio_mode == "forced" and audio_input is not None:
+            audio_input = fit_audio_to_frames(audio_input, frames)
+        audio_mode = lock_audio(audio_mode, lock_start_s, lock_end_s, frames)
+        if audio_mode.startswith("forced:") and "audio_lock" not in executable_features(find_executable()):
+            raise ValueError(f"Lock Start and Lock End require Tela v0.5.19 or newer. {UPGRADE_TELA_HINT}")
         # The single sound slot replaces guide audio. Use the ABI 5 reference array
         # even for one voice when the user explicitly wants both tracks.
         separate_clips = len(audio_references) > 1 or (
             include_guide_audio and reference_video is not None and reference_audio is not None
-            and source_audio is None)
+            and audio_mode == "generate")
         if separate_clips:
             audio_input = None
         if audio_prefix is not None:
-            if source_audio is not None or audio_references:
+            if source_audio is not None or audio_references or lock_start_s or lock_end_s:
                 raise ValueError("Windowed audio history needs its single forced audio track for the previous segment. "
-                                 "Disconnect Keep Audio and separate voice clips or select video_only.")
+                                 "Disconnect Keep Audio and separate voice clips, set Lock Start and Lock End to 0, "
+                                 "or select video_only.")
             # Round the end up. Tela copies at most the supplied PCM sample count.
             rate = audio_prefix["sample_rate"]
             end_ms = (audio_prefix["waveform"].shape[-1] * 1000 + rate - 1) // rate
@@ -641,7 +655,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
             audio_refs=audio_references if separate_clips else (),
             # Legacy graphs leave soundtrack selection to the original ABI-specific worker.
-            include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_mode == "generate"),
+            include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_input is None),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
             host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,

@@ -7,6 +7,7 @@ from comfy_api.latest import io
 from .h3_canvas import CanvasInput, empty_samples, geometry
 
 from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, REBLOCK_REUSE_MODES, SAME_SIZE_REFINE, TAEH3_NAME
+from .backend import AUDIO_MODES
 from .nodes import TelaLoRAStack, TelaRuntimeNode, plato_key_input, ref2va_inputs
 from .refine_request import AUDIO_SHIFT, H3_FPS, matches_audio_grid, split_latents, video_geometry
 from .residency import normalize_residency
@@ -430,6 +431,21 @@ class TelaPreviewSettings(io.ComfyNode):
         return io.NodeOutput({**(options or {}), "live_preview": live_preview, **settings})
 
 
+def audio_lock_inputs():
+    """The part of a fixed soundtrack to keep. 0 and 0 keep all of it."""
+    return (
+        io.Float.Input("lock_start_s", display_name="Lock Start (s)", default=0.0, min=0.0, max=600.0, step=0.01,
+                       optional=True, socketless=True,
+                       tooltip="With Keep Audio or forced audio: keep the original sound from this time on. Tela generates "
+                               "new audio before it. The whole track stays a reference, so new audio can sound close "
+                               "to it. Needs Tela v0.5.19 or newer."),
+        io.Float.Input("lock_end_s", display_name="Lock End (s)", default=0.0, min=0.0, max=600.0, step=0.01,
+                       optional=True, socketless=True,
+                       tooltip="Keep the original sound up to this time. Tela generates new audio after it. 0 is the end "
+                               "of the clip."),
+    )
+
+
 class TelaFL2VAReferences(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -440,16 +456,23 @@ class TelaFL2VAReferences(io.ComfyNode):
                 io.Image.Input("last_frame", optional=True, display_name="Last Frame"),
                 io.Audio.Input("source_audio", optional=True, display_name="Keep Audio"),
                 CanvasInput.Input("canvas", optional=True),
+                *audio_lock_inputs(),
             ],
             outputs=[FL2VAReferences.Output("references")],
         )
 
     @classmethod
-    def execute(cls, first_frame=None, last_frame=None, source_audio=None, canvas=None):
-        refs = dict(reference_image=first_frame, last_frame=last_frame, source_audio=source_audio)
+    def execute(cls, first_frame=None, last_frame=None, source_audio=None, canvas=None, lock_start_s=0.0, lock_end_s=0.0):
+        refs = dict(reference_image=first_frame, last_frame=last_frame, source_audio=source_audio,
+                    **audio_lock_references(lock_start_s, lock_end_s))
         if canvas is not None:
             refs["canvas"] = canvas
         return io.NodeOutput(refs)
+
+
+def audio_lock_references(lock_start_s, lock_end_s):
+    """The lock times, only when one is set."""
+    return dict(lock_start_s=lock_start_s, lock_end_s=lock_end_s) if lock_start_s or lock_end_s else {}
 
 
 class TelaPrepareContinuation(io.ComfyNode):
@@ -659,13 +682,15 @@ class TelaRef2VAReferencesV2(TelaRef2VAReferences):
             socketless=True, tooltip="Ignore uses only video frames. Include puts the guide soundtrack, if present, "
                                      "before standalone voices as <Audio 1>. Keep Audio fixes the output track separately.",
         ))
+        schema.inputs.extend(audio_lock_inputs())
         return schema
 
     @classmethod
-    def execute(cls, video_audio="Ignore", **references):
+    def execute(cls, video_audio="Ignore", lock_start_s=0.0, lock_end_s=0.0, **references):
         if video_audio not in ("Ignore", "Include"):
             raise ValueError("Video Audio must be Ignore or Include.")
-        return super().execute(include_guide_audio=video_audio == "Include", **references)
+        return super().execute(include_guide_audio=video_audio == "Include",
+                               **audio_lock_references(lock_start_s, lock_end_s), **references)
 
 
 class TelaSamplerV2(TelaRuntimeNode):
@@ -700,6 +725,12 @@ class TelaSamplerV2(TelaRuntimeNode):
                 io.Int.Input("height", optional=True, default=544, min=32, max=16384, step=32),
                 io.Int.Input("length", optional=True, default=124, min=5, max=3600, step=17,
                              tooltip="Frames at 24 fps. A connected latent or Canvas supplies the size and length."),
+                io.Combo.Input("audio_mode", display_name="Audio Mode", options=list(AUDIO_MODES), default="auto",
+                               optional=True, socketless=True,
+                               tooltip="auto: forced with Keep Audio, otherwise generate. generate: new audio, guided by the "
+                                       "audio references. none: silent, audio references are ignored. forced: output Keep "
+                                       "Audio, the Reference Audio clip or, with Video Audio set to Include, the sound of "
+                                       "the reference video. With an H3 Canvas, connect the clip's sound to Keep Audio."),
             ],
             outputs=sampler_output_ports(include_images=True),
         )

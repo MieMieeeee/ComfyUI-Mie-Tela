@@ -127,7 +127,8 @@ class CanvasTests(unittest.TestCase):
         for cls in (v2.TelaRef2VAReferencesV2, v2.TelaFL2VAReferences):
             c = make()
             self.assertIs(cls.execute(canvas=c).args[0]["canvas"], c)
-            self.assertEqual(cls.define_schema().inputs[-1].id, "canvas")
+            ids = [p.id for p in cls.define_schema().inputs]
+            self.assertEqual(ids[ids.index("canvas") + 1], "lock_start_s")
 
     def test_canvas_without_auxiliary_picture_accepts_audio(self):
         backend = load_plugin_module("backend")

@@ -259,6 +259,34 @@ class SamplerAudioTest(unittest.TestCase):
         self.assertEqual(backend.sampler_generation_audio(None, None), ("generate", None))
 
 
+class AudioModeTest(unittest.TestCase):
+    def test_explicit_modes_and_the_keep_audio_conflict(self):
+        keep_audio, reference_audio = object(), object()
+        for mode in ("generate", "none", "forced"):
+            self.assertEqual(backend.sampler_generation_audio(None, reference_audio, mode), (mode, reference_audio))
+        self.assertEqual(backend.sampler_generation_audio(keep_audio, None, "forced"), ("forced", keep_audio))
+        for mode in ("generate", "none"):
+            with self.assertRaisesRegex(ValueError, f"Audio Mode is {mode}. Disconnect Keep Audio"):
+                backend.sampler_generation_audio(keep_audio, None, mode)
+        with self.assertRaisesRegex(ValueError, "Audio Mode must be one of auto, generate, none, forced; got 'silent'"):
+            backend.sampler_generation_audio(None, None, "silent")
+
+    def test_lock_times_are_sent_in_milliseconds(self):
+        for mode in ("forced", "generate", "none"):
+            self.assertEqual(backend.lock_audio(mode, 0.0, 0, 73), mode)
+        # Tela clamps an end past the clip and reports a start past the clip or an end before the start.
+        for start, end, window in ((0.5, 1.5, "500ms-1500ms"), (0.5, 0, "500ms-3042ms"), (0, 9, "0ms-9000ms"),
+                                   (4, 0, "4000ms-3042ms"), (1.5, 1.5, "1500ms-1500ms")):
+            with self.subTest(start=start, end=end):
+                self.assertEqual(backend.lock_audio("forced", start, end, 73), f"forced:{window}")
+        for bad in (-0.5, "1", True, None, float("nan"), float("inf")):
+            with self.subTest(value=bad), self.assertRaisesRegex(ValueError, "Lock End must be a number of seconds"):
+                backend.lock_audio("forced", 0, bad, 73)
+        # Tela refuses a window on the other modes.
+        for mode in ("generate", "none"):
+            self.assertEqual(backend.lock_audio(mode, 0.5, 0, 73), f"{mode}:500ms-3042ms")
+
+
 class RenderCommandTest(unittest.TestCase):
     def command(self, **changes):
         parameters = dict(

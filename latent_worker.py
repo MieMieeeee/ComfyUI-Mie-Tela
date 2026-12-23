@@ -893,6 +893,15 @@ def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, soun
         inputs.audio_ref_count = len(audio_refs)
 
 
+def rendered_sound(result):
+    """The rendered soundtrack and its rate, or silence as long as the video when Tela returned none."""
+    import numpy as np
+
+    if result.audio and result.audio_samples > 0:
+        return np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2), result.audio_rate
+    return np.zeros((round(result.frame_count * 32000 / 24), 2), dtype=np.float32), 32000
+
+
 def render(job, output, session=None):
     import numpy as np
     from PIL import Image
@@ -1000,10 +1009,11 @@ def render(job, output, session=None):
                 size = (result.width, result.height, result.frame_count)
                 if not result.frames or size != (job["width"], job["height"], job["frames"]):
                     raise RuntimeError(f"Tela did not return the requested composited canvas. Received {size}.")
-                if not result.audio or result.audio_samples <= 0 or result.audio_rate <= 0:
+                if job.get("audio_mode") != "none" and (
+                        not result.audio or result.audio_samples <= 0 or result.audio_rate <= 0):
                     raise RuntimeError("Tela returned no audio for the requested Canvas audio mode.")
-                sound = np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2)
-                np.savez(output, audio=sound, audio_rate=result.audio_rate)
+                sound, audio_rate = rendered_sound(result)
+                np.savez(output, audio=sound, audio_rate=audio_rate)
                 with Path(output).with_suffix(".rgb").open("wb") as rgb:
                     count = result.width * result.height * 3 * result.frame_count
                     np.ctypeslib.as_array(result.frames, shape=(count,)).tofile(rgb)
@@ -1013,12 +1023,7 @@ def render(job, output, session=None):
             if not result.latent or not result.frames or (not silent_mode and (not result.audio or result.audio_samples < 1)):
                 raise RuntimeError("Tela produced an incomplete video latent, preview or audio.")
             latent = np.ctypeslib.as_array(result.latent, shape=(result.latent_floats,)).reshape(shape)
-            if result.audio and result.audio_samples > 0:
-                audio = np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2)
-                audio_rate = result.audio_rate
-            else:
-                audio = np.zeros((round(result.frame_count * 32000 / 24), 2), dtype=np.float32)
-                audio_rate = 32000
+            audio, audio_rate = rendered_sound(result)
             data = dict(latent=latent, audio=audio, audio_rate=audio_rate)
             if job.get("return_audio_steps"):
                 audio_z = generated_audio_latent(library, engine, job["return_audio_steps"])

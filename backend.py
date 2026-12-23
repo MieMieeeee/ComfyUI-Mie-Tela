@@ -619,10 +619,30 @@ def validate_reference_inputs(mode, *, primary_picture, extra_picture_count, gui
         raise ValueError("Reference audio needs at least one picture or guide video.")
 
 
-def sampler_generation_audio(keep_audio, reference_audio):
+# auto is forced with Keep Audio, otherwise generate.
+AUDIO_MODES = ("auto", "generate", "none", "forced")
+
+
+def sampler_generation_audio(keep_audio, reference_audio, audio_mode="auto"):
+    if audio_mode not in AUDIO_MODES:
+        raise ValueError(f"Audio Mode must be one of {', '.join(AUDIO_MODES)}; got {audio_mode!r}.")
     if keep_audio is not None:
+        if audio_mode in ("generate", "none"):
+            raise ValueError(f"Keep Audio fixes the soundtrack, but Audio Mode is {audio_mode}. "
+                             "Disconnect Keep Audio, or set Audio Mode to auto or forced.")
         return "forced", keep_audio
-    return "generate", reference_audio
+    return "generate" if audio_mode == "auto" else audio_mode, reference_audio
+
+
+def lock_audio(audio_mode, lock_start_s, lock_end_s, frames):
+    """<mode>:<start>ms-<end>ms when a lock time is set. An end of 0 is the end of the clip. Tela checks the mode."""
+    for name, seconds in (("Lock Start", lock_start_s), ("Lock End", lock_end_s)):
+        if type(seconds) not in (int, float) or not 0 <= seconds < math.inf:
+            raise ValueError(f"{name} must be a number of seconds, 0 or more; got {seconds!r}.")
+    if not lock_start_s and not lock_end_s:
+        return audio_mode
+    end_ms = round(lock_end_s * 1000) or math.ceil(frames * 1000 / H3_FPS)
+    return f"{audio_mode}:{round(lock_start_s * 1000)}ms-{end_ms}ms"
 
 
 def render_command(

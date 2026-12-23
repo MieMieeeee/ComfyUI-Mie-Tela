@@ -53,6 +53,12 @@ class TelaLatentTest(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "composited canvas|no audio"):
                         w.render(job, str(output), session)
                     result = original
+            # With Audio Mode none Tela returns no sound. The node outputs silence as long as the video.
+            result.audio, result.audio_samples, result.audio_rate = None, 0, 0
+            w.render({**job, "audio_mode": "none"}, str(output), session)
+            with np.load(output) as data:
+                self.assertEqual((data["audio"].shape, int(data["audio_rate"])), ((6667, 2), 32000))
+                self.assertFalse(data["audio"].any())
 
     def test_image_preview_accepts_zero_fps_and_saves_only_the_final_rgb(self):
         from PIL import Image

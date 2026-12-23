@@ -122,7 +122,7 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual([port["id"] for port in schema.inputs], [
             "model", "prompt", "samples", "start_from", "seed", "steps", "sampler",
             "scheduler", "denoise", "references", "options", "video_shift", "audio_shift", "sigmas", "sampler_override",
-            "width", "height", "length",
+            "width", "height", "length", "audio_mode",
         ])
         self.assertTrue(schema.inputs[1]["force_input"])
         model = v2.TelaH3Models.execute("ckpt", "encoder", "video", "audio").args[0]
@@ -502,8 +502,9 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual(current.node_id, "MieTelaRef2VAReferencesV2")
         self.assertEqual(current.inputs[0]["default"], "Ignore")
         self.assertEqual(current.inputs[0]["options"], ["Ignore", "Include"])
-        self.assertEqual([i["id"] for i in current.inputs[1:-1]], [i["id"] for i in legacy.inputs])
-        self.assertEqual(current.inputs[-1]["id"], "canvas")
+        # New controls follow the published ones.
+        self.assertEqual([i["id"] for i in current.inputs[1:]],
+                         [*(i["id"] for i in legacy.inputs), "canvas", "lock_start_s", "lock_end_s"])
         self.assertEqual(old.execute().args[0], {})
         self.assertEqual(new.execute().args[0], {"include_guide_audio": False})
         self.assertEqual(new.execute(video_audio="Include", lock_first_frame="pic").args[0],
@@ -1144,6 +1145,142 @@ class ReblockReuseTest(unittest.TestCase):
                 with (self.assertRaises(KeyError),
                       patch.object(latent_node, "executable_features", side_effect=AssertionError("probed"))):
                     latent_node.generate_latent(*args, window_settings=untouched)
+
+
+class AudioModeTest(unittest.TestCase):
+    def test_audio_mode_and_lock_controls_are_appended_with_their_own_ids(self):
+        v2 = load_plugin_module("sampler_v2")
+        fl2va = v2.TelaFL2VAReferences.define_schema().inputs
+        self.assertEqual([port["id"] for port in fl2va], ["first_frame", "last_frame", "source_audio", "canvas", "lock_start_s", "lock_end_s"])
+        for port in fl2va[-2:]:
+            self.assertEqual(port["default"], 0.0)
+            self.assertTrue(port["optional"] and port["socketless"])
+            self.assertEqual((port["min"], port["max"]), (0.0, 600.0))
+        ref2va = v2.TelaRef2VAReferencesV2.define_schema().inputs
+        self.assertEqual([port["id"] for port in ref2va[-2:]], ["lock_start_s", "lock_end_s"])
+        sampler = v2.TelaRef2VASamplerV2.define_schema().inputs[-1]
+        self.assertEqual((sampler["id"], sampler["default"], sampler["options"]),
+                         ("audio_mode", "auto", ["auto", "generate", "none", "forced"]))
+        self.assertTrue(sampler["optional"] and sampler["socketless"])
+        # The deprecated nodes stay as they are.
+        for node in (v2.TelaRef2VAReferences, nodes.TelaRender):
+            self.assertNotIn("lock_start_s", [port["id"] for port in node.define_schema().inputs])
+        # Untouched lock times leave the References output as it was.
+        self.assertEqual(v2.TelaFL2VAReferences.execute(lock_start_s=0.0, lock_end_s=0.0).args[0],
+                         dict(reference_image=None, last_frame=None, source_audio=None))
+        self.assertEqual(v2.TelaRef2VAReferencesV2.execute(lock_end_s=2).args[0],
+                         {"include_guide_audio": False, "lock_start_s": 0.0, "lock_end_s": 2})
+        with patch.object(v2, "sample_h3") as sample:
+            v2.TelaFL2VASamplerV2.execute({}, "hello", "latent", audio_mode="none")
+        self.assertEqual(sample.call_args.kwargs["audio_mode"], "none")
+
+    def test_audio_mode_and_locks_select_the_tela_audio_option(self):
+        v2 = load_plugin_module("sampler_v2")
+        refs = v2.TelaRef2VAReferencesV2
+        guide, voice, voice2 = object(), object(), object()
+        # Longer than the 73-frame clip. Tela cuts it, so the sampler hands over the same object.
+        keep = {"waveform": torch.ones(1, 2, 32000 * 5), "sample_rate": 32000}
+        settings = dict(samples={"samples": torch.zeros(1, 24, 22, 2, 4)}, start_from="empty latent", model_type="Ref2VA",
+                        checkpoint="base", prompt="test", sampler="euler", steps=4, denoise=1., seed=1,
+                        text_encoder="text", video_vae="video", audio_vae="audio")
+        several = dict(reference_image=object(), reference_audio=voice, additional_reference_audio={"audio_0": voice2})
+        with (patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as render,
+              patch.object(sampler_node, "find_executable", return_value=pathlib.Path(__file__)),
+              patch.object(sampler_node, "executable_features", return_value={"audio_lock"}) as features,
+              patch.object(sampler_node, "sampler_outputs")):
+            def run(**kwargs):
+                sampler_node.sample_h3(**settings, **kwargs)
+                call = render.call_args
+                return call.kwargs["audio_mode"], call.args[10], call.kwargs["audio_refs"], call.kwargs["include_guide_audio"]
+
+            for mode in ("auto", "forced"):
+                audio_mode, track, clips, _ = run(audio_mode=mode, source_audio=keep, reference_image=object())
+                self.assertEqual((audio_mode, clips), ("forced", ()))
+                self.assertIs(track, keep)
+            for mode, sent in (("auto", "generate"), ("generate", "generate"), ("none", "none"), ("forced", "forced")):
+                with self.subTest(mode=mode):
+                    self.assertEqual(run(audio_mode=mode, reference_image=object(), reference_audio=voice),
+                                     (sent, voice, (), True))
+            # Several clips go out as they are, also with forced, which Tela refuses.
+            for mode, sent in (("auto", "generate"), ("forced", "forced")):
+                self.assertEqual(run(audio_mode=mode, **several), (sent, None, (voice, voice2), True))
+            # Without a clip, forced keeps the sound of an included guide video. A clip replaces that sound.
+            included = refs.execute(video_audio="Include", reference_video=guide).args[0]
+            self.assertEqual(run(audio_mode="forced", **included), ("forced", None, (), True))
+            self.assertEqual(run(audio_mode="forced", **included, reference_audio=voice), ("forced", voice, (), False))
+            self.assertEqual(run(audio_mode="auto", **included, reference_audio=voice), ("generate", None, (voice,), True))
+            ignored = refs.execute(video_audio="Ignore", reference_video=guide).args[0]
+            self.assertEqual(run(audio_mode="forced", **ignored), ("forced", None, (), False))
+            for locks, sent in ((dict(lock_start_s=0.5, lock_end_s=1.5), "forced:500ms-1500ms"),
+                                (dict(lock_start_s=1.25), "forced:1250ms-3042ms"),
+                                (dict(lock_end_s=9), "forced:0ms-9000ms")):
+                self.assertEqual(run(source_audio=keep, reference_image=object(), **locks)[0], sent)
+            with self.assertRaisesRegex(ValueError, "^Keep Audio uses one fixed soundtrack. Disconnect it to generate "
+                                                    "audio from multiple reference clips.$"):
+                run(source_audio=keep, **several)
+            with self.assertRaisesRegex(ValueError, "Keep Audio fixes the soundtrack"):
+                run(audio_mode="none", source_audio=keep, reference_image=object())
+            # Tela refuses a window without forced audio.
+            self.assertEqual(run(reference_image=object(), lock_start_s=0.5)[0], "generate:500ms-3042ms")
+            with self.assertRaisesRegex(ValueError, "set Lock Start and Lock End to 0"):
+                run(lock_start_s=0.5, reference_image=object(),
+                    audio_prefix={"waveform": torch.zeros(1, 2, 16000), "sample_rate": 32000})
+            # A padded canvas pads its fixed track, from Keep Audio or from the Reference Audio of forced.
+            render.return_value = ({}, keep, None)
+            padded = types.SimpleNamespace(valid=70, size=(64, 32, 73))
+            short = {"waveform": torch.ones(1, 2, round(70 * 32000 / 24)), "sample_rate": 32000}
+            for kwargs in (dict(source_audio=short), dict(audio_mode="forced", reference_audio=short)):
+                audio_mode, track, _, _ = run(canvas=padded, **kwargs)
+                self.assertEqual(audio_mode, "forced")
+                self.assertGreaterEqual(track["waveform"].shape[-1], 73 * 32000 // 24)
+            for mode in ("auto", "none"):
+                self.assertIs(run(canvas=padded, audio_mode=mode, reference_audio=short)[1], short)
+            self.assertEqual(run(canvas=padded, source_audio=short, lock_start_s=1)[0], "forced:1000ms-3042ms")
+            features.return_value = set()
+            with self.assertRaisesRegex(ValueError, "Lock Start and Lock End require Tela v0.5.19 or newer. Open Tela"):
+                run(source_audio=keep, reference_image=object(), lock_end_s=1)
+            self.assertEqual(run(source_audio=keep, reference_image=object())[0], "forced", "only lock times ask the runtime")
+            with self.assertRaisesRegex(ValueError, "Audio Mode applies to empty latent generation"):
+                sampler_node.sample_h3(**dict(settings, start_from="input latent"), audio_mode="none")
+        # Both stages of a two-stage graph can share one References node, so the second one only notes the lock times.
+        with (patch.object(sampler_node, "encode_conditions", return_value=([], None)),
+              patch.object(sampler_node, "refine_latent", return_value={}) as refine,
+              patch.object(sampler_node, "sampler_outputs"),
+              self.assertLogs(sampler_node.logger, level="INFO") as logs):
+            sampler_node.sample_h3(**dict(settings, start_from="input latent"),
+                                   **refs.execute(source_audio=keep, lock_start_s=0.5, lock_end_s=1.5).args[0])
+        refine.assert_called_once()
+        self.assertIn("the input latent pass ignores them", "\n".join(logs.output))
+
+    def test_tela_judges_the_audio_request(self):
+        clip = {"waveform": torch.zeros(1, 2, 3200), "sample_rate": 32000}
+        error = RuntimeError("original Tela diagnostic")
+        jobs = []
+
+        def render(executable, library, config, *args, **kwargs):
+            jobs.append(json.loads(config.read_text(encoding="utf-8")))
+            raise error
+
+        with tempfile.TemporaryDirectory() as temp:
+            exe = pathlib.Path(temp) / "bin" / "tela"
+            tokenizer = pathlib.Path(temp) / "assets" / "qwen2-tokenizer"
+            tokenizer.mkdir(parents=True)
+            (tokenizer / "vocab.json").write_text("{}", encoding="utf-8")
+            with (patch.object(latent_node, "find_executable", return_value=exe),
+                  patch.object(latent_node, "find_h3_library", return_value=exe),
+                  patch.object(latent_node.folder_paths, "get_temp_directory", return_value=temp),
+                  patch.object(latent_node.folder_paths, "get_full_path_or_raise", return_value=str(exe)),
+                  patch.object(latent_node, "resolve_weight", return_value=exe),
+                  patch.object(latent_node, "try_resident_task", side_effect=render)):
+                # A start past the clip, no soundtrack, and two clips for one soundtrack.
+                for mode, track, clips in (("forced:9000ms-3042ms", clip, ()), ("forced:0ms-500ms", None, ()),
+                                           ("forced", None, ()), ("forced", None, (clip, clip))):
+                    with self.subTest(mode=mode, clips=len(clips)), self.assertRaises(RuntimeError) as caught:
+                        latent_node.generate_latent("base", "prompt", (320, 192, 73), 1, "auto", "euler", "1,.5,0", [], [],
+                                                    None, track, audio_mode=mode, audio_refs=clips)
+                    self.assertIs(caught.exception, error)
+                    self.assertEqual((jobs[-1]["audio_mode"], len(jobs[-1].get("audio_refs", ()))), (mode, len(clips)))
+        self.assertEqual(len(jobs), 4)
 
 
 if __name__ == "__main__":

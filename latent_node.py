@@ -194,8 +194,6 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                 sound = work / f"audio-reference-{index}.npy"
                 np.save(sound, reference_audio_samples(audio).numpy(), allow_pickle=False)
                 media["audio_refs"].append({"path": str(sound), "rate": audio["sample_rate"]})
-        if audio_mode == "forced" and reference_audio is None and guide_audio is None:
-            raise ValueError("Forced audio needs a reference audio clip or a guide video with an audio track.")
         # Keep tela.log in ComfyUI's temp folder for post-run inspection and failed renders.
         output_dir = allocate_comfy_task_directory("mie-tela-latent-")
         output = output_dir / "tela.npz"
