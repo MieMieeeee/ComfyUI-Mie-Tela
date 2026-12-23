@@ -39,6 +39,7 @@
 - **Audio Mode 与局部音频锁定。** V2 采样节点新增 **Audio Mode**（`auto`、`generate`、`none`、`forced`），对应 Tela 的 `audio` 选项。**Tela FL2VA References** 和 **Tela Ref2VA References V2** 新增 **Lock Start (s)** 和 **Lock End (s)**，只保留固定音轨的这一段，其余声音由 Tela 生成。默认值沿用原有行为。锁定时间需要 Tela v0.5.19 或更新版本。
 - **用 Tela Extend Settings 续接片段。** 节点把 VIDEO 或 IMAGE 批次的尾部或头部截成 24 fps 锚点，由 Tela 的 `--extend` 锁定在 V2 采样器一采的指定输出帧。可选连同音轨锁定，或只做引导不锁定（`soft`）。串接多个节点可以使用多个锚点。需要 Tela v0.5.22 或更新版本。`soft` 与原生放大同用尚未在 GPU 上实测。示例：[Extend V2](example_workflows/Tela%20Extend%20V2.json)。
 - **逐张设置参考图的 Size 和 Prompt Only。** **Tela Ref2VA References V2** 为每张已接入的参考图显示 **Size**（`auto`、`max`，或配合 **Megapixels** 的 `custom`）和 **Prompt Only**。`max` 的短边最多保留 2048 px。开启 Prompt Only 的图片只送入文本编码器，用来提示氛围、风格或光线，需要 Tela v0.5.20 或更新版本。默认值沿用原有行为。示例：[Ref2VA 参考图设置 V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json)。[#24](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/24)
+- **用 Tela Tuning Settings 调整性能与精度。** 新的设置节点可传递 Tela 的 CUDA Graph、QKV 分块、Spark 调节、Block 复用、精度和参考 token 选项。每个控件默认 `default`，不传参数。取值是否适合当前显卡、LoRA 和分窗由 Tela 检查。详见[性能与精度调优](#性能与精度调优)。
 
 ### 0.25.1 更新 · H3 Canvas 局部重绘与 FaceFix 修脸
 
@@ -379,6 +380,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片、H3 Image V2 连续出图或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25 或 v0.5.26（ABI 5）及兼容的 ComfyUI 显存管理 |
 | **采样器、调度器与自定义 `SIGMAS`** | V2 可直接选 `euler`、`lcm`、`piflow` 或 `pika_6` 预设。`res_multistep` 通过 `KSamplerSelect` 接入，多窗运行时选 `pin`。 | `res_multistep` 需要 v0.5.8 或更新的已验收版本（ABI 5） |
 | **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可选 `Custom` 设为 7230 MB。 | 所有已验收版本 |
+| **[性能与精度调优](#性能与精度调优)** | 所有带 `options` 的渲染节点。Reference Tokens 在二采不起作用。 | 所有已验收版本。需要更新版本的取值见表中说明 |
 | **分窗设置与强制单窗** | 用于一采。V2 可设窗口长度、重叠、混合模式、RoPE、Warm-up、Carry 和 Reblock Reuse。 | Warm-up 和自定义 Carry 需要 v0.5.1 或更新的已验收版本（ABI 4 或 5）。Reblock Reuse 需要 v0.5.20 或更新版本 |
 | **实时预览** | 用于一采。V2 可设刷新间隔、长边、帧数、播放帧率和预览解码器。 | v0.5.1 或更新的已验收版本（ABI 4 或 5） |
 | **Extend 续接** | V2 一采。Tela Extend Settings 把片段的尾部或头部锁定在指定输出帧，也可以用 `soft` 只做引导。 | v0.5.22 或更新的已验收版本（ABI 5） |
@@ -425,6 +427,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | 设置节点 | 参数 |
 | --- | --- |
 | **Tela Runtime Settings** | 显存预算、注意力模式、INT8 TileShare、模型驻留、编解码器预加载、系统内存预算，以及高级选项中的 Keep ComfyUI Models。 |
+| **Tela Tuning Settings** | CUDA Graph、QKV Chunk、Spark Tuning、Block Reuse、精度和参考 token 选项。详见[性能与精度调优](#性能与精度调优)。 |
 | **Tela Spectral Settings** | 将自动或固定的分辨率调度接到 H3 视频或图像节点的 `options`。 |
 | **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、倍率、放大前后步数或细化降噪。输出尺寸对齐到 32 的倍数。Tela v0.5.26 起可选 `same_size` 同尺寸精修（不需要放大模型），以及覆盖精修阶段的 `refine_steps` 和 `refine_sampler`。 |
 | **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数、强制单窗和 Reblock Reuse。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep` 分窗时请选择 `pin`。**Reblock Reuse** 用于 Spark 注意力，`on` 沿用上一个稀疏步的分块顺序，`off` 每步重新计算。窗口较小时 Tela 使用密集注意力，这个选项不起作用。 |
@@ -645,6 +648,24 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 - `file-backed weights` 是映射到模型文件的权重量，实际读盘量取决于系统缓存。若模型盘持续繁忙且出现 `OFF(branch_lora)`，INT8 模型可将 **Tela Add LoRA** 设为 `auto` 再比较。新的示例已用 `auto`，旧工作流仍保留保存的模式。
 - `text encoder evictions` 是文本编码器从显存换出的次数。预加载到系统内存后仍可能发生换出。若看到 `preload_codecs degraded to disk`，检查可用内存和预算。若看到 `heap_host_pageable`，主机到显卡的传输可能变慢，可关闭预加载再对照。
+
+### 性能与精度调优
+
+**Tela Tuning Settings** 可以再向 Tela 传递九个选项。把它接到 `options`，或与其他设置节点串联。每个控件默认 `default`，不传参数，由 Tela 决定。选中带数值的模式后会显示对应数值。除 CUDA Graph 外，选项生效后，同一种子的画面可能不同。
+
+所有带 `options` 的渲染节点都会传递这些选项。模型不支持某个选项时，Tela 通常会报错说明。**Attention Precision** 对 Ideogram、RelayVSR 和 SeedVR2 不起作用，**Text Encoder Precision** 对 RelayVSR 和 SeedVR2 不起作用，这两种情况 Tela 不会提示。**Video Decoder Precision** 对 H3 Image V2 不起作用（它用图片 VAE 解码），也不影响 Segment Sampler 的画面（由 ComfyUI 解码）。二采重放已编码的参考，并由 ComfyUI 编码和解码，因此 **Reference Tokens**、解码器精度和文本编码器精度在二采不起作用。
+
+| 控件 | Tela 参数 | 作用 |
+|---|---|---|
+| **CUDA Graph** | `--cuda-graph auto\|on\|off` | 将去噪步骤捕获为 CUDA Graph。开启与否输出相同。显存放不下全部 DiT block、需要流式加载时（16 GB 显卡通常如此），Tela 会关闭它，并在日志中写明 `cuda_graph=OFF(streamed_blocks)`。 |
+| **QKV Chunk** | `--qkv-chunk auto\|off\|N` | 将注意力投影分块计算。Custom 填 64 的倍数。分块越小，长视频的显存峰值越低。 |
+| **Spark Tuning** | `--spark-topk`、`--spark-warmup`、`--spark-min-rows` | 用于 Attention `spark`。Custom 同时传递三个值，初始为 Tela 的默认值 0.2、0.2 和 12288。 |
+| **Block Reuse** | `--reuse on\|off`、`--reuse-blocks`、`--reuse-anchor`、`--reuse-schedule` | 跨步复用参考图、引导视频和参考音频的 KV，没有这些素材时不起作用。首帧和尾帧不算。Blocks 填 `0` 时沿用 Tela 的 60% DiT block。分窗渲染，或使用 Spectral、LiteCa 时，Tela 会跳过复用。 |
+| **Attention Precision** | `--quant attn=fp8\|int8\|fp4` | Tela 会按显卡选择 `fp8` 或 `int8`。`fp4` 需要 Blackwell 显卡和 Tela v0.5.1 或更新版本。 |
+| **Video Decoder Precision** | `--quant vae-video-dec=int8\|int8:bf16\|int4\|fp16` | 作用于所选视频 VAE。`int8`、`int8:bf16` 和 `int4` 需要 INT8 文件，`fp16` 需要 FP16 文件。`int4` 以解码质量换显存，需要 RTX 30 或 40 系显卡。需要 Tela v0.5.8 或更新版本，`fp16` 需要 v0.5.22。 |
+| **Text Encoder Precision** | `--quant text=auto\|int8\|int4\|w4a8\|w4a16\|nvfp4\|nvfp4a8\|bf16` | Tela 会从所选文件读取精度，只在需要强制某条路径时设置。`w4a16` 需要 Tela v0.5.22 或更新版本，除 `int8` 和 `int4` 外的其他取值需要 v0.5.1。 |
+| **Reference Tokens** | `--ref-tokens full\|codec\|pcrg` | 接入引导视频时剪枝参考 token：`codec` 作用于引导视频和参考图，`pcrg` 只作用于引导视频。`codec` 需要 Apply Mode 为 `ref` 的 CodecOPSD LoRA，`pcrg` 无需 LoRA，还会对全部 block 开启复用，并取代 Step Cache 的 `tea` 或 `taylor`；已设置复用或使用 LiteCa 时除外。分窗渲染时 Tela 会拒绝这两种模式。 |
+| **Reference Cache** | `--ref-cache off\|auto\|dna` | 跨步缓存参考 token。缓存生效时作用于全部 block，Block Reuse 的设置不起作用。需要 Tela v0.5.1 或更新版本。分窗渲染，或使用 Spectral、LiteCa 时，Tela 会跳过缓存。 |
 
 ### Windows 实测与设置建议
 
@@ -889,7 +910,7 @@ Blackwell 用户还可选 NVFP4 主模型和 NVFP4 AWQ 编码器，加上两份 
 - **双 INT4** 可用于上述两种一采、FL2VA 原生 3+1 放大、H3 图片编辑。独立二采和回放续接要由 ComfyUI 加载文本编码器。本次 V9 把 Sfumato INT4 编码器识别成了 Mistral，遇到分词器报错 `json.loads(None)` 可换回 INT8 编码器，主模型可继续用 INT4。
 - **四位模型不可随意混用。** Tela 拒绝了实测的 ComfyUI Pruned NVFP4 和 W4A8 Mixed 视频主模型。在 RTX 5080 上，Comfy-Org 的 [NVFP4 AWQ 文本编码器](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/text_encoders) 搭配 Sfumato INT4 主模型通过了两种视频一采、音画续接、独立二采和图片编辑。
 - RTX 5080 上，[Sfumato FL2VA NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4) 配 NVFP4 AWQ 编码器也通过了 Pika 6 一采、音画续接和独立二采。Ref2VA 和 Image 的 NVFP4 主模型未在本轮实测。
-- 完整 INT8 视频 VAE 有同名的 2.81 GB 和 3.17 GB 两版，任选一份。上方容量按 3.17 GB 计算。两版均通过图片编辑、原生放大、Ref2VA 续接和独立二采。视频 VAE 的 `int4` 是上游解码计算选项，本插件不提供该开关，也无需下载 INT4 视频 VAE。详见 [Tela 模型说明](https://github.com/sfumato-ai/tela/blob/v0.5.20/README.md)和 [CLI 参数](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md)。
+- 完整 INT8 视频 VAE 有同名的 2.81 GB 和 3.17 GB 两版，任选一份。上方容量按 3.17 GB 计算。两版均通过图片编辑、原生放大、Ref2VA 续接和独立二采。视频 VAE 的 `int4` 是上游解码计算选项，可用 Tela Tuning Settings 的 **Video Decoder Precision** 选择，无需下载 INT4 视频 VAE。详见 [Tela 模型说明](https://github.com/sfumato-ai/tela/blob/v0.5.20/README.md)和 [CLI 参数](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md)。
 
 ## 示例工作流
 

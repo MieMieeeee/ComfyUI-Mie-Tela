@@ -29,6 +29,7 @@ from .sampler_v2 import (
 from .refmod_options import TelaRefModOptions, register_refmods
 from .create_refmod import TelaCreateRefMod
 from .sampler_v2 import TelaStepCacheSettings
+from .tuning_node import TelaTuningSettings
 from .media_v2 import TelaIdeogramCanvasV2
 from .refvsr_node import TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingOptions
 from .extend_node import TelaExtendSettings
@@ -57,7 +58,8 @@ class TelaExtension(ComfyExtension):
                 TelaRuntimeSettingsV2, TelaUpscalerOptionsV2, TelaRef2VAFramePinsV2,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
                 TelaFL2VAReferences, TelaRefModOptions, TelaCreateRefMod,
-                TelaStepCacheSettings, TelaIdeogramCanvasV2, TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingOptions,
+                TelaStepCacheSettings, TelaTuningSettings, TelaIdeogramCanvasV2, TelaRefVSRSettings, TelaRefVSRVideo,
+                TelaVideoEncodingOptions,
                 TelaRef2VAReferencesV2, TelaRef2VAReferences, TelaRef2VAFramePins, TelaRef2VATailPins, TelaJoinH3Segments,
                 TelaPrepareContinuation, TelaSegmentSamplerV1, TelaDriftControl, TelaLoadLatentFromOutput,
                 TelaContinuationSettings, TelaNativeUpscaleSettings, TelaColorMatch, TelaH3Soft,

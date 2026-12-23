@@ -536,6 +536,13 @@ def extend_argument(clip, spec):
     return value
 
 
+def option_items(mapping):
+    """(key, value) pairs of an option dict. A list value repeats its key, as in quant=attn=fp8 and quant=text=int8."""
+    for key, value in (mapping or {}).items():
+        for item in (value if isinstance(value, (list, tuple)) else (value,)):
+            yield key, item
+
+
 def generation_options(job, abi=2):
     if job["sampler"] == "res_multistep" and abi < 5:
         raise ValueError(f"res_multistep requires Tela v0.5.8 (H3 ABI 5). {UPGRADE_TELA_HINT}")
@@ -558,7 +565,8 @@ def generation_options(job, abi=2):
         f"audio-vae={job['audio_vae']}", f"tokenizer={job['tokenizer']}",
         f"vram-budget={job['vram_budget']}", f"sampler={job['sampler']}",
     ]
-    options.extend(f"{key}={value}" for key, value in job.get("host_options", {}).items())
+    # Video Decoder Precision (quant=) has to follow video-vae-decode=, which resets it.
+    options.extend(f"{key}={value}" for key, value in option_items(job.get("host_options")))
     # In ABI 4, a positive steps option clears explicit knots during engine configuration.
     if not job.get("explicit_schedule"):
         options.append(f"steps={len(knots.split(',')) - 1}")

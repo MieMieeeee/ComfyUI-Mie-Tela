@@ -26,6 +26,7 @@ from .backend import (
     prepare_vram_for_subprocess, runtime_root, spectral_wire_options,
     run_output_process, tela_subprocess_env, temporary_inputs,
 )
+from .latent_worker import option_items
 from .lora_modes import lora_arguments
 from .nodes import TelaLoRAStack, TelaRuntimeNode, ordered_reference_pictures, save_reference
 from .sampler_node import SELECT_ENCODER, SELECT_VAE
@@ -103,7 +104,7 @@ def still_job(library, tokenizer, settings, pictures, prompt, width, height, see
         values.pop(key, None)
     model = dict(model)
     edit = model.pop("canvas_options", {})
-    options = [*image_options(**model), ("tokenizer", str(tokenizer)), *values.items(), *edit.items()]
+    options = [*image_options(**model), ("tokenizer", str(tokenizer)), *option_items(values), *edit.items()]
     job = {
         "library": str(library), "image_options": [f"{k}={v}" for k, v in options],
         "prompt": prompt, "negative_prompt": negative, "cfg": cfg,

@@ -26,7 +26,8 @@ from .nodes import (
 from .persona_pack import named_pack
 from .refine_node import refine_latent
 from .residency import AUTOMATIC, POLICIES, normalize_residency
-from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
+from .runtime_tuning import reference_token_options, tuning_options
+from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT, option_items
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
     matches_audio_grid, require_h3, split_latents, temporal_noise_mask, video_geometry,
@@ -538,7 +539,9 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
               step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
               include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None, audio_mode="auto",
-              lock_start_s=0.0, lock_end_s=0.0, extend=None, picture_settings=None):
+              lock_start_s=0.0, lock_end_s=0.0, extend=None, picture_settings=None, cuda_graph="default",
+              qkv_chunk="default", spark_tuning=None, reuse=None, attention_precision="default",
+              decoder_precision="default", text_quant="default", ref_tokens=None, ref_cache="default"):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -626,11 +629,19 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             host_options["guidance"] = guidance
         if slg and slg != "off":
             host_options["slg"] = slg
+    # The plan and precision options apply to generation, replay and the CLI fallback alike.
+    host_options.update(tuning_options(
+        cuda_graph=cuda_graph, qkv_chunk=qkv_chunk, spark_tuning=spark_tuning, reuse=reuse,
+        attention_precision=attention_precision, decoder_precision=decoder_precision, text_quant=text_quant))
+    # Tela prunes reference tokens while it packs a request. A replayed request is packed already, but can be cached.
+    host_options.update(reference_token_options(ref_tokens if start_from == "empty latent" else None, ref_cache))
+    if ref_tokens and start_from != "empty latent":
+        logger.info("[Mie-Tela] Reference Tokens apply to first-pass generation; latent replay keeps its packed references.")
     if start_from == "input latent":
         logger.info("[Mie-Tela] Latent replay: preload-codecs=off (requested %s), ram-budget=%s",
                     preload_codecs, host_options.get("ram-budget", "auto"))
     elif host_options:
-        logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in host_options.items()))
+        logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in option_items(host_options)))
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
         if start_from != "empty latent" and video_mask is None and not audio_history_steps:

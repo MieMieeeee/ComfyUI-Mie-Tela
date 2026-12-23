@@ -12,7 +12,9 @@ from comfy_api.latest import io
 from .backend import (find_executable, prepare_vram_for_subprocess,
                       run_output_process, spectral_wire_options, tela_subprocess_env)
 from .latent_node import gate_reblock_reuse
+from .latent_worker import option_items
 from .nodes import ordered_reference_pictures, save_reference
+from .runtime_tuning import REFERENCE_KEYS, TUNING_KEYS, reference_token_options, tuning_options
 from .sampler_node import ATTENTION_MODES, host_memory_options, parse_gpu_limit
 
 SELECT = "Choose a model"
@@ -25,7 +27,7 @@ def runtime_args(settings, *, h3=False, work=None, frames=None):
         path = work / "negative.txt"
         path.write_text(opts["prompt-neg"], encoding="utf-8")
         opts["prompt-neg"] = "@" + str(path.relative_to(work.parent))
-    return [value for key, val in opts.items() for value in ("--" + key, str(val))]
+    return [value for key, val in option_items(opts) for value in ("--" + key, str(val))]
 
 
 def runtime_values(settings, *, h3=False, frames=None):
@@ -66,6 +68,9 @@ def runtime_values(settings, *, h3=False, frames=None):
             opts["spark"] = spark
         if settings.get("refiner_residency", "auto") != "auto":
             opts["refiner-residency"] = settings["refiner_residency"]
+    # Tela Tuning Settings. Which model takes which option is up to Tela.
+    opts.update(tuning_options(**{key: settings[key] for key in TUNING_KEYS if key in settings}))
+    opts.update(reference_token_options(**{key: settings[key] for key in REFERENCE_KEYS if key in settings}))
     if settings.get("force_single_pass") or settings.get("window_settings"):
         if frames is None:
             raise ValueError("Window Settings needs a video generation node.")

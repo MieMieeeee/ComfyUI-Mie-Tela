@@ -41,7 +41,7 @@ PER_RENDER_OPTIONS = frozenset({"first-frame", "last-frame", "refmod", "pins", "
 # preview, preload-codecs, decode or spark, at most resets the codecs (same_codecs()) and keeps the DiT.
 # The plugin emits checkpoint=, lora=, vram-budget=, ram-budget=, refiner-residency= and quant=; the
 # device is fixed per worker; spill-dir= is listed so a future emission compares correctly. The plugin's
-# only quant spelling, quant=vae-video-dec=int8 (INT8 TileShare), is a codec setting for Tela, but the
+# quant spellings (INT8 TileShare and the precision controls) are codec and attention settings for Tela, but the
 # same option name carries the DiT precision, so the whole option counts here and errs on the cold side.
 WEIGHT_OPTIONS = frozenset({"checkpoint", "lora", "vram-budget", "ram-budget", "refiner-residency", "spill-dir", "quant"})
 # Both generation_options() and the replay request open their LoRA list with this clearing entry
