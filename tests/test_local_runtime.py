@@ -176,6 +176,45 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(self.install.manual_executable(self.root))
                 self.node.probe_tela_runtime.assert_not_called()
 
+    def test_recommendation_manual_activation_and_rollback(self):
+        for system in ("win32", "linux"):
+            with (self.subTest(system=system), patch.object(sys, "platform", system),
+                  patch("platform.machine", return_value="x86_64"),
+                  patch.object(self.node, "detect_cuda_driver_version", return_value=13000),
+                  patch.object(self.install, "detect_cuda_driver_version", return_value=13000),
+                  patch.object(self.install, "download_archive") as download):
+                cat = self.install.load_runtime_release(self.root)
+                self.assertEqual(cat["version"], "v0.5.25")
+                for build in ("cu128", "cu134"):
+                    with self.subTest(build=build), tempfile.TemporaryDirectory() as folder:
+                        root = Path(folder)
+                        shutil.copy(ROOT / "runtime_release.json", root)
+                        rt = root / ".runtime"
+                        choices = self.node.runtime_build_choices(root)["choices"]
+                        self.assertEqual({(c["build"], c["version"]) for c in choices},
+                                         {("cu128", "v0.5.25"), ("cu134", "v0.5.25")})
+                        entries = {r["version"]: r for r in self.install.approved_runtime_releases(cat)
+                                   if self.install.runtime_build(r) == build}
+                        parent = {}
+                        for version in ("v0.5.26", "v0.5.25"):
+                            release = entries[version]
+                            dest = parent[version] = self.install.runtime_directory(rt, release)
+                            for name in self.install.required_runtime_files(release):
+                                (dest / name).parent.mkdir(parents=True, exist_ok=True)
+                                (dest / name).touch()
+                            if version == "v0.5.26":
+                                self.assertIsNone(self.install.managed_runtime(rt, cat))
+                        stable, opt = parent["v0.5.25"], parent["v0.5.26"]
+                        self.assertEqual(self.install.update_runtime(root, build=build), stable)
+                        self.install.activate_runtime(rt, self.install.runtime_key(entries["v0.5.26"]),
+                                                      self.install.runtime_key(entries["v0.5.25"]))
+                        self.assertEqual(self.install.managed_runtime(rt, cat)[0], opt)
+                        self.assertEqual(self.install.update_runtime(root), opt)
+                        self.assertFalse(any(c["enabled"] for c in self.node.runtime_build_choices(root)["choices"]))
+                        self.assertEqual(self.install.rollback_runtime(root), stable)
+                        self.assertEqual(self.install.managed_runtime(rt, cat)[0], stable)
+                download.assert_not_called()
+
     async def test_update_previews_build_before_download_and_expires_safely(self):
         app = web.Application()
         app.router.add_post("/runtime", self.node.check_runtime_endpoint)
@@ -193,7 +232,8 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 download.assert_not_called()
 
     async def test_cancel_slow_download_before_headers_and_mid_body_then_retry(self):
-        release = json.loads((ROOT / "runtime_release.json").read_text())["win32"][0]
+        with patch("platform.machine", return_value="AMD64"), patch.object(sys, "platform", "win32"):
+            release = self.install.load_runtime_release(ROOT)
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as z:
             for name in self.install.required_runtime_files(release):
@@ -270,7 +310,10 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.install.runtime_selection(self.runtime)["active"], release["version"])
 
     async def test_verified_offline_import_and_bad_upload_keep_current_runtime(self):
-        release = json.loads((ROOT / "runtime_release.json").read_text())["win32"][0]
+        with patch.object(sys, "platform", "win32"):
+            catalog = self.install.runtime_catalog(ROOT)
+        release = next(r for r in self.install.approved_runtime_releases(catalog)
+                       if r["version"] == "v0.5.26" and self.install.runtime_build(r) == "cu128")
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w") as z:
             for name in self.install.required_runtime_files(release):
@@ -279,7 +322,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
         release["sha256"] = hashlib.sha256(archive).hexdigest()
         app = web.Application()
         app.router.add_post("/runtime", self.node.check_runtime_endpoint)
-        with (patch.object(self.node, "load_runtime_release", return_value=release),
+        with (patch.object(self.node, "load_runtime_release", return_value=catalog),
               patch.object(self.node, "CONFIRM_TIMEOUT", 3),
               patch.object(self.node, "verify_managed_runtime", return_value=5) as verify,
               patch.object(self.node, "detect_cuda_driver_version", return_value=None),
@@ -291,7 +334,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     r = await client.post("/runtime?action=archive", data=body, headers={"X-Mie-Tela-Local": "1"})
                     if expected == "result":
                         preview = await self.read_preview(r)
-                        self.assertEqual(preview["target"], "Tela v0.5.25 · cu128")
+                        self.assertEqual(preview["target"], "Tela v0.5.26 · cu128")
                         verify.assert_not_called()
                         self.assertFalse(self.install.runtime_selection(self.runtime))
                         ack = await client.post("/runtime?action=confirm", headers={"X-Mie-Tela-Token": preview["token"]})

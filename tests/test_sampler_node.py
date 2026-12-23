@@ -56,7 +56,7 @@ class SamplerNodeTest(unittest.TestCase):
 
     def test_native_upscale_settings_chain_and_modes(self):
         module = load_plugin_module("sampler_v2")
-        self.assertEqual(module.NATIVE_UPSCALE_MODES, ["M+N", "denoise", "upscale_only", "off"])
+        self.assertEqual(module.NATIVE_UPSCALE_MODES, ["M+N", "denoise", "upscale_only", "same_size", "off"])
         setup = module.TelaNativeUpscaleSettings.execute
         previous = dict(vram_budget="auto")
         for preset in ("2+1", "3+1"):
@@ -154,9 +154,13 @@ class SamplerNodeTest(unittest.TestCase):
         inputs = v2.TelaRuntimeSettingsV2.define_schema().inputs
         self.assertEqual([i["id"] for i in inputs], [
             "vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
-            "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "strict_fastpath", "options"])
+            "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "strict_fastpath", "keep_comfy_models",
+            "options"])
         self.assertEqual(inputs[8]["default"], "default")
         self.assertTrue(inputs[8]["optional"] and inputs[8]["advanced"] and inputs[8]["socketless"])
+        # Keep ComfyUI Models is a Boolean like INT8 TileShare, appended with its own ID and off by default.
+        self.assertIs(inputs[9]["default"], False)
+        self.assertTrue(inputs[9]["optional"] and inputs[9]["advanced"] and inputs[9]["socketless"])
         self.assertEqual(inputs[4]["default"], "default")
         self.assertTrue(inputs[4]["advanced"] and inputs[4]["socketless"])
         for field, default in zip(inputs[5:7], ("auto", "default"), strict=True):
@@ -875,6 +879,76 @@ class SamplerNodeTest(unittest.TestCase):
             st_files = list(temp_dir.rglob("*.safetensors"))
             self.assertEqual(len(refine_logs), 1)
             self.assertEqual(st_files, [])
+
+    def test_native_callers_forward_the_vram_handoff_to_the_worker_and_its_fallback(self):
+        handoffs = (("8gb", True), ("auto", False))
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            fake_exe = root / "runtime" / "bin" / "tela.exe"
+            fake_exe.parent.mkdir(parents=True)
+            fake_exe.write_bytes(b"exe")
+            if sys.platform == "win32":
+                library = fake_exe.with_name("h3.dll")
+            else:
+                library = fake_exe.parent.parent / "lib" / "libh3.so"
+                library.parent.mkdir()
+            library.write_bytes(b"library")
+            tok = root / "runtime" / "assets" / "qwen2-tokenizer"
+            tok.mkdir(parents=True)
+            (tok / "vocab.json").write_text("{}", encoding="utf-8")
+
+            def fake_latent_process(cmd, output, *_args, **_kwargs):
+                np.savez(output, latent=np.zeros((24, 12, 32, 20), dtype=np.float32),
+                         audio=np.zeros((3200, 2), dtype=np.float32), audio_rate=np.int64(32000),
+                         frames=np.zeros((1, 8, 8, 3), dtype=np.uint8))
+
+            with (patch.object(latent_node, "find_executable", return_value=fake_exe),
+                  patch.object(latent_node.folder_paths, "get_temp_directory", return_value=str(root / "temp")),
+                  patch.object(latent_node.folder_paths, "get_full_path_or_raise", return_value=str(fake_exe)),
+                  patch.object(latent_node, "resolve_weight", return_value=fake_exe),
+                  patch.object(latent_node, "try_resident_task", return_value=False) as resident,
+                  patch.object(latent_node, "prepare_vram_for_subprocess") as prepare,
+                  patch.object(latent_node, "run_output_process", side_effect=fake_latent_process) as run):
+                for budget, switch in handoffs:
+                    with self.subTest(stage="generate", budget=budget):
+                        extra = {"keep_comfy_models": True} if switch else {}
+                        latent_node.generate_latent("ckpt.safetensors", "prompt", (320, 512, 39), 1, budget, "euler",
+                                                    "1,0", (), [], None, None, **extra)
+                        expected = dict(vram_budget=budget, keep_comfy_models=switch)
+                        self.assertEqual({key: resident.call_args.kwargs[key] for key in expected}, expected)
+                        self.assertEqual(resident.call_args.kwargs["residency_policy"], latent_node.AUTOMATIC)
+                        # The worker could not be used: the one-shot fallback frees VRAM with the same handoff.
+                        self.assertEqual(prepare.call_args.args, (latent_node.model_management,))
+                        self.assertEqual(prepare.call_args.kwargs, expected)
+                        self.assertEqual(pathlib.Path(run.call_args.args[0][2]).name, "render.json")
+                self.assertEqual((resident.call_count, prepare.call_count, run.call_count), (2, 2, 2))
+
+            video = torch.zeros((1, 24, 12, 2, 2))
+            exe = root / "tela.exe"
+            exe.touch()
+            work = root / "refine"
+            with (patch.object(refine_node, "find_executable", return_value=exe),
+                  patch.object(refine_node, "find_h3_library", return_value=root / "tela.dll"),
+                  patch.object(refine_node, "manual_runtime_identity", return_value=("0.5.20", 5)),
+                  patch.object(refine_node.folder_paths, "get_full_path_or_raise", return_value=str(exe)),
+                  patch.object(refine_node, "allocate_comfy_task_directory", return_value=work),
+                  patch.object(refine_node, "try_resident_task", return_value=False) as resident,
+                  patch.object(refine_node, "prepare_vram_for_subprocess") as prepare,
+                  patch.object(refine_node, "run_output_process") as run,
+                  patch.object(refine_node, "save_file"),
+                  patch.object(refine_node, "load_file", side_effect=lambda _path: {"video": video[0]})):
+                for budget, switch in handoffs:
+                    with self.subTest(stage="replay", budget=budget):
+                        work.mkdir(exist_ok=True)
+                        extra = {"keep_comfy_models": True} if switch else {}
+                        refine_node._replay_request({}, video, None, "base", (), "euler", budget, None,
+                                                    refine_node.AUTOMATIC, 0, **extra)
+                        expected = dict(vram_budget=budget, keep_comfy_models=switch)
+                        self.assertEqual({key: resident.call_args.kwargs[key] for key in expected}, expected)
+                        self.assertEqual(prepare.call_args.args, (refine_node.model_management,))
+                        self.assertEqual(prepare.call_args.kwargs, expected)
+                        self.assertEqual(pathlib.Path(run.call_args.args[0][2]).name, "replay.json")
+                self.assertEqual((resident.call_count, prepare.call_count, run.call_count), (2, 2, 2))
 
     def test_native_replay_enables_audio_only_for_joint_generation(self):
         video = torch.zeros((1, 24, 12, 2, 2))

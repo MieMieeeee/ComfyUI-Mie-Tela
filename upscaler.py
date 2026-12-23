@@ -8,7 +8,7 @@ import torch
 from comfy_api.latest import io
 
 from .backend import allocate_comfy_task_directory, temporary_inputs
-from .cli_media import SELECT, run_cli, runtime_args, video_output, video_source
+from .cli_media import SELECT, keep_comfy_models, run_cli, runtime_args, video_output, video_source
 from .image_node import load_still
 from .nodes import TelaRuntimeNode, save_reference
 
@@ -185,8 +185,8 @@ def _spec(upscaler, decoder, **settings):
     return upscale_spec(resolve_upscaler(upscaler), resolve_upscaler(decoder, True), **settings)
 
 
-def _upscale(task, source, spec, output, extra=()):
-    return run_cli(task, ["-i", str(source), "--upscaler", spec, *extra], output)
+def _upscale(task, source, spec, output, extra=(), **handoff):
+    return run_cli(task, ["-i", str(source), "--upscaler", spec, *extra], output, **handoff)
 
 
 def _runtime(vram_budget, runtime_options):
@@ -194,6 +194,10 @@ def _runtime(vram_budget, runtime_options):
     if vram_budget and vram_budget != "auto":
         args.extend(["--vram-budget", vram_budget])
     return args
+
+
+def _handoff(vram_budget, runtime_options):
+    return dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models(runtime_options))
 
 
 class TelaImageUpscaler(TelaRuntimeNode):
@@ -217,7 +221,7 @@ class TelaImageUpscaler(TelaRuntimeNode):
         with temporary_inputs("inputs-", parent=task) as work:
             for idx, frame in enumerate(images):
                 source = save_reference(frame.unsqueeze(0), work / "input.png")
-                output = _upscale(task, source, spec, f"image-{idx}.png", extra)
+                output = _upscale(task, source, spec, f"image-{idx}.png", extra, **_handoff(vram_budget, runtime_options))
                 try:
                     results.append(load_still(output))
                 finally:
@@ -241,5 +245,6 @@ class TelaVideoUpscaler(TelaRuntimeNode):
         extra = _runtime(vram_budget, runtime_options)
         task = allocate_comfy_task_directory("mie-tela-video-")
         with temporary_inputs("inputs-", parent=task) as work:
-            output = _upscale(task, video_source(video, work), spec, "upscaled.mp4", extra)
+            output = _upscale(task, video_source(video, work), spec, "upscaled.mp4", extra,
+                              **_handoff(vram_budget, runtime_options))
         return video_output(output)

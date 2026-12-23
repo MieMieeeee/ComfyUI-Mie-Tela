@@ -9,7 +9,8 @@ import folder_paths
 from comfy import model_management
 from comfy_api.latest import io
 
-from .backend import find_executable, prepare_vram_for_subprocess, run_output_process, spectral_wire_options, tela_subprocess_env
+from .backend import (find_executable, prepare_vram_for_subprocess,
+                      run_output_process, spectral_wire_options, tela_subprocess_env)
 from .nodes import ordered_reference_pictures, save_reference
 from .sampler_node import ATTENTION_MODES, host_memory_options, parse_gpu_limit
 
@@ -113,15 +114,24 @@ def write_prompt(work, prompt):
     return "@" + str(path.relative_to(work.parent))
 
 
-def run_cli(task, build, name):
-    """Keep the diagnostic log. Only successful video outputs outlive their caller."""
+def keep_comfy_models(settings):
+    """The Runtime Settings switch, False for old chains and disconnected options."""
+    return bool(settings) and settings.get("keep_comfy_models") is True
+
+
+def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False):
+    """Keep the diagnostic log. Only successful video outputs outlive their caller.
+
+    vram_budget is the job's own --vram-budget text; with keep_comfy_models it bounds how much
+    VRAM ComfyUI has to free. Callers without a budget keep the full unload.
+    """
     executable = find_executable()
     output = task / name
     command = [str(executable), "render", *build, "-o", name]
     if "--spectral" in build:
         i = command.index("--spectral") + 1
         command[i] = spectral_wire_options({"spectral": command[i]}, executable)["spectral"]
-    prepare_vram_for_subprocess(model_management)
+    prepare_vram_for_subprocess(model_management, vram_budget=vram_budget, keep_comfy_models=keep_comfy_models)
     try:
         run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
                            name, cwd=task, env=tela_subprocess_env(executable))

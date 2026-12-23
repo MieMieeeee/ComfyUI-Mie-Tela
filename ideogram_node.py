@@ -3,7 +3,8 @@
 from comfy_api.latest import io
 
 from .backend import allocate_comfy_task_directory, temporary_inputs
-from .cli_media import pictures_input, run_cli, runtime_args, weight_input, weight_path, write_pictures, write_prompt
+from .cli_media import (keep_comfy_models, pictures_input, run_cli, runtime_args, weight_input, weight_path,
+                        write_pictures, write_prompt)
 from .image_node import load_still
 from .nodes import TelaLoRAStack, TelaRuntimeNode, save_reference
 
@@ -107,7 +108,8 @@ class TelaIdeogramImage(TelaRuntimeNode):
             )
             if canvas is not None:
                 args.extend(canvas_args(work, canvas, mask, denoise, diff_diffusion, facefix, invert, grow, feather))
-            output = run_cli(task, args + runtime_args(runtime_options), "ideogram.png")
+            output = run_cli(task, args + runtime_args(runtime_options), "ideogram.png", vram_budget=vram_budget,
+                             keep_comfy_models=keep_comfy_models(runtime_options))
             try:
                 return io.NodeOutput(load_still(output))
             finally:

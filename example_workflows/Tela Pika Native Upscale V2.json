@@ -1050,7 +1050,9 @@
         0.2,
         4,
         2,
-        0
+        0,
+        0,
+        "same"
       ],
       "widgets_values_named": {
         "upscale_model": "h3_upscaler_lms_v0.1.safetensors",
@@ -1059,7 +1061,9 @@
         "refine_denoise": 0.2,
         "low_res_steps": 4,
         "high_res_steps": 2,
-        "split_sigma": 0
+        "split_sigma": 0,
+        "refine_steps": 0,
+        "refine_sampler": "same"
       },
       "color": "#754223",
       "bgcolor": "#47301e",

@@ -1050,7 +1050,9 @@
         0.2,
         3,
         1,
-        0
+        0,
+        0,
+        "same"
       ],
       "widgets_values_named": {
         "upscale_model": "minimax_h3_latent_upscaler_3d_conv_v1\\minimax_h3_latent_upscaler_3d_conv_v1_fp16.safetensors",
@@ -1059,7 +1061,9 @@
         "refine_denoise": 0.2,
         "low_res_steps": 3,
         "high_res_steps": 1,
-        "split_sigma": 0
+        "split_sigma": 0,
+        "refine_steps": 0,
+        "refine_sampler": "same"
       },
       "color": "#754223",
       "bgcolor": "#47301e",
@@ -1082,7 +1086,7 @@
       "outputs": [],
       "properties": {},
       "widgets_values": [
-        "**中文**　M+N 默认先跑 3 步，放大后再跑 1 步。改为 2 和 1 即可用三步完成。两阶段共用模型和 LoRA。\n\ndenoise 跑完 8 步再放大细化。upscale_only 仅放大，off 保持原尺寸。\n\n**English**　M+N uses 3 steps before upscaling and 1 after. Set 2 and 1 for three steps total. Both stages share the model and LoRA. Use denoise for full sampling plus refinement, upscale_only to skip refinement, or off to keep the original size."
+        "**中文**　M+N 默认先跑 3 步，放大后再跑 1 步。改为 2 和 1 即可用三步完成。两阶段共用模型和 LoRA。\n\ndenoise 跑完 8 步再放大细化。upscale_only 仅放大，off 保持原尺寸。same_size（需要 Tela v0.5.26）不放大，按当前尺寸用 refine_denoise 精修，不需要放大模型。\n\n**English**　M+N uses 3 steps before upscaling and 1 after. Set 2 and 1 for three steps total. Both stages share the model and LoRA. Use denoise for full sampling plus refinement, upscale_only to skip refinement, or off to keep the original size. same_size (Tela v0.5.26) refines at the current size with refine_denoise and needs no upscaler file."
       ],
       "title": "备选方案 / Turbo 3+1",
       "color": "#374351",

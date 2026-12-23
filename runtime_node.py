@@ -22,7 +22,8 @@ from .backend import (
     resolve_runtime, runtime_cache_key, runtime_root,
 )
 from .install import (
-    approved_runtime_releases, cuda_build_error, detect_cuda_driver_version, format_cuda_driver_version,
+    approved_runtime_releases, automatic_releases, cuda_build_error, detect_cuda_driver_version, downgrade_reason,
+    format_cuda_driver_version,
     installed_runtimes, load_runtime_release, managed_runtime, previous_runtime, required_runtime_files,
     rollback_runtime, runtime_build, runtime_selection, update_runtime, verify_runtime,
     discard_archive, windows_access_error,
@@ -30,7 +31,7 @@ from .install import (
 )
 from .nodes import normalize_prompt_model_paths
 from .media_tools import TOOLS, install_tools, media_permission_hint, media_status, package as media_package
-from .residency import release_all_workers, residency_fallback_reason
+from .residency import describe_worker_statistics, release_all_workers, residency_fallback_reason, worker_statistics
 
 
 logger = logging.getLogger(__name__)
@@ -160,7 +161,7 @@ def _check_engine(on_progress=None):
         version += f" ({build})"
     lines = [f"Runtime ready: {executable}", summary,
              f"Tela {version} · H3 ABI {gpu['abi_version']} · CUDA initialized.",
-             f"H3 library: {gpu['library']}"]
+             f"H3 library: {gpu['library']}", describe_worker_statistics()]
     if gpu.get("support") == "untested":
         lines.append("Tela reports this GPU architecture as untested.")
     notice = external_notice(source)
@@ -168,7 +169,8 @@ def _check_engine(on_progress=None):
     if source == "manual":
         summary += " · Local executable"
     result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines), "_executable": executable,
-              "source": source, "external": bool(notice), "residency_available": not reason}
+              "source": source, "external": bool(notice), "residency_available": not reason,
+              "residency_workers": worker_statistics()}
     if build:
         result["active_build"] = build
     if previous := previous_runtime(installed, runtime_selection(runtime_dir)):
@@ -185,13 +187,13 @@ def runtime_build_choices(root):
     if release is None:
         return {"choices": [], "reason": "No managed runtime is available for this platform."}
     releases = {}
-    for candidate in approved_runtime_releases(release):
+    for candidate in automatic_releases(release):
         releases.setdefault(runtime_build(candidate), candidate)
     driver = detect_cuda_driver_version()
     current = managed_runtime(root / ".runtime", release)
     choices = []
     for build, target in releases.items():
-        error = cuda_build_error(build, driver)
+        error = downgrade_reason(current, target) or cuda_build_error(build, driver)
         choices.append({"build": build, "version": target["version"], "enabled": error is None,
                         "reason": error, "url": target.get("url")})
     return {"choices": choices, "active_build": runtime_build(current[1] if current else release),

@@ -86,6 +86,9 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})
         self.assertEqual(install.runtime_features("0.5.25", 5),
                          install.runtime_features("0.5.24", 5) | {"strict_fastpath", "hf_cache"})
+        self.assertEqual(install.runtime_features("0.5.26", 5),
+                         install.runtime_features("0.5.25", 5)
+                         | {"latent_refine_modifiers", "progress_pass"})
         self.assertIsNone(install.cuda_build_error("cu128", None))
         self.assertIsNone(install.cuda_build_error("cu128", 12000))
         self.assertIn("CUDA 12", install.cuda_build_error("cu128", 11080))
@@ -159,8 +162,8 @@ class RuntimeInstallTest(unittest.TestCase):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
                          ("v0.5.25", 5, "tela-windows-x86_64.zip"))
-        self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+        self.assertEqual([(item["version"], item["abi"]) for item in install.automatic_releases(release) if item["name"] == release["name"]],
+                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
                          ("v0.5.25", 5, "tela-windows-x86_64-cu134.zip"))
@@ -308,8 +311,8 @@ class RuntimeInstallTest(unittest.TestCase):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
                          ("v0.5.25", 5, "tela-linux-x86_64.tar.gz"))
-        self.assertEqual([(item["version"], item["abi"]) for item in release["older"] if item["name"] == release["name"]],
-                         [("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+        self.assertEqual([(item["version"], item["abi"]) for item in install.automatic_releases(release) if item["name"] == release["name"]],
+                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
                          ("v0.5.25", 5, "tela-linux-x86_64-cu134.tar.gz"))
@@ -324,6 +327,32 @@ class RuntimeInstallTest(unittest.TestCase):
                   patch.object(install, "urlopen", return_value=io.BytesIO(package)) as request):
                 install.update_runtime(root, verify=unittest.mock.Mock(return_value=2))
             request.assert_called_once_with(release["url"], timeout=60)
+
+    def test_matching_offline_archive_name_wins_over_a_stale_one(self):
+        data = self.bundle()
+        release = dict(self.release(data), abi=2)
+        stale_bytes = b"left over from an earlier download"
+        for runner in ("update", "startup"):
+            with (self.subTest(runner=runner), tempfile.TemporaryDirectory() as folder,
+                  patch.object(install, "urlopen") as request,
+                  patch.object(install, "load_runtime_release", return_value=release),
+                  patch.object(install, "detect_cuda_driver_version", return_value=None),
+                  redirect_stdout(io.StringIO())):
+                root = pathlib.Path(folder)
+                stale = root / "tela-windows-x86_64.zip"
+                stale.write_bytes(stale_bytes)
+                valid = root / "tela-windows-x86_64-cu128.zip"
+                valid.write_bytes(data)
+                if runner == "update":
+                    destination = install.update_runtime(root, verify=unittest.mock.Mock(return_value=2))
+                else:
+                    with patch.object(install, "__file__", str(root / "install.py")):
+                        self.assertEqual(install.main(offline_only=True), 0)
+                    destination = install.runtime_directory(root / ".runtime", release)
+                self.assertTrue(install.is_complete(destination))
+                request.assert_not_called()
+                self.assertFalse(valid.exists())
+                self.assertEqual(stale.read_bytes(), stale_bytes)
 
     def test_verification_failure_keeps_installed_runtime_and_offline_archive(self):
         data = self.bundle()
@@ -467,6 +496,32 @@ class RuntimeInstallTest(unittest.TestCase):
             shutil.copyfile(source / name, plugin / name)
         (plugin / "runtime_release.json").write_text(json.dumps({platform_name: [release]}), encoding="utf-8")
         return plugin / "prestartup_script.py"
+
+    def test_manual_only_archive_is_not_a_startup_or_network_recovery_candidate(self):
+        data = self.bundle("assets/qwen3vl-act-scales.safetensors")
+        opt = dict(self.release(data), version="v0.5.26", abi=5, recommended=False)
+        stable = dict(self.release(b"recommended"), version="v0.5.25", abi=5,
+                      url="https://example.test/v0.5.25/tela.zip")
+        with (tempfile.TemporaryDirectory() as folder, patch.object(sys, "platform", "win32"),
+              patch("platform.machine", return_value="AMD64"),
+              patch.object(install, "detect_cuda_driver_version", return_value=13000),
+              patch.dict(install.os.environ, TELA_EXECUTABLE="", TELA_HOME="")):
+            root = pathlib.Path(folder)
+            script = self.startup_script(root, stable)
+            (root / "runtime_release.json").write_text(json.dumps({"win32": [opt, stable]}), "utf8")
+            archive = root / opt["name"]
+            archive.write_bytes(data)
+            with patch("urllib.request.urlopen") as network:
+                runpy.run_path(str(script))
+                network.assert_not_called()
+            with patch.object(install, "download_archive", side_effect=OSError("offline")) as download:
+                with self.assertRaisesRegex(OSError, "offline"):
+                    install.update_runtime(root, allow_offline_recovery=True, verify=lambda *args: 5)
+                self.assertEqual(download.call_args.args[0], stable["url"])
+            self.assertTrue(archive.is_file())
+            catalog = install.load_runtime_release(root)
+            self.assertEqual(catalog["version"], stable["version"])
+            self.assertFalse(install.installed_runtimes(root / ".runtime", catalog))
 
     def test_startup_installs_plugin_root_backup_without_network(self):
         data = self.bundle()

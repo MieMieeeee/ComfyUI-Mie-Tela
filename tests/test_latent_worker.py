@@ -43,14 +43,106 @@ class TelaLatentTest(unittest.TestCase):
             self.assertEqual(lib.h3_set_progress.call_count, 2)
             with Image.open(output) as image:
                 np.testing.assert_array_equal(np.asarray(image), rgb)
+            # A video checkpoint reports 24 fps and still renders one frame; other rates are not an H3 still.
             spec.fps = 24
+            worker.render(job, output, session)
+            self.assertEqual(lib.h3_render.call_count, 2)
+            spec.fps = 30
             with self.assertRaisesRegex(RuntimeError, "output spec"):
                 worker.render(job, output, session)
-            lib.h3_render.assert_called_once()
+            self.assertEqual(lib.h3_render.call_count, 2)
             spec.fps = 0
             result.frame_count = 2
             with self.assertRaisesRegex(RuntimeError, "one H3 image"):
                 worker.render(job, output, session)
+
+    def test_render_maps_two_pass_progress_into_tela_bands(self):
+        from io import StringIO
+
+        worker = latent_worker
+        c = worker.c
+        latent = np.zeros(24 * 2 * 2 * 4, dtype=np.float32)
+        frames = np.zeros((5, 32, 64, 3), dtype=np.uint8)
+        audio = np.zeros(20, dtype=np.float32)
+        result = worker.Outputs(frames=frames.ctypes.data_as(worker.RGB), frame_count=5, width=64, height=32,
+                                audio=audio.ctypes.data_as(worker.PCM), audio_samples=10, audio_rate=32000,
+                                latent=latent.ctypes.data_as(worker.PCM), latent_floats=latent.size)
+        spec = worker.OutputSpec(fps=24, family=b"h3", latent_c=24)
+        single, first, second = (0, 1, 0., 1.), (0, 2, 0., .75), (1, 2, .75, 1.)
+        band = [single]
+        callbacks = []
+        pairs = []
+
+        def read_pass(engine, index, count, start, end):
+            index._obj.value, count._obj.value, start._obj.value, end._obj.value = band[0]
+            return 0
+
+        def copy_to(ptr, obj):
+            c.memmove(ptr, c.byref(obj), c.sizeof(obj))
+            return 0
+
+        def fire(stage, step=0, steps=0, block=0, blocks=1):
+            prefix = worker.ProgressPrefix(stage=stage, step=step, steps=steps, block=block, blocks=blocks)
+            callbacks[0](None, c.pointer(prefix))
+
+        def sample(steps, blocks=4):
+            fire(2, 0, steps)
+            for step in range(steps):
+                for block in range(blocks):
+                    fire(3, step, steps, block, blocks)
+                fire(4, step, steps, blocks, blocks)
+
+        def render(engine, inputs, ptr):
+            # Tela v0.5.26 encodes once, in the render prologue, before either pass band is set: ENCODE_START
+            # (stage 0) and ENCODE_DONE (stage 1) arrive under the default single band.
+            fire(0, 0, 6)
+            fire(1, 0, 6)
+            band[0] = first
+            sample(6)
+            band[0] = single        # the latent upscale handoff runs outside both pass bands and emits nothing
+            band[0] = second
+            sample(8)               # the refine pass opens directly with SAMPLE_START carrying its own step count
+            band[0] = single        # decode and done report no pass band either
+            fire(5, 0, 8)
+            fire(6, 0, 8)
+            fire(7, 0, 8)
+            return copy_to(ptr, result)
+
+        lib = Mock()
+        lib.tela_get_progress_pass = read_pass
+        lib.h3_get_output_spec.side_effect = lambda engine, ptr: copy_to(ptr, spec)
+        lib.h3_render.side_effect = render
+        session = Mock()
+        session.load.return_value = lib, 5, worker.InputsV5
+        wrap = worker.PROGRESS_FN
+        with (tempfile.TemporaryDirectory() as d, patch("sys.stderr", new_callable=StringIO),
+              patch.object(worker, "PROGRESS_FN", side_effect=lambda fn: callbacks.append(fn) or wrap(fn)),
+              patch.object(worker, "write_progress", side_effect=lambda path, pair: pairs.append(pair) or True)):
+            output = pathlib.Path(d) / "tela.npz"
+            job = dict(library="tela.dll", checkpoint="h3", text_encoder="text", video_vae="video", audio_vae="audio",
+                       tokenizer="tokenizer", vram_budget="auto", sampler="euler", knots="1,.8,.6,.4,.2,.1,0", loras=[],
+                       prompt="p", seed=1, references=[], width=64, height=32, frames=5, preview=False,
+                       progress_file=str(output.with_name("progress.json")),
+                       native_upscale=dict(path="up", mode="denoise", scale=2., denoise=.2, refine_steps=8))
+            worker.render(job, str(output), session)
+            self.assertTrue(output.is_file())
+        values = [value for value, _ in pairs]
+        # Encoding precedes both bands, so its single write keeps the raw pair of six steps (6 * 10 + 2 units);
+        # ENCODE_DONE repeats it and is not written again.
+        self.assertEqual(pairs[0], (0, 62))
+        banded = pairs[1:]
+        self.assertTrue(all(total == worker.PROGRESS_BAND_UNITS for _, total in banded), banded)
+        self.assertEqual(values, sorted(values), "progress went backwards")
+        self.assertEqual(len(set(values)), len(values), "duplicate progress writes")
+        self.assertEqual(banded[0], (12, 1000))  # SAMPLE_START of six steps inside the first 75 %
+        self.assertEqual(max(v for v in values if v < 750), 738)  # the last STEP of the first pass
+        self.assertEqual(pairs[-1], (1000, 1000))
+        # The refine pass keeps BLOCK granularity: eight steps of four blocks, not eight step ticks.
+        refine = [v for v in values if v > 750]
+        self.assertGreaterEqual(len(refine), 30)
+        self.assertEqual(refine[0], 753)  # SAMPLE_START under the second band: one of 82 units past 75 %
+        # An ENCODE event inside the refine band would map to exactly 750; Tela never emits one there.
+        self.assertNotIn(750, values)
 
     def test_progress_keeps_last_good_file_when_windows_denies_replace(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -163,8 +255,8 @@ class TelaLatentTest(unittest.TestCase):
             self.skipTest("local ANSI code page cannot represent the sample path")
         for key, value in (
             ("checkpoint", path), ("text-encoder", path), ("video-vae", path),
-            ("video-vae-decode", path), ("audio-vae", path), ("tokenizer", path),
-            ("first-frame", path), ("last-frame", path), ("lora", f"{path}:0.4:branch"),
+            ("video-vae-decode", path), ("audio-vae", path), ("image-vae", path), ("plato-key", path),
+            ("tokenizer", path), ("first-frame", path), ("last-frame", path), ("lora", f"{path}:0.4:branch"),
         ):
             with self.subTest(key=key):
                 option = f"{key}={value}"

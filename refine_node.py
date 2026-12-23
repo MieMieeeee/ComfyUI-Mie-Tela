@@ -100,7 +100,7 @@ def audio_continuation_path():
 
 def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, seed, vram_budget,
                   video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT, residency_policy=AUTOMATIC,
-                  video_mask=None, audio_history_steps=0, drift_steps=0, host_options=None):
+                  video_mask=None, audio_history_steps=0, drift_steps=0, host_options=None, keep_comfy_models=False):
     if drift_steps and (sampler != "euler" or video_mask is None or audio_history_steps):
         raise ValueError("Dynamic history requires masked Euler replay with fixed audio.")
     request = build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift,
@@ -108,7 +108,8 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
 
     def run(data):
         return _replay_request(data, video, audio, checkpoint, loras, sampler, vram_budget,
-                               spark, residency_policy, audio_history_steps, host_options=host_options)
+                               spark, residency_policy, audio_history_steps, host_options=host_options,
+                               keep_comfy_models=keep_comfy_models)
 
     return _dynamic_euler(request, drift_steps, run) if drift_steps else run(request)
 
@@ -140,7 +141,7 @@ def _dynamic_euler(request, history, run):
 
 
 def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budget,
-                    spark, residency_policy, audio_history_steps, *, host_options=None):
+                    spark, residency_policy, audio_history_steps, *, host_options=None, keep_comfy_models=False):
     executable = find_executable()
     try:
         library = find_h3_library(executable)
@@ -194,9 +195,10 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
             for key, value in options:
                 command.extend((f"--{key}", value))
         description = "a refined H3 latent"
+        handoff = dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models)
         if not native_replay or not try_resident_task(executable, library, config, output, model_management,
-                                                       description, residency_policy=residency_policy):
-            prepare_vram_for_subprocess(model_management)
+                                                       description, residency_policy=residency_policy, **handoff):
+            prepare_vram_for_subprocess(model_management, **handoff)
             run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
                                description, env=tela_subprocess_env(executable), cwd=work)
         tensors = load_file(output)
