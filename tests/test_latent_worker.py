@@ -117,7 +117,7 @@ class TelaLatentTest(unittest.TestCase):
         single, first, second = (0, 1, 0., 1.), (0, 2, 0., .75), (1, 2, .75, 1.)
         band = [single]
         callbacks = []
-        pairs = []
+        pairs, waits = [], []
 
         def read_pass(engine, index, count, start, end):
             index._obj.value, count._obj.value, start._obj.value, end._obj.value = band[0]
@@ -163,6 +163,7 @@ class TelaLatentTest(unittest.TestCase):
         wrap = worker.PROGRESS_FN
         with (tempfile.TemporaryDirectory() as d, patch("sys.stderr", new_callable=StringIO),
               patch.object(worker, "PROGRESS_FN", side_effect=lambda fn: callbacks.append(fn) or wrap(fn)),
+              patch.object(worker, "step_waiter", return_value=lambda event: waits.append(len(pairs))),
               patch.object(worker, "write_progress", side_effect=lambda path, pair: pairs.append(pair) or True)):
             output = pathlib.Path(d) / "tela.npz"
             job = dict(library="tela.dll", checkpoint="h3", text_encoder="text", video_vae="video", audio_vae="audio",
@@ -172,6 +173,7 @@ class TelaLatentTest(unittest.TestCase):
                        native_upscale=dict(path="up", mode="denoise", scale=2., denoise=.2, refine_steps=8))
             worker.render(job, str(output), session)
             self.assertTrue(output.is_file())
+        self.assertEqual(waits[:2], [0, 1])
         values = [value for value, _ in pairs]
         # Encoding precedes both bands, so its single write keeps the raw pair of six steps (6 * 10 + 2 units);
         # ENCODE_DONE repeats it and is not written again.
@@ -286,6 +288,35 @@ class TelaLatentTest(unittest.TestCase):
         self.assertEqual(session.configure(["checkpoint=a"]), 123)
         session.library.h3_open.assert_called_once()
         self.assertEqual(list(session.library.h3_set.call_args.args[1]), [b"reset", b"checkpoint=a"])
+
+    def test_a_step_counts_after_the_gpu_has_finished_it(self):
+        worker = latent_worker
+        c = worker.c
+        library = Mock()
+        measure = library.h3_progress_event_bytes
+        with patch.object(worker, "open_preview_cuda") as load:
+
+            def waits(abi=5, size=c.sizeof(worker.ProgressEvent), **fields):
+                load.return_value.reset_mock()
+                measure.return_value = size
+                event = worker.ProgressEvent(cuda_stream=77, **{"stage": 4, "resident_blocks": 50, "total_blocks": 50, **fields})
+                wait = worker.step_waiter(library, abi, pathlib.Path("tela.dll"))
+                wait(c.cast(c.pointer(event), c.POINTER(worker.ProgressPrefix)))
+                calls = [call.args for call in load.return_value.cudaStreamSynchronize.call_args_list]
+                self.assertIn(calls, ([], [(77,)]))
+                return bool(calls)
+
+            self.assertTrue(waits())
+            self.assertFalse(waits(stage=3))
+            # Streamed blocks hold Tela back already. A wait would delay the uploads for the next step.
+            self.assertFalse(waits(resident_blocks=49))
+            # Without this layout the stream cannot be read. ABI 2 does not report its size.
+            self.assertFalse(waits(size=8))
+            measure.reset_mock()
+            self.assertFalse(waits(abi=2))
+            measure.assert_not_called()
+            load.side_effect = OSError
+            self.assertFalse(waits())
 
     def test_native_replay_starts_with_an_empty_input(self):
         inputs = latent_worker.replay_inputs(latent_worker.InputsV5, "request.safetensors")

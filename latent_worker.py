@@ -1,6 +1,6 @@
 """Run Tela's H3 ABI in a separate process and transfer its native video latent or a rendered still."""
 
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from base64 import b64encode
 import ctypes as c
 from io import BytesIO
@@ -12,7 +12,7 @@ from queue import Queue
 import re
 import signal
 import sys
-from threading import Thread
+from threading import Event, Lock, Thread
 import traceback
 from time import monotonic
 
@@ -137,6 +137,34 @@ def open_preview_cuda(library_path: Path):
     cuda.cudaStreamSynchronize.argtypes = [c.c_void_p]
     cuda.cudaStreamSynchronize.restype = c.c_int
     return cuda
+
+
+def has_full_events(library, abi):
+    if abi < 4:
+        return False
+    measure = library.h3_progress_event_bytes
+    measure.restype = c.c_size_t
+    return measure() == c.sizeof(ProgressEvent)
+
+
+def step_waiter(library, abi, library_path):
+    """Return a function that waits in Tela's step callback until the GPU has finished that step.
+
+    With the whole model in VRAM Tela queues many steps at once. The progress would run ahead of the GPU, and Tela
+    would not look for a cancel again before the render ends.
+    """
+    try:
+        cuda = open_preview_cuda(library_path) if has_full_events(library, abi) else None
+    except OSError:
+        cuda = None
+
+    def wait(event_ptr):
+        if cuda is not None and event_ptr.contents.stage == 4:
+            event = c.cast(event_ptr, c.POINTER(ProgressEvent)).contents
+            if event.resident_blocks >= event.total_blocks:
+                cuda.cudaStreamSynchronize(event.cuda_stream)
+
+    return wait
 
 
 def copy_preview_latent(event, cuda=None, indices=None):
@@ -792,6 +820,8 @@ class EngineSession:
         self.engine = None
         self.options = None
         self.stack = ExitStack()
+        # cancel() runs on another thread. It must never see a handle that is being closed.
+        self.lock = Lock()
 
     def __enter__(self):
         return self
@@ -842,11 +872,45 @@ class EngineSession:
             if free(self.engine):
                 raise RuntimeError(native_error(self.library.h3_error(self.engine)))
 
+    def cancel(self):
+        with self.lock:
+            if self.engine:
+                cancel = self.library.h3_cancel
+                cancel.argtypes = [c.c_void_p]
+                cancel.restype = None
+                cancel(self.engine)
+
     def close_engine(self):
-        if self.engine:
-            self.library.h3_close(self.engine)
-            self.engine = None
-            self.options = None
+        with self.lock:
+            if self.engine:
+                self.library.h3_close(self.engine)
+                self.engine = None
+                self.options = None
+
+
+@contextmanager
+def relay_cancel(session, request):
+    """Call tela_cancel() while the file at request exists, until the current render returns.
+
+    Tela clears its cancel flag when a render or tela_set() starts, so a single early call could be lost.
+    """
+    if request is None:
+        yield
+        return
+    finished = Event()
+
+    def relay():
+        while not finished.wait(0.05):
+            if request.exists():
+                session.cancel()
+
+    thread = Thread(target=relay, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        thread.join()
 
 
 def replay(job, output, session=None):
@@ -985,12 +1049,10 @@ def render(job, output, session=None):
             # Tela v0.5.26 reports which weighted pass (first sampling, latent upscale refine) is running.
             read_band = progress_pass_reader(library, engine)
             bands = ProgressBands()
+            wait_for_step = step_waiter(library, abi, path)
             if job.get("live_preview"):
-                if abi >= 4:
-                    measure = library.h3_progress_event_bytes
-                    measure.restype = c.c_size_t
-                    if measure() == c.sizeof(ProgressEvent):
-                        live_preview = LivePreview(job["live_preview"], path, library, engine)
+                if has_full_events(library, abi):
+                    live_preview = LivePreview(job["live_preview"], path, library, engine)
                 if live_preview is None:
                     if job["live_preview"].get("native_path"):
                         raise RuntimeError("Incompatible Tela preview event layout.")
@@ -1000,6 +1062,7 @@ def render(job, output, session=None):
                 nonlocal last_pair, progress
                 if not event_ptr:
                     return
+                wait_for_step(event_ptr)
                 ev = event_ptr.contents
                 band = bands.follow(read_band() if read_band is not None else None)
                 if bands.take_restart(ev.stage):
@@ -1098,6 +1161,7 @@ def serve_worker():
             if operation == "stop":
                 return
             response = Path(message["response"])
+            cancel = Path(message["cancel"]) if message.get("cancel") else None
             result = {"ok": True}
             try:
                 if operation == "park":
@@ -1110,19 +1174,27 @@ def serve_worker():
                     for key in ("first_frame", "last_frame"):
                         if job.get(key):
                             job[key] = str(Path(job[key]).resolve())
-                    (replay if "request" in job else render)(job, message["output"], session)
+                    with relay_cancel(session, cancel):
+                        (replay if "request" in job else render)(job, message["output"], session)
                 else:
                     raise ValueError(f"Invalid Tela worker command: {operation}")
             except Exception as error:
-                traceback.print_exc()
-                session.close_engine()
-                result = {"ok": False, "message": str(error)}
+                # Tela reports "render cancelled" or "cancelled" and keeps the engine usable. Any other failure
+                # closes it, even when a cancel was requested at the same time.
+                cancelled = (cancel is not None and cancel.exists() and session.engine is not None
+                             and str(error).endswith("cancelled"))
+                if cancelled:
+                    print(f"tela_worker render=cancelled pid={os.getpid()}", file=sys.stderr, flush=True)
+                else:
+                    traceback.print_exc()
+                    session.close_engine()
+                result = {"ok": False, "message": str(error), **({"cancelled": True} if cancelled else {})}
             finally:
                 os.chdir(home)
             pending = response.with_suffix(".tmp")
             pending.write_text(json.dumps(result), encoding="utf-8")
             pending.replace(response)
-            if not result["ok"]:
+            if not result["ok"] and not result.get("cancelled"):
                 return
 
 

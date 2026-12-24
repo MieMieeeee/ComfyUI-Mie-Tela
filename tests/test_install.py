@@ -100,6 +100,9 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertNotIn("controlnet", install.runtime_features("0.5.19", 5))
         previous = install.runtime_features("0.5.22", 5)
         self.assertNotIn("spectral", previous)
+        # Older versions still close the worker on Cancel.
+        self.assertIn("cancel", previous)
+        self.assertNotIn("cancel", install.runtime_features("0.5.20", 5))
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})
         self.assertEqual(install.runtime_features("0.5.25", 5),
                          install.runtime_features("0.5.24", 5) | {"strict_fastpath", "hf_cache"})

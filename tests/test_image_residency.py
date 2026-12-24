@@ -7,6 +7,7 @@ import json
 import pathlib
 import sys
 import tempfile
+from threading import Event, enumerate as threads
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -221,6 +222,102 @@ class StillWorkerTest(unittest.TestCase):
                         np.testing.assert_array_equal(np.asarray(image), rgb)
                 library.h3_close.assert_called_once_with(4242)
                 self.assertFalse((root / "stop.json").exists())
+
+    def cancelled_render(self, library, request, error, calls=1):
+        """The first render blocks until tela_cancel() was called `calls` times, then fails with `error`."""
+        render, reached = library.h3_render.side_effect, Event()
+
+        def cancel(_engine):
+            if library.h3_cancel.call_count >= calls:
+                reached.set()
+
+        def first(_engine, _inputs, _outputs):
+            library.h3_render.side_effect = render
+            request.touch()
+            self.assertTrue(reached.wait(10))
+            return 1
+
+        library.h3_cancel.side_effect = cancel
+        library.h3_render.side_effect = first
+        library.h3_error.return_value = error
+
+    def test_worker_loop_cancels_a_render_and_reuses_the_engine(self):
+        rgb = np.full((32, 64, 3), (7, 8, 9), dtype=np.uint8)
+        video = dict(library="tela.dll", checkpoint="h3", text_encoder="text", video_vae="video", audio_vae="audio",
+                     tokenizer="tokenizer", vram_budget="auto", sampler="euler", knots="1,0", loras=[], prompt="p",
+                     seed=1, references=[], width=64, height=32, frames=5)
+        replay = dict(library="tela.dll", options=["checkpoint=h3"], request="request", latent_shape=[24, 2, 2, 4])
+        for name, job, error in (("still", None, b"render cancelled"), ("still", None, b"cancelled"),
+                                 ("video", video, b"render cancelled"), ("replay", replay, b"render cancelled")):
+            library = fake_library(rgb, fps=24)
+            with self.subTest(name, error=error), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                request = root / "cancel"
+                # Tela clears a cancel that arrives before the render has started, so one call is not enough.
+                self.cancelled_render(library, request, error, calls=3)
+                messages = [dict(self.render_message(root, 0), cancel=str(request)),
+                            dict(self.render_message(root, 1), cancel=str(root / "not requested")),
+                            dict(operation="stop", response=str(root / "stop.json"))]
+                if job is not None:
+                    pathlib.Path(messages[0]["config"]).write_text(json.dumps(job), encoding="utf-8")
+                with self.worker_loop(library, messages) as log:
+                    self.assertEqual(json.loads((root / "response-0.json").read_text("utf-8")),
+                                     {"ok": False, "message": error.decode(), "cancelled": True})
+                    self.assertFalse((root / "still-0.png").exists())
+                    self.assertEqual(json.loads((root / "response-1.json").read_text("utf-8")), {"ok": True})
+                    self.assertTrue((root / "still-1.png").exists())
+                    self.assertEqual([log.count(f"engine={state}") for state in ("open", "reused", "updated")],
+                                     [1, job is None, job is not None])
+                    self.assertNotIn("Traceback", log)
+                    library.h3_cancel.assert_called_with(4242)
+                    library.h3_close.assert_called_once_with(4242)
+                calls = library.h3_cancel.call_count
+                self.assertGreaterEqual(calls, 3)
+                self.assertFalse([thread.name for thread in threads() if "relay" in thread.name])
+
+    def test_worker_loop_leaves_when_tela_closed_the_engine_after_a_cancel(self):
+        rgb = np.full((32, 64, 3), (7, 8, 9), dtype=np.uint8)
+        library = fake_library(rgb)
+        library.h3_error.return_value = b"cancelled"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            request = root / "cancel"
+            messages = [self.render_message(root, 0), dict(self.render_message(root, 1), cancel=str(request)),
+                        self.render_message(root, 2)]
+            other = still_job(1, root, image_options=[*STILL_OPTIONS, "first-frame=other.png"])
+            pathlib.Path(messages[1]["config"]).write_text(json.dumps(other), encoding="utf-8")
+            library.h3_set.side_effect = lambda *_: request.touch() or 1
+            with self.worker_loop(library, messages) as log:
+                self.assertEqual(json.loads((root / "response-1.json").read_text("utf-8")),
+                                 {"ok": False, "message": "cancelled"})
+                self.assertFalse((root / "response-2.json").exists())
+                self.assertEqual(log.count("engine=open"), 1)
+
+    def test_worker_loop_leaves_when_a_cancelled_render_fails_for_another_reason(self):
+        rgb = np.full((32, 64, 3), (7, 8, 9), dtype=np.uint8)
+        library = fake_library(rgb)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self.cancelled_render(library, root / "cancel", b"CUDA out of memory")
+            messages = [dict(self.render_message(root, 0), cancel=str(root / "cancel")), self.render_message(root, 1)]
+            with self.worker_loop(library, messages) as log:
+                self.assertEqual(json.loads((root / "response-0.json").read_text("utf-8")),
+                                 {"ok": False, "message": "CUDA out of memory"})
+                self.assertIn("Traceback", log)
+                library.h3_close.assert_called_once_with(4242)
+                self.assertFalse((root / "response-1.json").exists())
+
+    def test_a_cancel_never_reaches_a_closed_engine(self):
+        session = latent_worker.EngineSession()
+        session.library = library = fake_library(np.zeros((32, 64, 3), dtype=np.uint8))
+        session.cancel()
+        library.h3_cancel.assert_not_called()
+        session.engine = 4242
+        session.cancel()
+        library.h3_cancel.assert_called_once_with(4242)
+        session.close_engine()
+        session.cancel()
+        library.h3_cancel.assert_called_once()
 
     def test_worker_loop_reports_a_failed_park_and_stops(self):
         rgb = np.full((32, 64, 3), (7, 8, 9), dtype=np.uint8)
