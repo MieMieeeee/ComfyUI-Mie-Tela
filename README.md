@@ -41,6 +41,7 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **`--disable-metadata` now covers Tela's videos.** When ComfyUI runs with this option, videos from Tela Render, Viggle, RefVSR Video and the video upscaler no longer contain the prompt, the settings and the paths of your model files. Without the option nothing changes. On a GPU it has run only with Tela Render. See [Prompts and paths in video files](#more-models-and-standalone-upscaling).
 - **Long reference videos need less RAM.** From a video file, the samplers now keep only the part that fits the output length, plus one second. Until now they held the whole file in RAM. A second pass that uses the video's sound still reads the file to its end. Results stay the same.
 - **GitHub mirror for downloads.** With the environment variable `GITHUB_ENDPOINT`, which ComfyUI-Manager reads too, Tela and FFmpeg downloads try that mirror first and GitHub second. The SHA-256 check stays the same. See [slow downloads](#if-the-automatic-download-is-slow-or-fails).
+- **Check Runtime names the plugin version.** It is the last line of **Details**, so a copied report carries the versions of both Tela and the plugin.
 
 ### Changes in 0.26.1 · FaceFix with automatic masks and portrait guidance
 
@@ -690,7 +691,7 @@ The worker restarts by itself when the size or modification time of a selected m
 
 ComfyUI may reclaim VRAM to load the text encoder, upscaler or VAE. If Tela does not confirm release within 15 seconds, the plugin logs `Could not park Tela after … s; closing worker` and shuts down the worker. The next sample reloads the model. Check the final job status if you see this warning. If each segment waits for memory reclamation, try **Release After Run**.
 
-**Check Runtime** also prints a `Resident workers` line for this ComfyUI session: how often each worker parked, how often it was closed and why, and the latest memory event with its duration. Parking sends Tela's `tela_free_vram`: the engine gives up its VRAM, but the process stays alive and reloads on the next sample. Any ComfyUI request that free VRAM cannot satisfy parks the worker, whatever its size, as in 0.24.8.
+**Check Runtime** also prints a `Resident workers` line for this ComfyUI session: how often each worker parked, how often it was closed and why, and the latest memory event with its duration. Parking sends Tela's `tela_free_vram`: the engine gives up its VRAM, but the process stays alive and reloads on the next sample. Any ComfyUI request that free VRAM cannot satisfy parks the worker, whatever its size, as in 0.24.8. The last line of **Details** is the plugin version. Copy Details into your bug reports.
 
 For V2, set **Model Residency** on **Tela Runtime Settings** and connect its **Options** output to both sampler stages. V1 exposes it under the sampler's advanced controls. The selection is saved with the workflow. Older runtimes and unsupported ComfyUI memory managers use one process per sample.
 

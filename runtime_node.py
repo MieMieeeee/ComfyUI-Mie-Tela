@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -87,6 +88,14 @@ def management_blocker(release):
     return external_notice(external_source(Path(__file__).resolve().parent, release))
 
 
+def plugin_version(root):
+    try:  # Python 3.10 has no TOML reader. A copied plugin folder may lack the file.
+        match = re.search(r'^version = "(.+)"', (root / "pyproject.toml").read_text(encoding="utf-8"), re.MULTILINE)
+    except OSError:
+        match = None
+    return match[1] if match else "unknown version"
+
+
 def check_runtime_status(on_progress=None):
     result = _check_engine(on_progress)
     root = Path(__file__).resolve().parent
@@ -96,6 +105,7 @@ def check_runtime_status(on_progress=None):
         path = media["paths"].get(name, "not found")
         error = media["errors"].get(name)
         result["status"] += f"\n{name}: {path}" + (f" ({error})" if error else "")
+    result["status"] += f"\nComfyUI-Mie-Tela {plugin_version(root)}"
     return result
 
 

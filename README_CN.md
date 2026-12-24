@@ -41,6 +41,7 @@
 - **`--disable-metadata` 对 Tela 的视频也生效。** 用这个参数启动 ComfyUI 后，Tela Render、Viggle、RefVSR Video 和视频放大节点输出的视频不再包含提示词、设置和模型文件的路径。不加该参数时没有变化。GPU 上只用 Tela Render 实跑过。见[视频文件中的提示词与路径](#更多模型与独立超分)。
 - **较长的参考视频占用更少内存。** 参考视频来自文件时，采样器现在只保留与成片等长的部分，外加一秒，不再把整个文件放进内存。二采使用视频伴音时仍会把文件读到结尾。生成结果不变。
 - **下载支持 GitHub 镜像。** 设置环境变量 `GITHUB_ENDPOINT` 后（ComfyUI-Manager 也读取它），Tela 和 FFmpeg 先从该镜像下载，失败时改从 GitHub 下载。SHA-256 校验不变。见[自动下载太慢或失败](#自动下载太慢或失败)。
+- **Check Runtime 显示插件版本。** 版本号在 **Details** 的最后一行，复制出来的报告同时带有 Tela 和插件的版本。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -689,7 +690,7 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 
 ComfyUI 加载文本编码器、放大模型或 VAE 时可能需要回收显存。如果 Tela 在 15 秒内没有确认释放，插件会记录 `Could not park Tela after … s; closing worker` 并关闭该进程。下次采样会重新加载模型。看到这条警告时，先看任务最终是否成功。若每段都在等回收，可试用 **Release After Run**。
 
-**Check Runtime** 还会输出 `Resident workers` 一行，统计本次 ComfyUI 会话中每个常驻进程 park 的次数、关闭的次数和原因，以及最近一次让位事件及其耗时。park 调用 Tela 的 `tela_free_vram`：引擎释放显存，但进程保留，下次采样时重新加载。ComfyUI 的显存申请只要空闲显存不够，无论申请多小都会让常驻进程 park，与 0.24.8 相同。
+**Check Runtime** 还会输出 `Resident workers` 一行，统计本次 ComfyUI 会话中每个常驻进程 park 的次数、关闭的次数和原因，以及最近一次让位事件及其耗时。park 调用 Tela 的 `tela_free_vram`：引擎释放显存，但进程保留，下次采样时重新加载。ComfyUI 的显存申请只要空闲显存不够，无论申请多小都会让常驻进程 park，与 0.24.8 相同。**Details** 的最后一行是插件版本，反馈问题时请把 Details 一并复制。
 
 V2 在 **Tela Runtime Settings** 里设置 **Model Residency**，将 **Options** 输出同时接给一采、二采。V1 在采样节点的高级选项内设置。选项随工作流保存。较旧的 Tela 或不兼容的 ComfyUI 显存管理沿用每次采样独立启动进程的方式。
 
