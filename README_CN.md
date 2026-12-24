@@ -495,6 +495,8 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | **Tela ControlNet Settings** | 设置控制视频或图片、`models/model_patches` 中的 ControlNet 文件、强度和生效的采样区间。IMAGE 批次按 24 fps 计，其他帧率请接 VIDEO。需要剪枝过的 INT8 或 BF16 H3 主模型。INT8 Union v2 文件约多占 4.3 GB 显存（上游公布）。Window Frames 保持 0，Force Single Pass 保持关闭，因为 Tela 不接受 ControlNet 与窗口长度同用，也不支持与 H3 Canvas 同用。Tela 提示需要分窗时，请减少帧数、缩小尺寸或提高 VRAM Budget。 |
 | **Tela Preview Settings** | 默认关闭。开启一采预览后可设置间隔、尺寸、动画和解码器。 |
 
+**为每个窗口写提示词**　一采较长、由 Tela 分成多个窗口采样时，每个窗口可以使用不同的内容。各段之间写 `||`，两侧都要有空格或换行。第一段用于第一个窗口。窗口多于段数时，剩余窗口沿用最后一段。窗口少于段数时，多出的段落不会使用。请同时设置 **Window Frames**，否则窗口数由 Tela 根据空闲显存决定。有两个或更多窗口时，控制台以 `windows=` 显示窗口数，与段数不一致时会给出警告。只有一个窗口时，整段文字连同 `||` 作为一条提示词，控制台也没有 `windows=`。提示词既没有 `||` 也没有换行时，两侧带空格的 `|` 同样会分段，除非 **Window RoPE** 设为 `global`。
+
 ## 成片调色与柔化
 
 [后处理示例](example_workflows/Tela%20Color%20Match%20and%20H3%20Soft.json) 中请把 `tela_input.mp4` 换成自己的视频。画面依次经过 **Tela Color Match 🐑** 和 **Tela H3 Soft 🐑**，帧率和音轨直接传给 Create Video。保存会重新编码。两个节点只处理 `IMAGE`，也能用于其他模型生成的画面。
