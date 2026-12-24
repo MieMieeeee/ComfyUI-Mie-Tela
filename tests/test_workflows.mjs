@@ -475,6 +475,67 @@ for (const file of graphs) {
         }, file);
         assert.ok(resize.outputs[0].links.length > 0, file);
     }
+    if (/FaceFix (YOLO|SAM3|Portrait) V2/.test(file)) {
+        const find = type => graph.nodes.find(n => n.type === type);
+        const source = (dst, key, slot = 0) => {
+            const id = dst.inputs.find(p => p.name === key).link;
+            const edge = graph.links.find(l => l[0] === id);
+            assert.equal(edge?.[2], slot, file + " " + key);
+            return nodes.get(edge[1]);
+        };
+        const canvas = find("MieTelaH3Canvas");
+        assert.equal(canvas.widgets_values_named.facefix, true);
+        assert.equal(canvas.widgets_values_named.facefix_megapixels, 1.25);
+        const denoise = file.includes("Portrait") ? 0.50 : 0.30;
+        assert.equal(canvas.widgets_values[0], denoise, file);
+        assert.equal(canvas.widgets_values_named.denoise, denoise, file);
+        assert.equal(canvas.widgets_values_named.grow, file.includes("SAM3") ? 4 : 2, file);
+        assert.equal(canvas.widgets_values_named.feather, 4, file);
+        const sampler = find("MieTelaRef2VASamplerV2");
+        assert.equal(sampler.widgets_values_named.sampler, "pika_6", file);
+        assert.equal(sampler.widgets_values_named.steps, 6, file);
+        assert.equal(sampler.widgets_values_named.denoise, 1, file);
+        assert.equal(sampler.widgets_values_named.audio_mode, "none");
+        assert.equal(source(source(sampler, "references"), "canvas"), canvas);
+        const components = source(canvas, "source");
+        assert.equal(components.type, "GetVideoComponents");
+        const save = find("CreateVideo");
+        assert.equal(source(save, "audio", 1), components);
+        for (const n of graph.nodes.filter(n => n.type === "MarkdownNote")) {
+            assert.match(n.widgets_values[0], /中文[\s\S]+English/);
+            assert.equal(n.widgets_values_named.text, n.widgets_values[0]);
+        }
+        if (file.includes("Portrait")) {
+            const refs = source(sampler, "references");
+            const resize = source(refs, "reference_images.ref_image_0");
+            assert.equal(resize.type, "ResizeImageMaskNode");
+            assert.equal(source(resize, "input").type, "LoadImage");
+            assert.match(source(sampler, "prompt").widgets_values[0], /<Picture 1>/);
+            for (const key of ["lock_first_frame", "lock_last_frame", "frame_pins"]) {
+                assert.equal(refs.inputs.find(p => p.name === key).link, null, file);
+            }
+        }
+        if (!file.includes("SAM3")) {
+            const detect = source(canvas, "mask");
+            assert.equal(detect.type, "MieTelaFaceDetection");
+            assert.equal(source(detect, "source"), components);
+            assert.equal(source(detect, "detector").type, "UltralyticsDetectorProvider");
+            const gate = source(save, "images");
+            assert.equal(gate.type, "ComfySwitchNode");
+            assert.equal(source(gate, "switch", 1), detect);
+            assert.equal(source(gate, "on_false"), components);
+            const blend = source(gate, "on_true");
+            assert.equal(source(blend, "track", 3), detect);
+            assert.equal(source(blend, "images", 2), sampler);
+            assert.equal(source(find("PreviewImage"), "images", 2), detect);
+        } else {
+            const track = source(source(source(canvas, "mask"), "mask"), "track_data");
+            assert.equal(track.type, "SAM3_VideoTrack");
+            assert.equal(source(track, "images"), components);
+            assert.equal(source(track, "model"), source(source(track, "conditioning"), "clip", 1));
+            assert.equal(source(save, "images", 2), sampler);
+        }
+    }
     const facefix = file === "Tela Ref2VA FaceFix V2.json";
     if (facefix || file === "Tela Ref2VA Video Canvas V2.json" || file === "Tela H3 Image Canvas V2.json") {
         const find = type => graph.nodes.find(n => n.type === type);
@@ -707,7 +768,8 @@ for (const file of graphs) {
         }
         if (node.type === "MieTelaRuntimeSettingsV2") {
             assert.deepEqual(node.widgets_values, Object.values(node.widgets_values_named), file);
-            assert.deepEqual(node.widgets_values.slice(-5), ["Automatic", "default", "auto", "default", "auto"], file);
+            const policy = /FaceFix (YOLO|SAM3|Portrait) V2/.test(file) ? "Release After Run" : "Automatic";
+            assert.deepEqual(node.widgets_values.slice(-5), [policy, "default", "auto", "default", "auto"], file);
             assert.ok(!("custom_vram_budget" in node.widgets_values_named));
             if (node.widgets_values[0] === "Custom") assert.deepEqual(node.widgets_values.slice(1,3), [7230,"MB"]);
         }

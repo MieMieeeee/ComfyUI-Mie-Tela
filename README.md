@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.26.0** · 2026-12-24
+**Plugin version 0.26.1** · 2026-12-24
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -31,6 +31,17 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Changes in 0.26.1 · FaceFix with automatic masks and portrait guidance
+
+- [Compare the four FaceFix workflows](#facefix). Use YOLO for a single face, add a portrait to guide facial features, track a face with SAM 3 or supply your own mask.
+- **Tela Face Detection** previews the edit area. The YOLO workflows skip H3 if no face needs editing. **Tela Face Blend** applies optional protection and fades the repair near tracking gaps.
+- **FaceFix Megapixels** in Tela H3 Canvas sets the crop’s processing area. Existing workflows keep Auto (0). The new examples use 1.25 MP.
+
+Update the plugin and restart ComfyUI. Tela v0.5.25 remains recommended. Only the new detection and tracking examples need extra models. Tested on Windows V9 with an RTX 5080 and Tela v0.5.25 cu128.
+
+<details>
+<summary>Earlier releases · 0.26.0 through 0.18.0</summary>
+
 ### Changes in 0.26.0 · ControlNet, video extension and reference controls
 
 Thanks to [@chobitsnerv](https://github.com/chobitsnerv) for contributing these six features in [PR #46](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/pull/46). Existing workflows keep their wiring and defaults. If you already have the recommended **Tela v0.5.25** runtime, update the plugin and restart ComfyUI to use the examples below.
@@ -45,9 +56,6 @@ Thanks to [@chobitsnerv](https://github.com/chobitsnerv) for contributing these 
 | Adjust memory use and precision | Connect **Tela Tuning Settings** to `options` for [nine controls](#performance-and-precision-tuning), including CUDA Graph, QKV chunks, decoder precision and reference caching. The defaults send no extra parameters. |
 
 **Local verification** · Windows V9, RTX 5080 16 GB, Tela v0.5.25 cu128. We tested depth video control with Union 2.0 INT8 on FL2VA and Ref2VA, a 39-frame `soft` anchor with Pika 4+2 native upscaling, and `int8:bf16` decoding with an INT8 video VAE. All 52 examples retained their API inputs after saving and reopening. Pose, Canny and Reblock Reuse in Viggle were not tested separately.
-
-<details>
-<summary>Earlier releases · 0.25.1 through 0.18.0</summary>
 
 ### Changes in 0.25.1 · H3 Canvas and FaceFix
 
@@ -206,17 +214,48 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 
 ### FaceFix
 
-We used the same 56 frames at 1536 × 2816, reference image and seed for all three Ref2VA runs with Pika 6. Each row shows one moment. **From left to right, the columns show the source, 0.30, 0.50 and 0.65.**
+**Start with the default repair to preserve the original expression. Choose Portrait FaceFix if you have a clear photo of the same person and want it to guide facial features.** Both workflows detect the face in the video and keep the source audio.
+
+| Setting | [Default repair · YOLO FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20YOLO%20V2.json) | [Photo-guided repair · Portrait FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20Portrait%20V2.json) |
+|---|---|---|
+| Input | Source video | Source video and a clear solo portrait |
+| Ref2VA References | Leave pictures disconnected | Resize the portrait to 1 MP, connect it to Picture 1 and refer to `<Picture 1>` in the prompt |
+| Canvas → `denoise` | **0.30, 1 active step** | **0.50, 2 active steps** |
+| FaceFix / FaceFix Megapixels | On / 1.25 MP | On / 1.25 MP |
+| Grow Mask / Feather Mask | 2 px / 4 px | 2 px / 4 px |
+| Sampler / LoRA | `pika_6` / Pika Ref2VA at 1.0 | `pika_6` / Pika Ref2VA at 1.0 |
+
+**Adjust repair strength on Tela H3 Canvas only.** Leave the sampler at `denoise=1` and `steps=6`. Canvas denoise determines how many steps run. A portrait can guide facial features without guaranteeing identity or lip sync. If the eyes or smile change too much, keep the portrait connected and lower Canvas denoise to 0.30.
+
+**Setup**
+
+1. Install [Impact Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack) and [Impact Subpack](https://github.com/ltdrdata/ComfyUI-Impact-Subpack). Place [face_yolov8m.pt](https://huggingface.co/Bingsu/adetailer/blob/main/face_yolov8m.pt) in `models/ultralytics/bbox/`.
+2. Choose a single-person clip at a constant 24 fps with both dimensions divisible by 32. Check that the green preview covers the face. For Portrait FaceFix, also select a photo showing the whole face. Leave frame locks and pins disconnected.
+3. The original audio goes directly to Create Video. Both examples use Audio Mode `none`, `Pad Last Frame & Trim`, VRAM Budget `8gb` and `Release After Run`.
+
+**Compare repair strengths**
+
+The comparison below holds the reference photo and seed constant. It uses 56 frames at 1536 × 2816 with masks from an early YOLO prototype. Each row shows the source, 0.30 (1 step), 0.50 (2 steps) and 0.65 (3 steps), left to right. Compare the eyes and smile in the second row. At 0.65, the face shape also changes noticeably.
 
 ![Two close-ups comparing the source with FaceFix at denoise 0.30, 0.50 and 0.65](assets/facefix-denoise.png)
 
-[Watch the four clips side by side](assets/facefix-denoise.webp) · [Open the FaceFix workflow](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json)
+[Watch the four clips side by side](assets/facefix-denoise.webp)
 
-Compare the eyes and smile in the second row. **0.30** stayed closest to the original expression. At **0.50** the teeth look brighter, and at **0.65** the face shape changes more noticeably. These settings use 1, 2 and 3 sampling intervals respectively with Pika 6. Try 0.30 first if you want to preserve the expression.
+<details>
+<summary>Other mask sources and advanced settings</summary>
 
-**The FaceFix workflow defaults to 0.30, which runs one step with Pika 6.** Load the source clip and a matching mask video that follows the face. Adjust `denoise` on **Tela H3 Canvas** and leave the sampler at 1. We prepared the masks with an experimental local YOLO tracker. The plugin does not include automatic face detection or tracking.
+- [SAM 3 FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20SAM3%20V2.json) uses native ComfyUI SAM3 Video Track and `models/checkpoints/sam3.1_multiplex_fp16.safetensors`. No Impact dependency. Track one target with `human face` and inspect the white area. If the mask is empty, adjust the prompt or threshold first.
+- [Manual FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json) accepts one MASK or a mask per frame. No detection model required.
+- To add a portrait to either workflow, copy the Load Image and Resize Image/Mask nodes from Portrait FaceFix, connect the resized photo to Picture 1 and copy the prompt.
+- **FaceFix Megapixels** in the advanced Canvas controls sets the target area for the crop covering all masks in the clip. Zero keeps Auto. FaceFix off ignores it. A target smaller than the crop can downscale it. The final dimensions stay unchanged.
+
+**Tela Face Detection** takes an IMAGE, image batch or VIDEO and an external BBOX_DETECTOR. Video tracking starts with two matching single-face detections and interpolates gaps of up to two frames. Multiple faces or three consecutive misses end an established track. Another person in the same position can be mistaken for the subject. Split at cuts. Run just the green preview to inspect up to eight samples without sampling H3.
+
+The YOLO workflow uses `has_face` to bypass sampling when the whole clip has no editable face. Optionally connect a white protection mask to `protect`. Connect `track` and the repaired frames to **Tela Face Blend** to fade near gaps and apply protection once at the end. The detection MASK alone does not apply partial protection. Full-size masks and images can use substantial system RAM on long clips.
 
 We also processed all 379 frames in one run on an RTX 5080 16 GB with Tela v0.5.25. Tela rendered an 832 × 864 crop at source resolution. We used VRAM Budget 8gb, RAM Budget Custom 8 GB and Release After Run. Tela streamed some weights from disk. The 8 GB RAM setting guides weight placement and the full workflow uses additional memory.
+
+</details>
 
 ### Viggle and FastH3
 
@@ -401,7 +440,7 @@ V2 keeps options available regardless of the active Tela version. If a selected 
 
 ### Edit pixels with H3 Canvas
 
-- [Video FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json) · FaceFix is enabled at `denoise=0.30`, one step with Pika 6. The regular image and video inpainting templates use 0.65. [Compare the results](#facefix).
+- **Video FaceFix** · [Default repair](example_workflows/Tela%20Ref2VA%20FaceFix%20YOLO%20V2.json) uses Canvas denoise 0.30 (1 step). [Portrait repair](example_workflows/Tela%20Ref2VA%20FaceFix%20Portrait%20V2.json) uses 0.50 (2 steps). [Compare settings and results](#facefix).
 - [Image Canvas](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) · Choose a source image, paint the area in Load Image’s mask editor and describe the result. Select both Image VAE and Video VAE. Disconnect MASK for a full edit.
 - [Video Canvas](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json) · Load a constant 24 fps clip and a synchronized grayscale mask video or connect a single MASK. White edits, black protects. The example sends the original sound directly to Create Video. Use a matching mask for moving faces. **FaceFix** renders one fixed crop around the mask across the clip and blends it back. It does not detect or track people.
 

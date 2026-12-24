@@ -1,6 +1,7 @@
 """H3 pixel canvases. Keep source geometry and mask timing together until execution."""
 from dataclasses import dataclass
 from fractions import Fraction
+import math
 from pathlib import Path
 import shutil
 from uuid import uuid4
@@ -122,6 +123,7 @@ class Canvas:
     invert: bool
     grow: int
     feather: int
+    facefix_megapixels: float = 0.0
 
     def options(self, work):
         # Tela may invoke FFmpeg through a Windows ANSI path. Use unique ASCII
@@ -147,6 +149,8 @@ class Canvas:
                             + (f":feather={self.feather}" if self.feather else ""))
         if self.facefix:
             opts["facefix"] = "on"
+            if self.facefix_megapixels:
+                opts["megapixels"] = str(self.facefix_megapixels)
         return opts
 
 
@@ -171,12 +175,21 @@ class TelaH3Canvas(io.ComfyNode):
                 io.Int.Input("feather", default=0, min=0, max=4096, display_name="Feather Mask (px)"),
                 io.Combo.Input("frame_policy", options=["Strict", PAD], optional=True, advanced=True,
                                tooltip="Pad video and mask to 5 + 17n frames, then trim the result to the source length."),
+                io.Float.Input("facefix_megapixels", display_name="FaceFix Megapixels", optional=True,
+                               advanced=True, default=0.0, min=0.0, step=0.05,
+                               tooltip="0 = Auto. Target area of the FaceFix crop only. A smaller target can "
+                                       "downscale large crops. The output size stays unchanged."),
             ], outputs=[CanvasInput.Output("canvas")],
         )
 
     @classmethod
     def execute(cls, source, mask=None, denoise=DEFAULT_DENOISE, diff_diffusion="auto", facefix=False,
-                invert=False, grow=0, feather=0, frame_policy="Strict"):
+                invert=False, grow=0, feather=0, frame_policy="Strict", facefix_megapixels=0.0):
+        if not facefix or facefix_megapixels is None:
+            facefix_megapixels = 0.0
+        elif (isinstance(facefix_megapixels, bool) or not isinstance(facefix_megapixels, (int, float))
+              or not math.isfinite(facefix_megapixels) or facefix_megapixels < 0):
+            raise ValueError("FaceFix Megapixels must be zero (Auto) or a positive number.")
         single = isinstance(source, torch.Tensor)
         if not single:
             path = original_file(source)
@@ -199,4 +212,5 @@ class TelaH3Canvas(io.ComfyNode):
                 mask = mask.unsqueeze(0)
             if mask.ndim != 3 or mask.shape[1:] != (h, w) or len(mask) not in (1, n):
                 raise ValueError(f"Canvas needs one {w}×{h} mask or {n} matching masks. Disconnect MASK for full editing.")
-        return io.NodeOutput(Canvas(source, mask, size, n, denoise, diff_diffusion, facefix, invert, grow, feather))
+        return io.NodeOutput(Canvas(source, mask, size, n, denoise, diff_diffusion, facefix, invert, grow, feather,
+                                    facefix_megapixels))

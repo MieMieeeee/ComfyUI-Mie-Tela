@@ -19,6 +19,27 @@ def make(n=5, **kwargs):
 
 
 class CanvasTests(unittest.TestCase):
+    def test_facefix_megapixels_is_appended_and_opt_in(self):
+        fields = canvas.TelaH3Canvas.define_schema().inputs
+        self.assertEqual([field.id for field in fields], [
+            "source", "mask", "denoise", "diff_diffusion", "facefix", "invert", "grow",
+            "feather", "frame_policy", "facefix_megapixels",
+        ])
+        self.assertEqual(fields[-1]["default"], 0)
+        self.assertTrue(fields[-1]["advanced"] and fields[-1]["optional"])
+        with tempfile.TemporaryDirectory() as d:
+            for enabled, mp in ((False, 1.25), (True, 0), (True, None), (True, 0.2), (True, 1.25)):
+                source = make(1, facefix=enabled, facefix_megapixels=mp, mask=torch.ones(1, 32, 64))
+                options = source.options(Path(d))
+                self.assertEqual(source.size, (64, 32, 1))
+                if enabled and mp:
+                    self.assertEqual(options["megapixels"], str(mp))
+                else:
+                    self.assertNotIn("megapixels", options)
+        for value in (-1, True, float("inf"), float("nan")):
+            with self.assertRaisesRegex(ValueError, "Megapixels"):
+                make(1, facefix=True, facefix_megapixels=value)
+
     def test_facefix_starting_sigma(self):
         schema = canvas.TelaH3Canvas.define_schema()
         denoise = next(i for i in schema.inputs if i.id == "denoise")

@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.26.0** · 2026-12-24
+**插件版本 0.26.1** · 2026-12-24
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -31,6 +31,17 @@
 
 ## 更新历史
 
+### 0.26.1 更新 · 自动修脸与人物参考
+
+- [查看四份 FaceFix 工作流和参数对比](#facefix)。单人镜头可用 YOLO 自动检测，也可加人物照引导五官、用 SAM 3 跟踪人脸，或继续使用手动遮罩。
+- **Tela Face Detection** 提供修复范围预览。YOLO 工作流在全片没有可修复人脸时跳过 H3。**Tela Face Blend** 支持保护遮罩，并在跟踪中断附近渐退。
+- **Tela H3 Canvas** 新增 **FaceFix Megapixels**，控制局部推理面积。旧工作流保持自动（0），新示例使用 1.25 MP。
+
+更新插件后重启 ComfyUI 即可，推荐运行时仍为 Tela v0.5.25。只有使用自动检测或跟踪示例时才需另备相应模型。已在 Windows V9、RTX 5080、Tela v0.5.25 cu128 实测。
+
+<details>
+<summary>历史更新记录 · 0.26.0 至 0.18.0</summary>
+
 ### 0.26.0 更新 · ControlNet、视频续接与参考素材控制
 
 感谢 [@chobitsnerv](https://github.com/chobitsnerv) 在 [PR #46](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/pull/46) 中贡献这六项功能。已有工作流可继续使用原来的接线和默认值。已安装推荐运行时 **Tela v0.5.25** 的用户，更新插件并重启 ComfyUI 即可使用以下示例。
@@ -45,9 +56,6 @@
 | 调整显存使用和计算精度 | 将 **Tela Tuning Settings** 串入 `options`，按需调整 CUDA Graph、QKV 分块、解码精度、参考缓存等[九项设置](#性能与精度调优)。默认不传额外参数。 |
 
 **本地验证** · Windows V9、RTX 5080 16 GB、Tela v0.5.25 cu128。FL2VA 和 Ref2VA 均用 Union 2.0 INT8 跑通深度视频控制。另已验证 39 帧 `soft` 续接配合 Pika 4+2 原生放大，以及 INT8 视频 VAE 的 `int8:bf16` 解码。52 份示例保存重开后 API 输入一致。姿态、边缘控制和 Viggle 的 Reblock Reuse 未单独实测。
-
-<details>
-<summary>历史更新记录 · 0.25.1 至 0.18.0</summary>
 
 ### 0.25.1 更新 · H3 Canvas 局部重绘与 FaceFix 修脸
 
@@ -206,17 +214,48 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 ### FaceFix
 
-同一段 1536 × 2816、56 帧的视频，固定参考图和种子，使用 Ref2VA 和 Pika 6。下图截取两个时刻，**从左到右依次为原片、0.30、0.50、0.65**。
+**想保留原片表情，先用默认重绘。有同一人物的清晰照片，想让五官更接近角色设定，可以试人物参考。** 两份工作流都从原视频检测人脸，并保留原声。
+
+| 选项 | [默认重绘 · YOLO FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20YOLO%20V2.json) | [参考图修脸 · Portrait FaceFix](example_workflows/Tela%20Ref2VA%20FaceFix%20Portrait%20V2.json) |
+|---|---|---|
+| 输入 | 原视频 | 原视频 + 同一人物的清晰单人照 |
+| Ref2VA References | 不接参考图 | 照片缩放到 1 MP，接入 Picture 1。提示词用 `<Picture 1>` 指定人物 |
+| Canvas → `denoise` | **0.30，实际 1 步** | **0.50，实际 2 步** |
+| FaceFix / FaceFix Megapixels | 开启 / 1.25 MP | 开启 / 1.25 MP |
+| Grow Mask / Feather Mask | 2 px / 4 px | 2 px / 4 px |
+| 采样器 / LoRA | `pika_6` / Pika Ref2VA，权重 1.0 | `pika_6` / Pika Ref2VA，权重 1.0 |
+
+**只在 Tela H3 Canvas 调整重绘强度。** 两份示例的采样器都保持 `denoise=1`、`steps=6`。Canvas 的降噪强度决定实际执行几步。参考图能引导五官，不能保证身份或口型不变。如果眼形、笑容变化太大，保留参考图，把 Canvas 降到 0.30。
+
+**怎样接线**
+
+1. 安装 [Impact Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack) 和 [Impact Subpack](https://github.com/ltdrdata/ComfyUI-Impact-Subpack)，将 [face_yolov8m.pt](https://huggingface.co/Bingsu/adetailer/blob/main/face_yolov8m.pt) 放进 `models/ultralytics/bbox/`。
+2. 选择恒定 24 fps、宽高均为 32 倍数的单人视频，检查绿色预览是否覆盖目标人脸。人物参考版另选一张能看清整张脸的照片。首尾帧和钉帧保持断开。
+3. 原声直连 Create Video，采样器的 Audio Mode 为 `none`。两份示例均使用 `Pad Last Frame & Trim` 补尾裁回、VRAM Budget `8gb` 和 `Release After Run`。
+
+**重绘强度对比**
+
+以下对比固定了参考图和种子，使用早期 YOLO 原型生成的遮罩。原片为 1536 × 2816、56 帧。每行从左到右为原片、0.30（1 步）、0.50（2 步）、0.65（3 步）。注意第二排的笑容和眼形，0.65 时脸形也有明显变化。
 
 ![同一人物两个时刻的面部特写，依次对比原片和三档 FaceFix 降噪强度](assets/facefix-denoise.png)
 
-[查看四栏动态对比](assets/facefix-denoise.webp) · [打开 FaceFix 修脸工作流](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json)
+[查看四栏动态对比](assets/facefix-denoise.webp)
 
-看第二排的眼形和笑容。**0.30** 最接近原片，**0.50** 时牙齿更亮，**0.65** 时脸形也有明显变化。三档在 Pika 6 下分别执行 1、2、3 个采样区间。想保留原表情，可以从 0.30 开始。
+<details>
+<summary>其他遮罩来源与高级设置</summary>
 
-**修脸工作流已开启 FaceFix，默认 0.30，搭配 Pika 6 实际跑一步。** 选择原片和逐帧跟随人脸的遮罩视频即可。调整强度时只改 **Tela H3 Canvas** 的 `denoise`，采样器保持 1。对比用的遮罩由本地实验版 YOLO 跟踪生成，插件不含自动检测和跟踪。
+- [SAM 3 跟踪修脸](example_workflows/Tela%20Ref2VA%20FaceFix%20SAM3%20V2.json) 使用 ComfyUI 原生 SAM3 Video Track 和 `models/checkpoints/sam3.1_multiplex_fp16.safetensors`，无需 Impact。用 `human face` 跟踪一个目标，检查白色区域。若遮罩为空，请先调整提示词或阈值。
+- [手动修脸](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json) 接单张或逐帧 MASK，无需检测模型。
+- 给这两种流程加人物参考时，复制人物参考示例的加载图片和缩放节点，接到 Picture 1，再复制提示词。
+- Canvas 高级选项中的 **FaceFix Megapixels** 控制整段遮罩联合裁切框的推理面积。0 沿用自动策略，关闭 FaceFix 时忽略。目标面积小于裁切框时可能缩小，成片尺寸不变。
+
+**Tela Face Detection** 接收 IMAGE、图像批次或 VIDEO 和外部 BBOX_DETECTOR。视频中连续两帧检测到相近的单张脸才开始跟踪，最多插值两帧。锁定后遇到多人或连续漏检三帧会结束轨迹。同位置换人仍可能误跟，建议按镜头拆分。绿色预览最多展示八帧。只运行预览可跳过采样。
+
+YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选 `protect` 接白色保护遮罩。将 `track` 和修复结果接到 **Tela Face Blend**，在跟踪缺口附近渐退，并在贴回时应用一次保护权重。只接检测节点的 MASK 不会保留局部保护。长视频的全尺寸遮罩和画面会占用较多系统内存。
 
 同一素材的 379 帧完整视频也在 RTX 5080 16 GB、Tela v0.5.25 上一次跑完。画布保持原尺寸，修复区域为 832 × 864。实测设置为 VRAM Budget 8gb、RAM Budget Custom 8 GB、Release After Run。Tela 将部分权重转到磁盘，8 GB 是权重调度预算，整条工作流仍会占用更多内存。
+
+</details>
 
 ### Viggle 与 FastH3
 
@@ -401,7 +440,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 ### 用 H3 Canvas 局部重绘
 
-- [视频修脸](example_workflows/Tela%20Ref2VA%20FaceFix%20V2.json) · 已开启 FaceFix。默认 `denoise=0.30`，Pika 6 实际跑一步。普通图片和视频重绘模板使用 0.65。[查看对比](#facefix)。
+- **视频修脸** · [默认重绘](example_workflows/Tela%20Ref2VA%20FaceFix%20YOLO%20V2.json) 使用 Canvas 降噪 0.30（1 步），[参考图修脸](example_workflows/Tela%20Ref2VA%20FaceFix%20Portrait%20V2.json) 使用 0.50（2 步）。[查看参数与效果对比](#facefix)。
 - [图片局部重绘](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) · 加载原图，在加载图像节点的遮罩编辑器中涂出要修改的区域，写出修改后的画面。选好 Image VAE 和 Video VAE。整图编辑时断开 MASK。
 - [视频局部重绘](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json) · 载入恒定 24 fps 原片和同步灰度遮罩视频，也可以接一张 MASK。白色重绘，黑色保护。示例将原声直连到 Create Video。人脸移动时应提供逐帧跟随的遮罩。**FaceFix** 根据整段遮罩确定一个固定裁切框，在框内重绘后贴回原片。它本身不检测或跟踪人物。
 

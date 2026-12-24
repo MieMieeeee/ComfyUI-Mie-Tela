@@ -176,6 +176,7 @@ class RuntimeNodeTest(unittest.TestCase):
         core_names = [
             "TelaRuntimeSettingsV2", "TelaUpscalerOptionsV2", "TelaRef2VAFramePinsV2",
             "TelaColorMatch", "TelaH3Soft",
+            "TelaFaceDetection", "TelaFaceBlend",
             "TelaIdeogramImage", "TelaImageUpscaler", "TelaVideoUpscaler", "TelaViggleRemake",
             "TelaIdeogramOptions", "TelaH3ImageOptions", "TelaViggleOptions", "TelaUpscalerOptions",
             "TelaIdeogramImageV2", "TelaH3ImageV2", "TelaViggleRemakeV2", "TelaImageUpscalerV2", "TelaVideoUpscalerV2",
