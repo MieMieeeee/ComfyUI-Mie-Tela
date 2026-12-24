@@ -39,6 +39,7 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **Progress for second passes and continued segments.** Samplers with `input latent` and continued segments now show Tela's steps in the progress bar. Until now the bar stayed empty during these renders. Requires Tela v0.5.19 or newer.
 - **Every Tela sampler in the menu.** The V2 samplers and **Tela Segment Sampler** now also list `res_multistep`, `dpmpp_2m`, `res_2s`, `er_sde`, `euler_ancestral`, `dpmpp_2m_sde` and `dpmpp_3m_sde`, for the first pass and for refinement. `res_multistep` no longer needs **KSamplerSelect** there. See [Sampling settings](#sampling-settings).
 - **`--disable-metadata` now covers Tela's videos.** When ComfyUI runs with this option, videos from Tela Render, Viggle, RefVSR Video and the video upscaler no longer contain the prompt, the settings and the paths of your model files. Without the option nothing changes. On a GPU it has run only with Tela Render. See [Prompts and paths in video files](#more-models-and-standalone-upscaling).
+- **Long reference videos need less RAM.** From a video file, the samplers now keep only the part that fits the output length, plus one second. Until now they held the whole file in RAM. A second pass that uses the video's sound still reads the file to its end. Results stay the same.
 
 ### Changes in 0.26.1 · FaceFix with automatic masks and portrait guidance
 

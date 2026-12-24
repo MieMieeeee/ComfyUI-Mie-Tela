@@ -18,7 +18,7 @@ from .backend import (
     validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_node import generate_latent, video_at_h3_fps
+from .latent_node import decode_guide, generate_latent, video_at_h3_fps
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
     ordered_reference_numbers, ordered_reference_pictures, ref2va_inputs, resolve_weight,
@@ -189,17 +189,17 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
         conditions = conditioner.execute(clip, vae, prompt, width, height, frames, first, last).args[0]
         return conditions, clip
 
-    components = guide.get_components() if guide is not None else None
     sounds = audio_references or ((sound,) if sound is not None else ())
     if include_guide_audio is None:
         include_guide_audio = len(sounds) != 1
+    components = decode_guide(guide, frames, sound=include_guide_audio, whole_sound=True) if guide is not None else None
     soundtrack = components.audio if components is not None and include_guide_audio else None
     vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
     reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtrack is not None else None
     conditions = conditioner.execute(
         clip, prompt, width, height, frames, vae=vae, audio_vae=reference_vae,
         ref_images={f"ref_image_{i}": img for i, img in enumerate(pictures)},
-        ref_videos={"ref_video_0": video_at_h3_fps(components)} if components is not None else None,
+        ref_videos={"ref_video_0": video_at_h3_fps(components, frames)} if components is not None else None,
         ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None else None,
         ref_audios={f"ref_audio_{i}": clip_audio for i, clip_audio in enumerate(sounds)} or None,
     ).args[0]

@@ -10,7 +10,7 @@ import folder_paths
 import numpy as np
 import torch
 from comfy import model_management
-from comfy_api.latest import io
+from comfy_api.latest import InputImpl, io
 
 from .backend import (
     H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, executable_features,
@@ -84,12 +84,56 @@ class TelaPikaLatent(TelaRuntimeNode):
         ))
 
 
-def video_at_h3_fps(components):
-    frames = components.images
-    fps = float(components.frame_rate)
-    resampled = frames if (fps == H3_FPS and len(frames)) else frames[reference_frame_indices(len(frames), fps)]
-    validate_guide_frames(len(resampled))
-    return resampled
+def has_sound(video):
+    import av
+
+    with av.open(video.get_stream_source()) as container:
+        return bool(container.streams.audio)
+
+
+def decode_guide(video, frames, *, sound=True, whole_sound=False):
+    """Decode a reference video only as far as H3 reads it. One second of 1080p takes over 0.5 GB.
+
+    Tela and ComfyUI cut the pictures to the output length. Tela cuts the sound there too, ComfyUI does not.
+    """
+    seconds = frames / H3_FPS + 1
+    if (type(video) is not InputImpl.VideoFromFile or not hasattr(video, "as_cropped")
+            or video.get_duration() <= seconds):
+        return video.get_components()
+    start = video.as_trimmed(0.0, seconds, strict_duration=False).get_components()
+    if round(len(start.images) * H3_FPS / float(start.frame_rate)) < frames:
+        # A variable frame rate can leave too few frames at the start.
+        return video.get_components()
+    # ComfyUI skips the silence before and inside a soundtrack, so this part can hold less sound than the output needs.
+    length = start.audio["waveform"].shape[-1] / start.audio["sample_rate"] if start.audio else 0
+    if sound and (whole_sound or length < frames / H3_FPS) and has_sound(video):
+        # The small crop decodes the file to its end without keeping the pictures.
+        start.audio = video.as_cropped(0, 0, 32, 32).get_components().audio
+    return start
+
+
+def h3_frame_picks(components, frames):
+    """Choose the frames of a clip at 24 fps, at most as many as the output has."""
+    picks = reference_frame_indices(len(components.images), float(components.frame_rate))
+    validate_guide_frames(len(picks))
+    return picks[:frames]
+
+
+def video_at_h3_fps(components, frames):
+    picks = h3_frame_picks(components, frames)
+    return components.images[:len(picks)] if components.frame_rate == H3_FPS else components.images[picks]
+
+
+def save_guide(video, path, frames, *, sound=True):
+    """Write the pictures of a reference video for Tela and return its sound."""
+    components = decode_guide(video, frames, sound=sound)
+    picks = h3_frame_picks(components, frames)
+    rgb = np.empty((len(picks), *components.images.shape[1:3], 3), np.uint8)
+    for start in range(0, len(picks), 16):  # Convert in small blocks. Whole float copies take several GB.
+        block = components.images[picks[start:start + 16]][..., :3].detach().cpu().clamp(0, 1)
+        rgb[start:start + len(block)] = (block * 255).byte().numpy()
+    np.save(path, rgb, allow_pickle=False)
+    return components.audio
 
 
 def prepare_live_preview(executable, preview_file, preview_settings):
@@ -204,13 +248,11 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             media["negative_prompt"] = negative_prompt
         guide_audio = None
         if reference_video is not None:
-            components = reference_video.get_components()
             guide = work / "guide.npy"
-            rgb = (video_at_h3_fps(components)[..., :3].detach().cpu().clamp(0, 1) * 255).byte()
-            np.save(guide, rgb.numpy(), allow_pickle=False)
+            soundtrack = save_guide(reference_video, guide, frames, sound=include_guide_audio)
             media.update(guide=str(guide), guide_fps=H3_FPS)
             if include_guide_audio:
-                guide_audio = components.audio
+                guide_audio = soundtrack
         for key, audio in (("guide_sound", guide_audio), ("sound", reference_audio)):
             if audio is not None:
                 sound = work / f"{key}.npy"

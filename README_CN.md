@@ -39,6 +39,7 @@
 - **二次采样和续接显示进度。** 使用 `input latent` 的采样器和续接的分段现在会在进度条上显示 Tela 的采样进度，以前渲染期间进度条一直为空。需要 Tela v0.5.19 或更新版本。
 - **菜单里可选 Tela 的全部采样器。** V2 采样器和 **Tela Segment Sampler** 新增 `res_multistep`、`dpmpp_2m`、`res_2s`、`er_sde`、`euler_ancestral`、`dpmpp_2m_sde` 和 `dpmpp_3m_sde`，一采和二采都能用。在这些节点上选 `res_multistep` 不用再接 **KSamplerSelect**。见[采样设置](#采样设置)。
 - **`--disable-metadata` 对 Tela 的视频也生效。** 用这个参数启动 ComfyUI 后，Tela Render、Viggle、RefVSR Video 和视频放大节点输出的视频不再包含提示词、设置和模型文件的路径。不加该参数时没有变化。GPU 上只用 Tela Render 实跑过。见[视频文件中的提示词与路径](#更多模型与独立超分)。
+- **较长的参考视频占用更少内存。** 参考视频来自文件时，采样器现在只保留与成片等长的部分，外加一秒，不再把整个文件放进内存。二采使用视频伴音时仍会把文件读到结尾。生成结果不变。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
