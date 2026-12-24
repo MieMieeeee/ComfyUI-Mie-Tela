@@ -2,6 +2,7 @@
 from fractions import Fraction
 import importlib.util
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -65,6 +66,24 @@ def write_clip(path, pictures=0, sound=(0, 8), codec="aac"):
 
 
 class AnchorPlanTests(unittest.TestCase):
+    def test_seek_uses_first_decoded_audio_time_after_empty_priming_packet(self):
+        from contextlib import nullcontext
+        video = types.SimpleNamespace(type="video", index=0, time_base=Fraction(1, 30), start_time=0)
+        audio = types.SimpleNamespace(type="audio", index=1, time_base=Fraction(1, RATE), start_time=0,
+                                      codec_context=types.SimpleNamespace(format=types.SimpleNamespace(name="fltp")))
+        first = types.SimpleNamespace(pts=1440768, time=1440768 / RATE)
+        packets = [
+            types.SimpleNamespace(stream=video, time_base=video.time_base, pts=900, is_keyframe=True, size=1),
+            types.SimpleNamespace(stream=audio, pts=1439744, size=1, decode=lambda: []),
+            types.SimpleNamespace(stream=audio, pts=first.pts, size=1, decode=lambda: [first]),
+        ]
+        container = types.SimpleNamespace(streams=types.SimpleNamespace(video=[video], audio=[audio]),
+                                          seek=lambda *a, **k: None, demux=lambda *a: packets)
+        av = types.SimpleNamespace(open=lambda _: nullcontext(container))
+        with patch.dict(sys.modules, av=av):
+            source = types.SimpleNamespace(get_stream_source=lambda: "clip.mp4")
+            self.assertEqual(extend.seek_audio_start(source, 30.0), 30.016)
+
     def test_tail_and_head_on_the_24_fps_timeline(self):
         self.assertEqual(extend.anchor_plan(124, 24, 39, "tail"), (list(range(85, 124)), 85))
         self.assertEqual(extend.anchor_plan(124, 24, 39, "head"), (list(range(39)), 0))
@@ -107,7 +126,7 @@ class AnchorPlanTests(unittest.TestCase):
                     path = Path(folder) / name
                     write_clip(path, **parts)
                     source = types.SimpleNamespace(get_stream_source=lambda path=path: str(path))
-                    self.assertIs(extend.cut_is_exact(source, 5.0), exact)
+                    self.assertIs(extend.seek_audio_start(source, 5.0) is not None, exact)
 
 
 class ExtendSettingsNodeTests(unittest.TestCase):
@@ -117,7 +136,8 @@ class ExtendSettingsNodeTests(unittest.TestCase):
         self.enterContext(patch.object(extend, "allocate_comfy_task_directory", return_value=self.work))
         self.enterContext(patch.object(extend, "_components_to_file",
                                        side_effect=lambda components, path: self.written.append((components, path))))
-        self.enterContext(patch.object(extend, "cut_is_exact", lambda source, start: getattr(source, "exact", True)))
+        self.enterContext(patch.object(extend, "seek_audio_start",
+                                       lambda source, start: start if getattr(source, "exact", True) else None))
 
     def test_schema_matches_sibling_settings_nodes(self):
         schema = extend.TelaExtendSettings.define_schema()
@@ -217,7 +237,7 @@ class ExtendSettingsNodeTests(unittest.TestCase):
 
         with patch.object(extend.InputImpl, "VideoFromFile", File):
             short = File()
-            self.assertIs(extend.anchor_part(short, 39, "tail"), short, "a negative time counts from the end in ComfyUI")
+            self.assertIs(extend.anchor_part(short, 39, "tail")[0], short, "a negative time counts from the end in ComfyUI")
             for source, anchor, parts in ((File(), "tail", 1), (File(hidden=40), "tail", 2), (File(hidden=200), "tail", 2),
                                           (File(clock=20), "head", 2)):
                 with self.subTest(hidden=source.hidden, clock=source.clock):
@@ -250,13 +270,28 @@ class ExtendSettingsNodeTests(unittest.TestCase):
 
             self.written.clear()
             with self.subTest(rate=rate), patch.object(extend.InputImpl, "VideoFromFile", File):
-                part = extend.anchor_part(File(), 39, "tail").get_components()
+                part = extend.anchor_part(File(), 39, "tail")[0].get_components()
                 self.assertLess(len(part.images), 130)
                 self.assertAlmostEqual(float(part.images[0, 0, 0, 0]), float(part.audio["waveform"][0, 0, 0]), delta=1e-4)
                 extend.TelaExtendSettings.execute(File())
                 anchor = self.written[0][0]
                 late = float(anchor.audio["waveform"][0, 0, 0]) - float(anchor.images[0, 0, 0, 0])
                 self.assertTrue(-1e-4 <= late < 1 / float(rate), late)
+
+    def test_fast_tail_matches_full_timeline_even_after_aac_priming(self):
+        for fps in (24000 / 1001, 30000 / 1001, 30):
+            for count in (241, 300, 1000, 1500):
+                with self.subTest(fps=fps, count=count):
+                    offset = math.ceil((int(count / fps) - 3) * fps)
+                    expected, start = extend.anchor_plan(count, fps, 39, "tail")
+                    local, actual = extend.anchor_plan(count - offset, fps, 39, "tail", offset)
+                    self.assertEqual([i + offset for i in local], expected)
+                    self.assertEqual(actual, start)
+        pcm = soundtrack(10, rate=48000)
+        skipped = 7 * 48000 + 896
+        trimmed = dict(pcm, waveform=pcm["waveform"][..., skipped:])
+        self.assertTrue(torch.equal(extend.audio_slice(pcm, 201, 39)["waveform"],
+                                    extend.audio_slice(trimmed, 201, 39, skipped / 48000)["waveform"]))
 
     def test_chained_nodes_append_their_anchors_in_order(self):
         # Tela's --extend is repeatable: a bridge locks the tail of one clip at frame 0 and the head of another at the end.

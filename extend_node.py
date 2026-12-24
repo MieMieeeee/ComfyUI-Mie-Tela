@@ -33,8 +33,8 @@ def validate_anchor_settings(anchor, frames, at, include_audio, soft):
             raise ValueError(f"{name} must be true or false.")
 
 
-def cut_is_exact(source, start):
-    """Whether pictures and sound both begin at `start` when ComfyUI cuts a clip file there.
+def seek_audio_start(source, start):
+    """PCM origin after seeking, or None when we cannot use a fast tail cut.
 
     It seeks to this time. In MPEG-TS, and in some MP4 files with B-frames, the first keyframe after the seek can lie
     behind it. ComfyUI then leaves out the pictures before the keyframe, but not the sound. It also misreads the time of
@@ -44,41 +44,61 @@ def cut_is_exact(source, start):
 
     with av.open(source.get_stream_source()) as clip:
         video, tracks = clip.streams.video[0], [track for track in clip.streams.audio if track.codec_context]
+        # A whole read strips initial gaps. Allow sub-frame muxer offsets (e.g. AAC in MKV).
+        if len(tracks) > 1 or any(abs((s.start_time or 0) * s.time_base) >= 1 / H3_FPS for s in (video, *tracks)):
+            return None
         if any(track.codec_context.format.name != "fltp" and track.time_base * track.codec_context.sample_rate != 1
                for track in tracks):
-            return False
+            return None
+        origin = start
         latest = {video.index: start, **{track.index: start + 1 / H3_FPS for track in tracks}}
         try:
             clip.seek(int(start / video.time_base), stream=video)
             for packet in clip.demux(video, *tracks):
                 if not packet.size or packet.stream.index not in latest:
                     continue
+                if packet.stream.type == "audio":
+                    # AAC priming may consume a whole packet. Only a decoded frame has a usable PCM origin.
+                    decoded = packet.decode()
+                    if not decoded:
+                        continue
+                    first = decoded[0]
+                    if first.pts is None or first.time is None or first.time > latest.pop(packet.stream.index):
+                        return None
+                    origin = max(origin, first.time)
+                    if not latest:
+                        break
+                    continue
                 limit = int(latest.pop(packet.stream.index) / packet.time_base)
                 if packet.pts is None or packet.pts > limit or (packet.stream.index == video.index and not packet.is_keyframe):
-                    return False
+                    return None
                 if not latest:
                     break
         except av.error.FFmpegError:  # Some files refuse a seek to a time before their first keyframe.
-            return False
-        return video.index not in latest
+            return None
+        return origin if video.index not in latest else None
 
 
 def anchor_part(source, frames, anchor):
     """The part of an untrimmed clip file that holds the anchor, so that a few frames do not decode minutes of video.
 
-    It starts with the first frame of a whole second, which keeps the 24 fps picks of the whole clip.
+    Return the source frame offset and PCM origin separately. The two clocks need not start together.
     """
     if (type(source) is not InputImpl.VideoFromFile or not hasattr(source, "get_active_trim_window")
             or any(source.get_active_trim_window())):
-        return source
+        return source, 0, 0.0
     seconds, rate = math.ceil(frames / H3_FPS) + 1, source.get_frame_rate()
     if anchor == "head":
-        return source.as_trimmed(0.0, seconds + 1, strict_duration=False)
+        return source.as_trimmed(0.0, seconds + 1, strict_duration=False), 0, 0.0
     second = int(source.get_frame_count() / rate) - seconds
     # ComfyUI cuts the sound at this time and the pictures at the next frame. At 29.97 fps that is up to a frame later.
     # It rounds the time down to the clock of the file, which counts frames in AVI, hence the tenth of a microsecond.
-    start = float(math.ceil(second * rate) / rate) + 1e-7
-    return source.as_trimmed(start, 0, strict_duration=False) if second > 0 and cut_is_exact(source, start) else source
+    offset = math.ceil(second * rate)
+    start = float(offset / rate) + 1e-7
+    origin = seek_audio_start(source, start) if second > 0 else None
+    if origin is None:
+        return source, 0, 0.0
+    return source.as_trimmed(start, 0, strict_duration=False), offset, origin
 
 
 def clip_components(source, audio=None):
@@ -97,33 +117,40 @@ def clip_components(source, audio=None):
     return images, fps, track
 
 
-def anchor_plan(count, fps, frames, anchor):
+def anchor_plan(count, fps, frames, anchor, offset=0):
     """24 fps source indices of the anchor, and its start frame.
 
     Tela reads a clip from its first frame, so a tail anchor is cut out of the source here, on the same 24 fps
     picks the guide-video path uses.
     """
-    indices = list(range(count)) if fps == H3_FPS else reference_frame_indices(count, fps)
+    # Resample on the original timeline. Rounding the shorter duration separately changes
+    # the phase at fractional rates and can lose the final source frame.
+    total = count + offset
+    indices = range(total) if fps == H3_FPS else reference_frame_indices(total, fps)
     if len(indices) < frames:
         raise ValueError(f"The extend source has {len(indices)} frames at 24 fps, fewer than the {frames}-frame anchor. "
                          "Lower frames or use a longer clip.")
     start = 0 if anchor == "head" else len(indices) - frames
-    return indices[start:start + frames], start
+    picks = [i - offset for i in indices[start:start + frames]]
+    if picks[0] < 0:
+        raise ValueError("The seek skipped part of the requested anchor.")
+    return picks, start
 
 
-def read_anchor(source, audio, frames, anchor):
+def read_anchor(source, audio, frames, anchor, offset=0):
     """clip_components() and anchor_plan() of one source."""
     images, fps, track = clip_components(source, audio)
-    return images, fps, track, *anchor_plan(len(images), fps, frames, anchor)
+    return images, fps, track, *anchor_plan(len(images), fps, frames, anchor, offset)
 
 
-def audio_slice(track, start, count):
+def audio_slice(track, start, count, origin=0.0):
     """The soundtrack of `count` 24 fps frames from frame `start`, or None when the track ends before them."""
     if track is None:
         return None
     rate, wave = int(track["sample_rate"]), track["waveform"]
-    first = min(wave.shape[-1], round(start * rate / H3_FPS))
-    last = min(wave.shape[-1], round((start + count) * rate / H3_FPS))
+    skipped = int(origin * rate + 1e-6)
+    first = max(0, round(start * rate / H3_FPS) - skipped)
+    last = min(wave.shape[-1], round((start + count) * rate / H3_FPS) - skipped)
     if rate <= 0 or last <= first:
         return None
     wave = wave[..., first:last]
@@ -166,15 +193,16 @@ class TelaExtendSettings(io.ComfyNode):
     def execute(cls, source, anchor="tail", frames=39, at=0, include_audio=True, soft=False, audio=None, options=None):
         validate_anchor_settings(anchor, frames, at, include_audio, soft)
         # A connected AUDIO belongs to the whole clip.
-        part = anchor_part(source, frames, anchor) if audio is None else source
+        part, offset, origin = anchor_part(source, frames, anchor) if audio is None else (source, 0, 0.0)
         try:
-            images, fps, track, indices, start = read_anchor(part, audio, frames, anchor)
+            images, fps, track, indices, start = read_anchor(part, audio, frames, anchor, offset)
         except ValueError:
             if part is source:
                 raise
             # A losslessly cut file counts hidden frames, and some clocks start late. The whole clip is always right.
             images, fps, track, indices, start = read_anchor(source, audio, frames, anchor)
-        anchor_audio = audio_slice(track, start, frames) if include_audio else None
+            origin = 0.0
+        anchor_audio = audio_slice(track, start, frames, origin) if include_audio else None
         clip = allocate_comfy_task_directory("mie-tela-extend-") / ANCHOR_CLIP
         _components_to_file(Types.VideoComponents(images=images[indices], frame_rate=Fraction(H3_FPS), audio=anchor_audio),
                             clip)
