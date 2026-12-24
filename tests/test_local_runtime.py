@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, redirect_stdout
 import hashlib
 import io
 import json
@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from aiohttp import web
+from aiohttp import ClientError, web
 from aiohttp.test_utils import TestClient, TestServer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +35,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(self.node, "__file__", str(self.root / "runtime_node.py")))
         self.enterContext(patch.object(self.node, "_runtime_job", None))
         self.enterContext(patch.object(self.node, "runtime_cache_key", return_value=None))
-        self.enterContext(patch.dict(os.environ, TELA_EXECUTABLE="", TELA_HOME=""))
+        self.enterContext(patch.dict(os.environ, TELA_EXECUTABLE="", TELA_HOME="", GITHUB_ENDPOINT=""))
         self.enterContext(patch.object(self.backend, "_shared_runtime_root", return_value=None))
         self.enterContext(patch.object(self.backend, "manual_runtime_identity", return_value=("0.5.20", 5)))
         self.enterContext(patch.object(self.node, "manual_runtime_identity", self.backend.manual_runtime_identity))
@@ -308,6 +308,49 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     old_token = token
         verify.assert_called_once()
         self.assertEqual(self.install.runtime_selection(self.runtime)["active"], release["version"])
+
+    async def test_cancel_ends_the_update_during_the_mirror_and_the_github_download(self):
+        endpoint = "https://user:secret@mirror.test/https://github.com"
+        github = "https://github.com/sfumato-ai/tela/releases/download/v0.5.25/tela-windows-x86_64.zip"
+        mirrored = "https://user:secret@mirror.test/" + github
+        release = dict(version="v0.5.25", abi=5, name="tela-windows-x86_64.zip", url=github, sha256="0" * 64)
+
+        def update(report, downloader):
+            self.install.install_runtime(self.runtime, release, on_progress=report, downloader=downloader)
+
+        for mirror, expected in (("slow", [mirrored]), ("slow with a full disk", [mirrored]), ("down", [mirrored, github])):
+            requests = []
+            waiting = asyncio.Event()
+
+            @asynccontextmanager
+            async def request(session, url, **kwargs):
+                requests.append(url)
+                if mirror == "down" and url == mirrored:
+                    raise ClientError(f"404, message='Not Found', url='{url}'")
+                waiting.set()
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    if mirror == "slow with a full disk":
+                        raise OSError("No space left on device")
+                    raise
+                yield
+
+            with (self.subTest(mirror=mirror), patch.object(self.node.ClientSession, "get", request),
+                  patch.dict(os.environ, GITHUB_ENDPOINT=endpoint), redirect_stdout(io.StringIO()) as output,
+                  self.assertLogs(self.node.logger, "INFO") as log):
+                job = self.node._runtime_job = self.node.RuntimeJob("update", update)
+                await asyncio.wait_for(waiting.wait(), 3)
+                cancel = SimpleNamespace(query={"action": "cancel_download"}, remote="127.0.0.1",
+                                         headers={"X-Mie-Tela-Token": job.token})
+                self.assertEqual((await self.node.check_runtime_endpoint(cancel)).status, 200)
+                await asyncio.wait_for(job.task, 3)
+                self.assertEqual(job.event, {"event": "cancelled"})
+                self.assertEqual(requests, expected)
+                self.assertEqual(list(self.runtime.iterdir()), [])
+                self.assertEqual("Trying GitHub" in output.getvalue(), mirror != "slow")
+                self.assertIn("Downloading Tela from mirror.test", log.output[1])
+                self.assertNotIn("secret", output.getvalue() + "".join(log.output))
 
     async def test_verified_offline_import_and_bad_upload_keep_current_runtime(self):
         with patch.object(sys, "platform", "win32"):

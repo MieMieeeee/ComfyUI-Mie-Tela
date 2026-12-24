@@ -40,6 +40,7 @@
 - **菜单里可选 Tela 的全部采样器。** V2 采样器和 **Tela Segment Sampler** 新增 `res_multistep`、`dpmpp_2m`、`res_2s`、`er_sde`、`euler_ancestral`、`dpmpp_2m_sde` 和 `dpmpp_3m_sde`，一采和二采都能用。在这些节点上选 `res_multistep` 不用再接 **KSamplerSelect**。见[采样设置](#采样设置)。
 - **`--disable-metadata` 对 Tela 的视频也生效。** 用这个参数启动 ComfyUI 后，Tela Render、Viggle、RefVSR Video 和视频放大节点输出的视频不再包含提示词、设置和模型文件的路径。不加该参数时没有变化。GPU 上只用 Tela Render 实跑过。见[视频文件中的提示词与路径](#更多模型与独立超分)。
 - **较长的参考视频占用更少内存。** 参考视频来自文件时，采样器现在只保留与成片等长的部分，外加一秒，不再把整个文件放进内存。二采使用视频伴音时仍会把文件读到结尾。生成结果不变。
+- **下载支持 GitHub 镜像。** 设置环境变量 `GITHUB_ENDPOINT` 后（ComfyUI-Manager 也读取它），Tela 和 FFmpeg 先从该镜像下载，失败时改从 GitHub 下载。SHA-256 校验不变。见[自动下载太慢或失败](#自动下载太慢或失败)。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -764,6 +765,8 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ### 自动下载太慢或失败
 
+**GitHub 镜像**　启动 ComfyUI 前设置环境变量 `GITHUB_ENDPOINT`，例如 `https://gh-proxy.com/https://github.com`，Tela 和 FFmpeg 就会先从该镜像下载。镜像失败或文件不符时，插件改从 GitHub 重新下载。ComfyUI 日志会显示实际使用的服务器。ComfyUI-Manager 也读取这个变量，启动器可能已经设置。地址须以 `https://` 开头。镜像只是速度慢时不会自动切换。用 **Update Tela** 下载时，点击 **Cancel download（取消下载）** 即可停止。**Install FFmpeg** 和首次安装没有这个按钮，请直接关闭 ComfyUI 的控制台窗口。然后去掉该变量，重新启动 ComfyUI。也可以用 `HTTPS_PROXY` 设置 HTTP 代理。
+
 1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版；上游同时提供 `tela-windows-x86_64-cu128.zip`，两种文件名插件都能识别。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.5.25 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 2. 保持 ZIP 原样，放到**插件根目录**，和 `install.py` 同级。之前的下载半成品无需手动清理。
 3. 重启 ComfyUI。首次离线安装推荐用 **v0.5.25 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
@@ -795,7 +798,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 缺少工具时，Windows 和 Linux x86_64 会提供两种安装方式。只在用户确认后安装，不随插件启动下载。
 
-- **Install FFmpeg** 由 ComfyUI 服务器从 [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45) 下载固定版本。已有可用工具时无需安装。
+- **Install FFmpeg** 由 ComfyUI 服务器从 [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45) 下载固定版本。已有可用工具时无需安装。设置了 `GITHUB_ENDPOINT` 时，先从该[镜像](#自动下载太慢或失败)下载。
 - **Import FFmpeg…** 在浏览器中选择与 **ComfyUI 服务器** 匹配的原包（[Windows ZIP](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip) · [Linux TAR.XZ](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz)）。保持压缩包原样，重新打包会导致 SHA-256 校验失败。此处只导入 FFmpeg，Tela 本体仍用 **Update Tela** 安装。
 
 两种方式都会先校验 SHA-256，再验证两个程序。工具保存在插件的 `.runtime/ffmpeg/` 下，与 Tela 版本独立，不修改系统 PATH。也可手动将两个程序放进 `.runtime/ffmpeg/bin/`，Linux 需授予执行权限。查找时优先使用 `TELA_FFMPEG` 和 `TELA_FFPROBE` 指定的绝对路径，然后检查服务器 PATH、Tela 可执行文件所在目录和插件管理的目录。旧版 Tela 请保留工具标准文件名。手工修改系统环境变量后重启 ComfyUI。

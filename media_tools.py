@@ -13,7 +13,9 @@ import time
 from tempfile import TemporaryDirectory
 import zipfile
 
-from .install import COPY_PENDING, archive_sha256, download_archive, publish_directory, windows_access_error
+from .install import (
+    COPY_PENDING, archive_sha256, download_archive, fetch_verified, publish_directory, windows_access_error,
+)
 
 TOOLS = ("ffmpeg", "ffprobe")
 SOURCE = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/"
@@ -253,6 +255,16 @@ def media_permission_hint(root, error):
             f"{filename('ffprobe')} in {folder} on the ComfyUI server, then click Check Runtime. {error}")
 
 
+def check_archive(archive, pkg, on_progress):
+    on_progress({"event": "progress", "phase": "checksum"})
+    received = archive.stat().st_size
+    if received != pkg["size"]:
+        reason = "Incomplete FFmpeg archive" if received < pkg["size"] else "Unexpected FFmpeg archive size"
+        raise RuntimeError(f"{reason} ({received} of {pkg['size']} bytes). Retry or import the original {pkg['name']}.")
+    if archive_sha256(archive) != pkg["sha256"]:
+        raise RuntimeError(f"FFmpeg SHA-256 verification failed. Use the original {pkg['name']}.")
+
+
 def _install_tools(root, on_progress, *, archive=None):
     pkg = package()
     if not pkg:
@@ -262,7 +274,7 @@ def _install_tools(root, on_progress, *, archive=None):
     on_progress(dict(event="progress", phase="confirm", current="Missing media tools",
                      target=pkg["name"], message=(
                          ("Import the local archive" if archive else
-                          f"Download {pkg['size'] / 1048576:.1f} MiB from FFmpeg-Builds on GitHub")
+                          f"Download {pkg['size'] / 1048576:.1f} MiB from FFmpeg-Builds")
                          + " and install both tools in the plugin's .runtime/ffmpeg folder. System PATH stays unchanged.")))
     home.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=home, prefix="install-", ignore_cleanup_errors=True) as work:
@@ -270,14 +282,10 @@ def _install_tools(root, on_progress, *, archive=None):
         if archive is None:
             archive = Path(work) / pkg["name"]
             # Show progress even on slow connections. Runtime archives use larger blocks.
-            download_archive(pkg["url"], archive, on_progress, chunk_size=256 * 1024)
-        on_progress({"event": "progress", "phase": "checksum"})
-        received = archive.stat().st_size
-        if received != pkg["size"]:
-            reason = "Incomplete FFmpeg archive" if received < pkg["size"] else "Unexpected FFmpeg archive size"
-            raise RuntimeError(f"{reason} ({received} of {pkg['size']} bytes). Retry or import the original {pkg['name']}.")
-        if archive_sha256(archive) != pkg["sha256"]:
-            raise RuntimeError(f"FFmpeg SHA-256 verification failed. Use the original {pkg['name']}.")
+            fetch_verified(pkg["url"], lambda url: download_archive(url, archive, on_progress, chunk_size=256 * 1024),
+                           lambda: check_archive(archive, pkg, on_progress))
+        else:
+            check_archive(archive, pkg, on_progress)
         on_progress({"event": "progress", "phase": "media_extract"})
         extract_tools(archive, stage, pkg)
         on_progress({"event": "progress", "phase": "media_verify"})

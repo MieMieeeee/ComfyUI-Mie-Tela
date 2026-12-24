@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from http.client import BadStatusLine, InvalidURL
 from unittest.mock import patch
 import zipfile
 
@@ -640,6 +641,71 @@ class RuntimeInstallTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "SHA-256"):
                 install.install_runtime(path, self.release(data))
             self.assertEqual(list(path.iterdir()), [])
+
+    def test_mirror_comes_first_and_github_follows_when_it_fails(self):
+        data = self.bundle()
+        page = b"<!DOCTYPE html>"
+        name = "sfumato-ai/tela/releases/download/v0.4.8/tela-windows-x86_64.zip"
+        github = "https://github.com/" + name
+        mirror = "https://mirror.test/https://github.com"
+        for endpoint, url, answers, expected in (
+            (None, github, [data], [github]),
+            ("", github, [data], [github]),
+            (" https://github.com/ ", github, [data], [github]),
+            (mirror, github, [data], [f"{mirror}/{name}"]),
+            (f" {mirror}/ ", github, [data], [f"{mirror}/{name}"]),
+            (mirror, "https://example.test/tela.zip", [data], ["https://example.test/tela.zip"]),
+            (mirror, github, [OSError("unreachable"), data], [f"{mirror}/{name}", github]),
+            (mirror, github, [BadStatusLine("?"), data], [f"{mirror}/{name}", github]),
+            (mirror, github, [page, data], [f"{mirror}/{name}", github]),
+            # Neither address starts with https://, so only GitHub is opened.
+            ("http://mirror.test/https://github.com", github, [data], [github]),
+            ("mirror.test/https://github.com", github, [data], [github]),
+        ):
+            with (self.subTest(endpoint=endpoint, url=url, answers=answers), tempfile.TemporaryDirectory() as folder,
+                  patch.dict(install.os.environ), redirect_stdout(io.StringIO()),
+                  patch.object(install, "urlopen",
+                               side_effect=[io.BytesIO(a) if isinstance(a, bytes) else a for a in answers]) as request):
+                install.os.environ.pop("GITHUB_ENDPOINT", None)
+                if endpoint is not None:
+                    install.os.environ["GITHUB_ENDPOINT"] = endpoint
+                target = install.install_runtime(pathlib.Path(folder), dict(self.release(data), url=url))
+                self.assertTrue(install.is_complete(target))
+                self.assertEqual([call.args[0] for call in request.call_args_list], expected)
+
+    def test_failed_mirror_and_github_report_the_error_of_github(self):
+        release = dict(self.release(self.bundle()), url="https://github.com/sfumato-ai/tela.zip")
+        for endpoint, answers, error, message in (
+            ("https://mirror.test", [OSError("mirror"), OSError("github")], OSError, "github"),
+            ("https://mirror.test", [io.BytesIO(b"page"), io.BytesIO(b"page")], RuntimeError, "SHA-256"),
+            ("https://github.com", [OSError("github")], OSError, "github"),
+        ):
+            with (self.subTest(endpoint=endpoint, message=message), tempfile.TemporaryDirectory() as folder,
+                  patch.dict(install.os.environ, GITHUB_ENDPOINT=endpoint), redirect_stdout(io.StringIO()),
+                  patch.object(install, "urlopen", side_effect=answers) as request):
+                with self.assertRaisesRegex(error, message):
+                    install.install_runtime(pathlib.Path(folder), release)
+                self.assertEqual(request.call_count, len(answers))
+                self.assertEqual(list(pathlib.Path(folder).iterdir()), [])
+
+    def test_log_and_urllib_never_get_the_password_or_token_of_a_mirror(self):
+        data = self.bundle()
+        github = "https://github.com/sfumato-ai/tela.zip"
+        rejected = InvalidURL("URL can't contain control characters. '/secret/https://github.com' (found at least ' ')")
+        for endpoint, answers, lines in (
+            ("https://user:secret@mirror.test/https://github.com", [io.BytesIO(data)],
+             ["Trying GitHub. This download does not support a user name in the mirror address."]),
+            ("https://mirror.test/secret/https://github.com", [rejected, io.BytesIO(data)],
+             ["Downloading from mirror.test", "Trying GitHub. URL can't contain control characters. <address>"]),
+        ):
+            with (self.subTest(endpoint=endpoint), tempfile.TemporaryDirectory() as folder,
+                  redirect_stdout(io.StringIO()) as log, patch.dict(install.os.environ, GITHUB_ENDPOINT=endpoint),
+                  patch.object(install, "urlopen", side_effect=answers) as request):
+                install.install_runtime(pathlib.Path(folder), dict(self.release(data), url=github))
+                for line in (*lines, "Downloading " + github):
+                    self.assertIn(line, log.getvalue())
+                self.assertNotIn("secret", log.getvalue())
+                self.assertFalse(any("user:" in call.args[0] for call in request.call_args_list))
 
     def test_unsafe_member_is_rejected_before_install(self):
         data = self.bundle("../outside.exe")

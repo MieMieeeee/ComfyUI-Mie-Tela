@@ -395,6 +395,10 @@ class RuntimeJob:
         parsed = urlsplit(url)
         if parsed.scheme != "https" or not parsed.hostname:
             raise ValueError("Tela runtime downloads require an HTTPS URL.")
+        if self.event.get("phase") == "cancelling":
+            # Another error, such as a full disk, hid the cancellation of the previous attempt.
+            raise ChangeCancelled
+        logger.info("Downloading Tela from %s", parsed.hostname)
         self.transfer = asyncio.current_task()
         self.publish({"event": "progress", "phase": "connecting"})
         received = 0

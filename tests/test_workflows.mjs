@@ -36,6 +36,9 @@ const app = { registerExtension(ext) { extension = ext; } };
     render("checksum");
     assert.equal(panel.transfer.hidden, true);
     assert.equal(panel.stopDownload.onclick, null);
+    render("connecting", "job-2"); // GitHub follows a mirror that delivered another file.
+    assert.equal(panel.transfer.hidden, false);
+    assert.equal(panel.stopDownload.disabled, false);
 }
 {
     const name = "MieTelaLoadLatentFromOutput";
