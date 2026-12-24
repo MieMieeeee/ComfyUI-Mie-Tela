@@ -610,6 +610,8 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 | `res_multistep` | 匹配的加速 LoRA，例如 LightX2V Ref2V 四步版。ComfyUI 的 H3 视频模板大多也用它。 | 需要 Tela ABI 5 运行时。长片分成多个窗口时选 `pin`。 |
 | `dpmpp_2m`、`res_2s`、`er_sde`、`euler_ancestral`、`dpmpp_2m_sde`、`dpmpp_3m_sde` | 明确推荐其中某个采样器的模型或 LoRA。 | `res_2s` 每步运行模型两次。`er_sde` 和 `dpmpp` 系列分成多个窗口时也要选 `pin`。[Tela 的采样器对照表](https://github.com/sfumato-ai/tela/blob/v0.5.25/docs/cli.md#L798-L816) |
 
+**AnyFlow 2.0 LoRA** 有自己的采样日程，**Scheduler** 菜单里没有。请选择 `euler`，两项 Shift 保持默认值（视频 12、音频 3），再把 **Manual Sigmas（自定义 Sigmas）** 接到 **Sigmas**。T2VA LoRA 填 `1.0, 0.967742, 0.900000, 0.666667, 0.0`，Ref2VA LoRA 填 `1.0, 0.968944, 0.905660, 0.705882, 0.0`。数值取自 [Tela 的表格](https://github.com/sfumato-ai/tela/blob/v0.5.25/docs/cli.md#official-turbo--distiller-knots)。插件没有用这些 LoRA 实测过。
+
 ### H3 频谱追踪
 
 用 **Tela Spectral Settings 🐑** 在采样前期降低潜空间分辨率，后期恢复到目标尺寸。需要 [Tela v0.5.23](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23) 或更高版本。原有工作流不接这个节点就不会发送 `spectral` 参数。

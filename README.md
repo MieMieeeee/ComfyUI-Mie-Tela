@@ -610,6 +610,8 @@ FL2VA and Ref2VA let you choose the sampler and scheduler independently for gene
 | `res_multistep` | A matching adapter such as LightX2V Ref2V 4-step. Most H3 video templates in ComfyUI use it too. | Needs a Tela ABI 5 runtime. Use `pin` when a clip is split into several windows. |
 | `dpmpp_2m`, `res_2s`, `er_sde`, `euler_ancestral`, `dpmpp_2m_sde`, `dpmpp_3m_sde` | A model or adapter that recommends one of them. | `res_2s` runs the model twice per step. `er_sde` and the `dpmpp` samplers also need `pin` with several windows. [Tela's sampler table](https://github.com/sfumato-ai/tela/blob/v0.5.25/docs/cli.md#L798-L816) |
 
+**AnyFlow 2.0 LoRAs** have a schedule of their own, which the **Scheduler** menu does not contain. Select `euler`, keep both shifts at their defaults (video 12, audio 3) and connect **Manual Sigmas** to **Sigmas**. Enter `1.0, 0.967742, 0.900000, 0.666667, 0.0` for the T2VA LoRA and `1.0, 0.968944, 0.905660, 0.705882, 0.0` for the Ref2VA LoRA. The values come from [Tela's table](https://github.com/sfumato-ai/tela/blob/v0.5.25/docs/cli.md#official-turbo--distiller-knots). The plugin was not tested with these LoRAs.
+
 ### H3 spectral tracing
 
 **Tela Spectral Settings 🐑** starts sampling at lower latent resolution and returns to the target size for later steps. It requires [Tela v0.5.23](https://github.com/sfumato-ai/tela/releases/tag/v0.5.23) or later. Existing workflows without this node omit the `spectral` parameter.
