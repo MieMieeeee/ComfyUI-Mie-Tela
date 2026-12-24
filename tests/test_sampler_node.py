@@ -375,6 +375,54 @@ class SamplerNodeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "euler.*lcm"):
                 sampler_node.tela_sampler_name(configured)
 
+    MORE_SOLVERS = ["res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"]
+
+    def test_v2_menu_appends_the_other_tela_solvers(self):
+        v2 = load_plugin_module("sampler_v2")
+        for node in (v2.TelaFL2VASamplerV2, v2.TelaRef2VASamplerV2):
+            menu = next(port for port in node.define_schema().inputs if port["id"] == "sampler")
+            self.assertEqual(menu["options"], ["euler", "lcm", "pika_6", "piflow", *self.MORE_SOLVERS])
+            self.assertNotIn("default", menu)  # ComfyUI then starts on the first entry.
+        self.assertEqual(v2.REFINE_SAMPLERS, ["same", "euler", "lcm", *self.MORE_SOLVERS, "piflow"])
+
+    def test_v2_solvers_reach_tela_by_name_and_change_nothing_else(self):
+        v2 = load_plugin_module("sampler_v2")
+        worker = load_plugin_module("latent_worker")
+        model = v2.TelaH3Models.execute("base", "text", "video", "audio").args[0]
+        native = v2.TelaNativeUpscaleSettings.execute("up.safetensors", "M+N", 2., .2, low_res_steps=4,
+                                                      high_res_steps=2).args[0]
+        latent = {"samples": torch.zeros((1, 24, 7, 12, 20))}
+        with (patch.object(sampler_node, "encode_conditions", return_value=([], None)),
+              patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as generate,
+              patch.object(sampler_node, "refine_latent", return_value={}) as refine,
+              patch.object(sampler_node, "sampler_outputs")):
+            def sent(solver, **kwargs):
+                v2.TelaFL2VASamplerV2.execute(model, "prompt", latent, sampler=solver, steps=8, **kwargs)
+                call = generate.call_args
+                return worker.generation_options(dict(
+                    checkpoint="base", text_encoder="text", video_vae="video", audio_vae="audio", tokenizer="tokenizer",
+                    vram_budget="auto", loras=[], sampler=call.args[5], knots=call.args[6],
+                    explicit_schedule=call.kwargs["explicit_schedule"], native_upscale=call.kwargs["native_upscale"],
+                ), 5)
+
+            for options, steps in ((None, 8), (native, 6)):
+                euler = sent("euler", options=options)
+                self.assertIn(f"steps={steps}", euler)
+                for solver in self.MORE_SOLVERS:
+                    with self.subTest(solver=solver, steps=steps):
+                        self.assertEqual(sent(solver, options=options),
+                                         [option.replace("sampler=euler", f"sampler={solver}") for option in euler])
+            for solver in self.MORE_SOLVERS:
+                v2.TelaFL2VASamplerV2.execute(model, "prompt", latent, sampler=solver, steps=3, denoise=.3,
+                                             start_from="input latent")
+                self.assertEqual(refine.call_args.args[5], solver)
+                self.assertTrue(torch.equal(refine.call_args.args[6], refine_node.simple_refine_sigmas(3, .3)))
+            # A connected KSamplerSelect still replaces the widget.
+            picked = types.SimpleNamespace(sampler_function=object())
+            samplers = types.SimpleNamespace(sampler_object=lambda name: picked)
+            with patch.object(sampler_node.comfy, "samplers", samplers, create=True):
+                self.assertIn("sampler=euler", sent("res_2s", sampler_override=picked))
+
     def test_custom_budget_precedence_and_validation(self):
         self.assertEqual(sampler_node.effective_vram_budget("12gb", " 7230MiB "), "7230mb")
         self.assertEqual(sampler_node.effective_vram_budget("32gb", ""), "32gb")

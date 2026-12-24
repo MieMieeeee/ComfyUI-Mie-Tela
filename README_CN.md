@@ -37,6 +37,7 @@
 - **替换同名模型文件后会生效。** 用同名新文件覆盖所选的 checkpoint、LoRA、VAE 或文本编码器后，常驻进程会在下一次任务前重启。以前可能继续使用旧权重。GPU 上只替换过 LoRA。
 - **Windows 上，Tela 任务随 ComfyUI 一起结束。** Tela 任务运行中关闭 ComfyUI，或 ComfyUI 崩溃时，后台的 Tela 进程现在会一起退出。以前它会在没有窗口的情况下继续渲染。适用于 Ideogram、Viggle、RefVSR、放大节点、Create RefMod，以及所有单独启动进程的渲染。常驻进程原本就是如此。Linux 上没有变化。GPU 上只用 Tela Render 实跑过。
 - **二次采样和续接显示进度。** 使用 `input latent` 的采样器和续接的分段现在会在进度条上显示 Tela 的采样进度，以前渲染期间进度条一直为空。需要 Tela v0.5.19 或更新版本。
+- **菜单里可选 Tela 的全部采样器。** V2 采样器和 **Tela Segment Sampler** 新增 `res_multistep`、`dpmpp_2m`、`res_2s`、`er_sde`、`euler_ancestral`、`dpmpp_2m_sde` 和 `dpmpp_3m_sde`，一采和二采都能用。在这些节点上选 `res_multistep` 不用再接 **KSamplerSelect**。见[采样设置](#采样设置)。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -430,7 +431,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25 和 v0.5.26 |
 | **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25 和 v0.5.26 单次渲染，v0.5.19 分两次渲染 |
 | **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片、H3 Image V2 连续出图或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25 或 v0.5.26（ABI 5）及兼容的 ComfyUI 显存管理 |
-| **采样器、调度器与自定义 `SIGMAS`** | V2 可直接选 `euler`、`lcm`、`piflow` 或 `pika_6` 预设。`res_multistep` 通过 `KSamplerSelect` 接入，多窗运行时选 `pin`。 | `res_multistep` 需要 v0.5.8 或更新的已验收版本（ABI 5） |
+| **采样器、调度器与自定义 `SIGMAS`** | V2 和 Segment Sampler 可直接选 Tela 的任一采样器或 `pika_6` 预设。多窗运行时，`res_multistep`、`er_sde` 和 `dpmpp` 系列选 `pin`。 | `euler`、`lcm`、`piflow` 和 `pika_6`：所有已验收版本。`res_2s`：v0.5.19 或更新版本。其余：v0.5.8 或更新版本（ABI 5） |
 | **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可选 `Custom` 设为 7230 MB。 | 所有已验收版本 |
 | **[性能与精度调优](#性能与精度调优)** | 所有带 `options` 的渲染节点。Reference Tokens 在二采不起作用。 | 所有已验收版本。需要更新版本的取值见表中说明 |
 | **分窗设置与强制单窗** | 用于一采。V2 可设窗口长度、重叠、混合模式、RoPE、Warm-up、Carry 和 Reblock Reuse。 | Warm-up 和自定义 Carry 需要 v0.5.1 或更新的已验收版本（ABI 4 或 5）。Reblock Reuse 需要 v0.5.20 或更新版本 |
@@ -483,7 +484,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | **Tela Tuning Settings** | CUDA Graph、QKV Chunk、Spark Tuning、Block Reuse、精度和参考 token 选项。详见[性能与精度调优](#性能与精度调优)。 |
 | **Tela Spectral Settings** | 将自动或固定的分辨率调度接到 H3 视频或图像节点的 `options`。 |
 | **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、倍率、放大前后步数或细化降噪。输出尺寸对齐到 32 的倍数。Tela v0.5.26 起可选 `same_size` 同尺寸精修（不需要放大模型），以及覆盖精修阶段的 `refine_steps` 和 `refine_sampler`。 |
-| **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数、强制单窗和 Reblock Reuse。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep` 分窗时请选择 `pin`。**Reblock Reuse** 用于 Spark 注意力，`on` 沿用上一个稀疏步的分块顺序，`off` 每步重新计算。窗口较小时 Tela 使用密集注意力，这个选项不起作用。 |
+| **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数、强制单窗和 Reblock Reuse。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep`、`er_sde` 和 `dpmpp` 系列分窗时请选择 `pin`。**Reblock Reuse** 用于 Spark 注意力，`on` 沿用上一个稀疏步的分块顺序，`off` 每步重新计算。窗口较小时 Tela 使用密集注意力，这个选项不起作用。 |
 | **Tela Extend Settings** | 设置要续接的片段、取尾部还是头部、锚点长度（`17 × n + 5` 帧，连同音轨锁定时为 39、90、141……）、锁定到哪个输出帧、是否连同音轨锁定、是否用 `soft` 只做引导。Tela 会把锚点缩放并裁切到成片尺寸，成片宽高比请与原片一致。录屏和部分手机的素材是可变帧率，请先转成固定帧率：ComfyUI 按平均帧率给出画面，锚点的画面和声音会错开。接入 H3 Canvas 时，Tela 只接受 `soft` 锚点，并请关闭 FaceFix：FaceFix 只渲染遮罩周围的区域，锚点却会用整幅画面去引导它。要把原片接在新片段前面，请将原片的图像和音频作为 A、采样节点的输出作为 B 接入 **Tela Join H3 Segments**，再用整数节点把锚点长度接到 `overlap_frames`。拼接时，原片须为 24 fps，尺寸与成片相同，并带有音轨。锁定锚点不支持的长度和位置由 Tela 报错说明。 |
 | **Tela ControlNet Settings** | 设置控制视频或图片、`models/model_patches` 中的 ControlNet 文件、强度和生效的采样区间。IMAGE 批次按 24 fps 计，其他帧率请接 VIDEO。需要剪枝过的 INT8 或 BF16 H3 主模型。INT8 Union v2 文件约多占 4.3 GB 显存（上游公布）。Window Frames 保持 0，Force Single Pass 保持关闭，因为 Tela 不接受 ControlNet 与窗口长度同用，也不支持与 H3 Canvas 同用。Tela 提示需要分窗时，请减少帧数、缩小尺寸或提高 VRAM Budget。 |
 | **Tela Preview Settings** | 默认关闭。开启一采预览后可设置间隔、尺寸、动画和解码器。 |
@@ -600,7 +601,8 @@ FL2VA 和 Ref2VA 的一采、二采都可以独立选择采样器和调度器。
 | `lcm` | 明确推荐 LCM 的加速 LoRA。 | 步数和日程按对应 LoRA 的建议设置。 |
 | `pika_6` | 对应的 Pika FL2VA 或 Ref2VA LoRA。 | 固定的 LCM 六步预设，降噪 1.0。 |
 | `piflow` | 支持 pi-H3 适配器。 | [Tela 的 pi-H3 示例](https://github.com/sfumato-ai/tela/blob/v0.5.1/docs/cli.md#L450-L465) |
-| `res_multistep` | 匹配的加速 LoRA，例如 LightX2V Ref2V 四步版。 | 使用 Tela ABI 5 运行时，通过 **KSamplerSelect** 接入。 |
+| `res_multistep` | 匹配的加速 LoRA，例如 LightX2V Ref2V 四步版。ComfyUI 的 H3 视频模板大多也用它。 | 需要 Tela ABI 5 运行时。长片分成多个窗口时选 `pin`。 |
+| `dpmpp_2m`、`res_2s`、`er_sde`、`euler_ancestral`、`dpmpp_2m_sde`、`dpmpp_3m_sde` | 明确推荐其中某个采样器的模型或 LoRA。 | `res_2s` 每步运行模型两次。`er_sde` 和 `dpmpp` 系列分成多个窗口时也要选 `pin`。[Tela 的采样器对照表](https://github.com/sfumato-ai/tela/blob/v0.5.25/docs/cli.md#L798-L816) |
 
 ### H3 频谱追踪
 
@@ -653,7 +655,7 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 
 - **Scheduler** 在采样节点的高级选项里。用匹配的加速 LoRA 时，建议先用 `default`。想换日程，可选 `simple`、`karras`、`exponential` 等 ComfyUI 调度器，无需再加载一份模型。
 - **Sigmas** 可接 **Manual Sigmas（自定义 Sigmas）** 或其他兼容的 ComfyUI `SIGMAS` 输出。接线后，序列优先于 **Scheduler**、**Steps** 和 **Denoise**。序列应在 `[0, 1]` 内严格递减，并以 `0` 结束。
-- **Sampler Override** 可接设为 `euler`、`lcm` 或 `res_multistep` 的 **KSamplerSelect**。使用 Tela ABI 5 运行时时，可以用 `res_multistep` 搭配为它训练的 LoRA。它支持单窗和 `pin` 分窗，带参考视频的长片可能自动选到 `average`。遇到冲突时可以缩短片长、在显存足够时强制单窗，或切换至 Euler 等支持该模式的采样器。pi-H3 使用的 `piflow` 直接在 Tela 节点里选。[Tela 分窗和采样器说明](https://github.com/sfumato-ai/tela/blob/v0.5.8/docs/cli.md#long-videos--context-windows)
+- **Sampler Override** 可接设为 `euler`、`lcm` 或 `res_multistep` 的 **KSamplerSelect**，接线后替代 **sampler** 菜单里的选择。V2 和 Segment Sampler 的菜单已有 `res_multistep`，只有 V1 需要这样接入。使用 Tela ABI 5 运行时时，可以用 `res_multistep` 搭配为它训练的 LoRA。它支持单窗和 `pin` 分窗，带参考视频的长片可能自动选到 `average`。遇到冲突时可以缩短片长、在显存足够时强制单窗，或切换至 Euler 等支持该模式的采样器。pi-H3 使用的 `piflow` 直接在 Tela 节点里选。[Tela 分窗和采样器说明](https://github.com/sfumato-ai/tela/blob/v0.5.8/docs/cli.md#long-videos--context-windows)
 - **Audio Shift** 同时作用于一采和二采，默认值是 `3.0`。旧工作流缺少该字段时也使用 `3.0`。
 
 ### 实时预览和显存预算

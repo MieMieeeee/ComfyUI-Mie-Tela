@@ -323,6 +323,25 @@ for (const mode of ["on", "fixed", "off", "speed", "speed fixed", "on"]) {
     assert.deepEqual(spectral.widgets.map(w => !!w.hidden),
         [false, ...Array(2).fill(!["on", "speed"].includes(mode)), !mode.endsWith("fixed")]);
 }
+// Only pika_6 has a fixed schedule. Every other sampler leaves Steps and Denoise as the workflow saved them.
+for (const name of ["MieTelaFL2VASamplerV2", "MieTelaRef2VASamplerV2", "MieTelaSegmentSamplerV1"]) {
+    class SamplerNode extends SettingsNode {}
+    extension.beforeRegisterNodeDef(SamplerNode, { name });
+    const node = new SamplerNode();
+    const [sampler, steps, denoise] = node.widgets = [
+        { name: "sampler", value: "euler" }, { name: "steps", value: 9 }, { name: "denoise", value: 0.3 },
+    ];
+    node.onNodeCreated();
+    for (const value of ["res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"]) {
+        for (const [picked, state] of [[value, [9, 0.3, false, false]], ["pika_6", [6, 1, true, true]]]) {
+            sampler.value = picked;
+            sampler.callback(picked);
+            node.onConfigure();
+            assert.deepEqual([steps.value, denoise.value, steps.disabled, denoise.disabled], state, `${name} ${picked}`);
+        }
+        [steps.value, denoise.value] = [9, 0.3];
+    }
+}
 class ImageNode {}
 extension.beforeRegisterNodeDef(ImageNode, { name: "MieTelaImage" });
 const imageNode = new ImageNode();

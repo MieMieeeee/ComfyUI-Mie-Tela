@@ -194,8 +194,9 @@ NO_UPSCALER = "Add an H3 3D-Conv model to models/latent_upscale_models"
 # Tela's canonical flow-matching solvers (models/common/sampler.h). "same" omits :sampler=; Tela then reuses the
 # first-pass sampler for denoise/same_size/M+N and Euler for RefVSR.
 SAME_SAMPLER = "same"
-REFINE_SAMPLERS = [SAME_SAMPLER, "euler", "lcm", "res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral",
-                   "dpmpp_2m_sde", "dpmpp_3m_sde", "piflow"]
+# The V2 and Segment menus append these after the names that saved workflows use.
+MORE_SAMPLERS = ["res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"]
+REFINE_SAMPLERS = [SAME_SAMPLER, "euler", "lcm", *MORE_SAMPLERS, "piflow"]
 
 
 def refine_sampler_input(name="refine_sampler", tooltip=None):
@@ -738,7 +739,9 @@ class TelaSamplerV2(TelaRuntimeNode):
                 io.Int.Input("seed", default=66, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True, optional=True),
                 io.Int.Input("steps", default=6, min=1, max=100, optional=True,
                              tooltip="Native M+N uses low_res_steps + high_res_steps instead. Pika requires six in total."),
-                io.Combo.Input("sampler", options=["euler", "lcm", "pika_6", "piflow"], optional=True),
+                io.Combo.Input("sampler", options=["euler", "lcm", "pika_6", "piflow", *MORE_SAMPLERS], optional=True,
+                               tooltip="pika_6 is the fixed Pika preset. With multiple windows, use Window Blend pin for "
+                                       "res_multistep, er_sde and the dpmpp samplers."),
                 io.Combo.Input("scheduler", options=["default", *samplers.SCHEDULER_NAMES], optional=True),
                 io.Float.Input("denoise", default=1.0, min=0.0, max=1.0, step=0.01, optional=True),
                 cls.reference_type.Input("references", optional=True),

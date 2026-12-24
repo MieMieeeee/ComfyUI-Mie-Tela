@@ -161,6 +161,24 @@ class SegmentTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 control.execute(*args)
 
+    def test_menu_appends_the_other_solvers_and_keeps_dynamic_history_on_euler(self):
+        menu = next(p for p in segment.TelaSegmentSamplerV1.define_schema().inputs if p["id"] == "sampler")
+        more = ["res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"]
+        self.assertEqual(menu["options"], ["pika_6", "euler", "lcm", "piflow", *more])
+        self.assertNotIn("default", menu)
+        history = dict(previous=latent(7), history_frames=22)
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "sample_h3", side_effect=self.fake) as sample):
+            for solver in more:
+                with self.subTest(solver=solver):
+                    self.run_node(sampler=solver)
+                    self.run_node(sampler=solver, continuation_mode="audio_video", **history)
+                    self.assertEqual({call.kwargs["sampler"] for call in sample.call_args_list}, {solver})
+                    sample.reset_mock()
+                    with self.assertRaisesRegex(ValueError, "Dynamic history requires Euler"):
+                        self.run_node(sampler=solver, drift_control="dynamic", **history)
+                    sample.assert_not_called()
+
     def test_drift_defaults_and_preflight(self):
         controls = segment.TelaSegmentSamplerV1.define_schema().inputs
         self.assertEqual([c["id"] for c in controls[-3:]], ["drift_control", "anchor_latent", "anchor_strength"])

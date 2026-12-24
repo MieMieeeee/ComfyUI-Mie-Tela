@@ -11,6 +11,8 @@ H3_FPS = 24
 H3_AUDIO_LATENT_HZ = 40
 DEFAULT_AUDIO_RATE = 32000
 SEGMENT_KINDS = ("text", "cond", "cond_audio", "ref_img", "ref_audio", "audio", "video")
+# needs_step_noise in Tela's models/common/sampler.h. Tela rejects a replay request with any other count.
+STEP_NOISE_SAMPLERS = {"lcm", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"}
 
 
 def require_h3(module, *names):
@@ -256,7 +258,7 @@ def build_request(video, audio, positive, sigmas, seed, sampler="euler", video_s
         if not 0 < audio_history_steps < audio_clean.shape[-1]:
             raise ValueError("Audio history must leave at least one new audio step.")
         audio_mask[..., audio_history_steps:] = 1
-    step_count = len(sigmas) - 2 if sampler == "lcm" else 0
+    step_count = len(sigmas) - 2 if sampler in STEP_NOISE_SAMPLERS else 0
     rng = torch.Generator("cpu").manual_seed((seed + 2) % (1 << 64))
 
     request = dict(
