@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -372,6 +373,72 @@ class CancelRenderTest(unittest.TestCase):
         self.assertIs(self.cancelled("finishes", [1]), process)
         self.assertIs(self.cancelled("finishes", prepare=Mock(side_effect=Interrupted)), process)
         self.assertEqual(self.worker.engine_key, MODEL_KEY)
+
+
+    def test_a_model_file_replaced_under_its_name_restarts_the_worker(self):
+        base, lora, other = (self.root / name for name in ("base.safetensors", "my:lora.safetensors", "other.safetensors"))
+        if os.name == "nt":
+            lora = self.root / "my.safetensors.d" / "lora.SAFETENSORS"
+            lora.parent.mkdir()
+        for path in (base, lora, other):
+            path.write_bytes(b"first")
+
+        def key(*loras):
+            options = (f"checkpoint={base}", "lora=none", *(f"lora={path}:0.5:fold" for path in loras))
+            return residency.EngineKey("generation", options, ())
+
+        def job(engine_key, behaviour="finishes", *args):
+            run = self.cancelled if args else self.render
+            run(behaviour, *args, engine_key=engine_key)
+            return self.worker.process
+
+        process = job(key(lora))
+        self.assertIs(job(key(lora)), process)
+        self.assertIs(job(key(lora, other)), process)
+        self.assertIs(job(key()), process)
+        self.assertEqual(self.worker.stats["closes"], 0)
+
+        def replaced(path):
+            nonlocal process
+            old, process = process, job(key(lora))
+            self.assertIsNot(process, old, path)
+            self.assertEqual(self.worker.stats["last_close"]["reason"], "a model file was replaced")
+            self.assertIs(job(key(lora)), process)
+
+        lora.write_bytes(b"second")
+        replaced(lora)
+        os.utime(base, ns=(1, 1))
+        replaced(base)
+        # Only the first process has loaded this file.
+        other.write_bytes(b"second")
+        self.assertIs(job(key(lora, other)), process)
+        # A cancelled job may have loaded the file already.
+        lora.write_bytes(b"third!")
+        self.assertIsNot(job(key(lora), "stops when cancelled", [2]), process)
+        process = self.worker.process
+        lora.write_bytes(b"the fourth")
+        self.assertIsNot(job(key(lora)), process)
+        # Tela may have read the old file when it is replaced right after the job was sent.
+        send = self.worker._send
+        with patch.object(self.worker, "_send", lambda *a, **k: (send(*a, **k), lora.write_bytes(b"while Tela renders"))):
+            process = job(key(lora))
+        replaced(lora)
+        # Tela reports a missing file itself.
+        process = self.worker.process
+        other.unlink()
+        self.assertIs(job(key(other)), process)
+
+    def test_model_files_are_found_in_every_option_format(self):
+        for name in ("model.safetensors", "model.sft", "my.sft.safetensors"):
+            path = self.root / name
+            path.write_bytes(b"weights")
+            stat = path.stat()
+            for option in ("checkpoint={}", "lora={}:0.8:branch", "latent-upscaler={}:denoise=0.3:steps=2", "plato-key={}"):
+                with self.subTest(option.format(name)):
+                    self.assertEqual(residency.model_file_stamps((option.format(path),)),
+                                     {str(path): (stat.st_size, stat.st_mtime_ns)})
+        self.assertEqual(residency.model_file_stamps(
+            ("lora=none", f"tokenizer={self.root}", "knots=1,0.5,0", "live-preview", f"lora={self.root / 'gone.safetensors'}:1:fold")), {})
 
 
 def fake_process(pid):

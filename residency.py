@@ -8,6 +8,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,18 @@ class EngineKey(NamedTuple):
     weights: tuple
 
 
+def model_file_stamps(options):
+    """Size and modification time of the model files in options such as lora=D:/a.safetensors:1:fold."""
+    stamps = {}
+    for option in options:
+        path = re.search(r"=(.+?\.(?:safetensors|sft))(?=:|$)", option, re.IGNORECASE)
+        if path:
+            with suppress(OSError):
+                stat = os.stat(path[1])
+                stamps[path[1]] = stat.st_size, stat.st_mtime_ns
+    return stamps
+
+
 def weights_key(options):
     scalars, loras = [], []
     for option in options:
@@ -113,6 +126,7 @@ class ResidentWorker:
         # next render may ask ComfyUI for the headroom only instead of the whole budget.
         self.released = False
         self.engine_key = None
+        self.model_files = {}
         # Read by Check Runtime. "last_yield" is the latest reaction to a ComfyUI memory request.
         self.stats = {"parks": 0, "closes": 0, "last_yield": None, "last_close": None}
 
@@ -128,6 +142,7 @@ class ResidentWorker:
         self.key = key
         self.released = False
         self.engine_key = None
+        self.model_files = {}
         flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
         try:
             self.directory = tempfile.TemporaryDirectory(prefix="mie-tela-worker-")
@@ -355,11 +370,15 @@ class ResidentWorker:
         idle = True
         try:
             check_interrupted()
+            files = model_file_stamps(engine_key.full) if engine_key is not None else {}
             if self.process is not None:
                 if self.process.poll() is not None:
                     self._close("worker exited")
                 elif self.key != key:
                     self._close("runtime or media tools changed")
+                elif any(self.model_files.get(path, stamp) != stamp for path, stamp in files.items()):
+                    # Tela compares paths, not contents. The open engine would keep the old weights.
+                    self._close("a model file was replaced")
             # The previous call may have handed the GPU back to a ComfyUI encoder.
             # Hold the busy claim so our own pressure hook cannot evict this worker.
             # A warm worker already holds its weights, which cudaMemGetInfo() does not count as
@@ -383,6 +402,7 @@ class ResidentWorker:
                 if cancellable:
                     self.cancel_request.unlink(missing_ok=True)
                     message["cancel"] = str(self.cancel_request)
+                self.model_files.update(files)
                 self._send("render", **message)
                 idle = False
                 try:

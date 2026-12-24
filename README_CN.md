@@ -34,6 +34,7 @@
 ### 未发布
 
 - **取消后保留常驻进程。** **Model Residency** 为 Automatic 且 Tela 为 v0.5.22 或更新版本时，点取消会让 Tela 停止渲染，不再关闭常驻进程，下次采样不用重新加载模型。模型能全部放进显存时，进度条和 Live Preview 现在每一步都会更新。见[模型驻留](#模型驻留)。
+- **替换同名模型文件后会生效。** 用同名新文件覆盖所选的 checkpoint、LoRA、VAE 或文本编码器后，常驻进程会在下一次任务前重启。以前可能继续使用旧权重。GPU 上只替换过 LoRA。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -672,6 +673,8 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 默认情况下，每次 Tela 任务前都会卸载全部 ComfyUI 模型，任务后 ComfyUI 再重新加载自己的 VAE 或文本编码器。设置了显式 **VRAM Budget** 时，可在 **Tela Runtime Settings** 的高级选项开启 **Keep ComfyUI Models**，只释放该预算加 2 GiB 余量：能与 Tela 共存的 ComfyUI 模型继续驻留。ComfyUI 先卸载自己的模型；仍然不足时（例如运行 Ideogram 等命令行节点），空闲的 H3 常驻进程才改为 park 而不是关闭。已 park 的常驻进程仍保留进程和转存到主机内存的权重，主机内存需同时容纳它和命令行进程；主机内存紧张时请选择 Release After Run。常驻进程处于热状态时，插件只请求 ComfyUI 释放 2 GiB 余量：进程仍保留权重，且本次任务要么除逐次渲染输入（首尾帧、RefMod、pins）外引擎选项完全相同，要么是两阶段采样器在同一 checkpoint、LoRA、显存 / 内存预算和 Text Refiner Residency 上的精修阶段。park、更换 checkpoint / LoRA / 预算 / Text Refiner Residency，或在精修阶段之后再做生成（此时 Tela 要重新加载文本编码器和 VAE）都会重新请求完整预算（GPU 行为待实测）。Text Refiner Residency 选 host 时只作用于生成阶段，因此带该设置的两阶段工作流在精修阶段总是请求完整预算。预算为 `auto`、V1 节点，以及仍然完整卸载的 Create RefMod 不受此开关影响。H3 Image V2 在常驻进程、一次性进程和命令行回退三条路径上都遵循该开关。请选择足够覆盖任务的预算；开启后如果 Tela 报显存不足，请调高预算或关闭该开关。
 
 使用 Tela v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25 或 v0.5.26，且启用兼容的 ComfyUI 显存管理时，默认选项 **Automatic（自动）** 会在显存允许时保留视频采样和 H3 Image V2 的进程与模型。没有接 Tela Runtime Settings 的 H3 Image V2 工作流同样如此，出图后常驻进程和权重继续保留；要恢复以前每张图单独启动进程的方式，请串入 Tela Runtime Settings 并把 Model Residency 设为 Release After Run。**Release After Run（运行后释放）** 在每次采样结束时关闭进程。旧工作流中的 `Follow Server Default` 现在按 Automatic 执行。以前设置了 `MIE_TELA_RESIDENCY=release` 的用户，请在工作流中选择 Release After Run。
+
+所选的模型文件大小或修改时间变化时，常驻进程会自动重启，例如重新训练 LoRA 并保存为同一个文件名之后。工作流没有任何改动时，ComfyUI 仍会直接返回缓存的结果，请同时更换种子。
 
 采样时点 **Cancel（取消）**，Tela v0.5.22 及更新版本会停止渲染，常驻进程和已加载的模型都会保留。Tela 最多做完当前这一步就会停下。加载模型、LoRA 和文本编码器，编码参考素材，以及解码，则会先做完。如果 10 秒后 Tela 仍未停下，或者再点一次取消，插件会关闭该进程，下次采样重新加载模型。Release After Run 和更旧的 Tela 会立即关闭进程。要释放空闲进程占用的内存，请在 ComfyUI 中卸载模型。
 
