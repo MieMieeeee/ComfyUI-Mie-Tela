@@ -710,6 +710,8 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 从 0.18.1 起，采样回放会自动关闭 Tela 的预加载，即使环境变量已开启该选项。若仍使用 0.18.0 并遇到 [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10)，可暂时把二采的 Preload Codecs 设为 `off`。
 
+**Tela 写入的文件**　Tela 把编码过的提示词（最多 1 GiB）和转换后的文本编码器保存在 `~/.cache/tela`，通常位于系统盘。首次使用 `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` 渲染时，会多出约 15 GB 的转换副本，之后直接读取这份副本。系统内存不够时，Tela 还会通过其中的 `spill` 子目录读写权重。要换到其他磁盘，请在启动 ComfyUI 前设置 `TELA_CACHE`（整个目录）或 `TELA_SPILL_DIR`（仅 `spill`），并选择空间充足的高速磁盘。ComfyUI 关闭后可以删除该缓存，Tela 需要时会重新生成。
+
 **阅读日志**　采样结束后查看 ComfyUI 控制台的 `Memory summary`。只显示该次运行中 Tela 实际报告的指标。
 
 - `file-backed weights` 是映射到模型文件的权重量，实际读盘量取决于系统缓存。若模型盘持续繁忙且出现 `OFF(branch_lora)`，INT8 模型可将 **Tela Add LoRA** 设为 `auto` 再比较。新的示例已用 `auto`，旧工作流仍保留保存的模式。

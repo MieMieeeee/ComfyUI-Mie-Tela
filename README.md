@@ -711,6 +711,8 @@ Set RAM Budget on **Tela Runtime Settings** and expand the advanced controls for
 
 Since 0.18.1, replay automatically disables Tela codec preloading even when the environment enables it. If you see [tokenizer not found](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/10) on 0.18.0, set Preload Codecs to `off` for refinement until you update.
 
+**Files Tela writes.** Tela keeps encoded prompts (up to 1 GiB) and converted text encoders in `~/.cache/tela`, normally on the system drive. The first render with `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` adds a converted copy of about 15 GB, which later runs load instead. If system RAM is too small for a job, Tela also streams weights through the subfolder `spill`. To use another drive, set `TELA_CACHE` for the whole folder or `TELA_SPILL_DIR` for the spill files before you start ComfyUI. Choose a fast drive with enough free space. You can delete the cache while ComfyUI is closed. Tela creates it again when needed.
+
 **Reading the logs.** After sampling, check the ComfyUI console for `Memory summary`. It shows only the metrics Tela reported for that run.
 
 - `file-backed weights` measures weights mapped from the model file. Actual disk reads depend on the OS cache. If disk activity stays high and you see `OFF(branch_lora)` on INT8, try `auto` in **Tela Add LoRA**. The bundled examples now use `auto`. Previously saved workflows retain their choices.
