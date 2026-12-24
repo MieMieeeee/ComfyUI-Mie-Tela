@@ -435,12 +435,12 @@ def audio_lock_inputs():
     """The part of a fixed soundtrack to keep. 0 and 0 keep all of it."""
     return (
         io.Float.Input("lock_start_s", display_name="Lock Start (s)", default=0.0, min=0.0, max=600.0, step=0.01,
-                       optional=True, socketless=True,
+                       optional=True, socketless=True, advanced=True,
                        tooltip="With Keep Audio or forced audio: keep the original sound from this time on. Tela generates "
                                "new audio before it. The whole track stays a reference, so new audio can sound close "
                                "to it. Needs Tela v0.5.19 or newer."),
         io.Float.Input("lock_end_s", display_name="Lock End (s)", default=0.0, min=0.0, max=600.0, step=0.01,
-                       optional=True, socketless=True,
+                       optional=True, socketless=True, advanced=True,
                        tooltip="Keep the original sound up to this time. Tela generates new audio after it. 0 is the end "
                                "of the clip."),
     )
@@ -755,7 +755,7 @@ class TelaSamplerV2(TelaRuntimeNode):
                 io.Int.Input("length", optional=True, default=124, min=5, max=3600, step=17,
                              tooltip="Frames at 24 fps. A connected latent or Canvas supplies the size and length."),
                 io.Combo.Input("audio_mode", display_name="Audio Mode", options=list(AUDIO_MODES), default="auto",
-                               optional=True, socketless=True,
+                               optional=True, socketless=True, advanced=True,
                                tooltip="auto: forced with Keep Audio, otherwise generate. generate: new audio, guided by the "
                                        "audio references. none: silent, audio references are ignored. forced: output Keep "
                                        "Audio, the Reference Audio clip or, with Video Audio set to Include, the sound of "

@@ -1153,6 +1153,7 @@ class AudioModeTest(unittest.TestCase):
         fl2va = v2.TelaFL2VAReferences.define_schema().inputs
         self.assertEqual([port["id"] for port in fl2va], ["first_frame", "last_frame", "source_audio", "canvas", "lock_start_s", "lock_end_s"])
         for port in fl2va[-2:]:
+            self.assertTrue(port["advanced"])
             self.assertEqual(port["default"], 0.0)
             self.assertTrue(port["optional"] and port["socketless"])
             self.assertEqual((port["min"], port["max"]), (0.0, 600.0))
@@ -1160,6 +1161,7 @@ class AudioModeTest(unittest.TestCase):
         locks = ref2va.index("lock_start_s")
         self.assertEqual(ref2va[locks - 1:locks + 3], ["canvas", "lock_start_s", "lock_end_s", "size_mode_0"])
         sampler = v2.TelaRef2VASamplerV2.define_schema().inputs[-1]
+        self.assertTrue(sampler["advanced"])
         self.assertEqual((sampler["id"], sampler["default"], sampler["options"]),
                          ("audio_mode", "auto", ["auto", "generate", "none", "forced"]))
         self.assertTrue(sampler["optional"] and sampler["socketless"])
