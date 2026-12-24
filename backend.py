@@ -41,7 +41,8 @@ TELA_SUMMARY_PREFIXES = (
 
 def validate_guide_frames(frame_count: int) -> None:
     if frame_count < MIN_GUIDE_FRAMES:
-        raise ValueError(f"The Tela reference video needs at least {MIN_GUIDE_FRAMES} frames at {H3_FPS} fps.")
+        raise ValueError(f"Each Tela reference video needs at least {MIN_GUIDE_FRAMES} frames at {H3_FPS} fps, "
+                         f"got {frame_count}.")
 
 
 def reference_frame_indices(frame_count: int, source_fps: float) -> list[int]:

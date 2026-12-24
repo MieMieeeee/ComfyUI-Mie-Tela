@@ -96,6 +96,7 @@ def decode_guide(video, frames, *, sound=True, whole_sound=False):
 
     Tela and ComfyUI cut the pictures to the output length. Tela cuts the sound there too, ComfyUI does not.
     """
+    model_management.throw_exception_if_processing_interrupted()
     seconds = frames / H3_FPS + 1
     if (type(video) is not InputImpl.VideoFromFile or not hasattr(video, "as_cropped")
             or video.get_duration() <= seconds):
@@ -196,7 +197,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     images, reference_video, reference_audio, first=None, last=None, *, preview=False,
                     video_shift=12.0, audio_mode="generate", text_encoder="auto", video_vae="auto", audio_vae="auto",
                     vae_tileshare=False, force_single_pass=False, spark=None, explicit_schedule=False,
-                    audio_shift=AUDIO_SHIFT, audio_refs=(), live_preview=False, preview_settings=None,
+                    audio_shift=AUDIO_SHIFT, audio_refs=(), more_guides=(), live_preview=False, preview_settings=None,
                     window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
                     cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None, extend=None,
@@ -258,6 +259,17 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                 sound = work / f"{key}.npy"
                 np.save(sound, reference_audio_samples(audio).numpy(), allow_pickle=False)
                 media.update({key: str(sound), f"{key}_rate": audio["sample_rate"]})
+        if more_guides:
+            media["more_guides"] = []
+            for index, video in enumerate(more_guides, start=2):
+                guide = work / f"guide-{index}.npy"
+                soundtrack = save_guide(video, guide, frames, sound=include_guide_audio)
+                item = {"guide": str(guide)}
+                if include_guide_audio and soundtrack is not None:
+                    sound = work / f"guide-{index}-sound.npy"
+                    np.save(sound, reference_audio_samples(soundtrack).numpy(), allow_pickle=False)
+                    item.update(guide_sound=str(sound), guide_sound_rate=soundtrack["sample_rate"])
+                media["more_guides"].append(item)
         if audio_refs:
             media["audio_refs"] = []
             for index, audio in enumerate(audio_refs, start=1):

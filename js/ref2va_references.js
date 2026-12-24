@@ -5,15 +5,14 @@ const BATCH_REFERENCES = new Set(["MieTelaIdeogramImage", "MieTelaViggleRemake",
 const REF2VA_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaRef2VAReferencesV2"]);
 const REFERENCE_NODES = new Set([...REF2VA_NODES, "MieTelaImage",
     "MieTelaImageV2", ...BATCH_REFERENCES]);
+const VIDEO_SOCKET = /^additional_reference_videos[.]video_(\d+)$/;
 const PICTURE_SOCKET = /^reference_images[.]ref_image_(\d+)$/;
 const AUDIO_SOCKET = /^additional_reference_audio[.]audio_(\d+)$/;
 // Per-picture controls of Tela Ref2VA References V2, one slot per picture socket.
 const SLOT_WIDGET = /^(size_mode|megapixels|prompt_only)_(\d+)$/;
 const SLOT_DEFAULTS = { size_mode: "auto", megapixels: 1, prompt_only: false };
 
-const MEDIA_LABELS = {
-    reference_video: { empty: "Add Reference Video", connected: "Video 1" },
-};
+const SOCKET_GROUPS = ["reference_images", "additional_reference_audio", "additional_reference_videos"];
 
 // When a picture is disconnected, ComfyUI moves the later ones up a socket. Their links keep their ids, so the
 // settings follow. A wire dragged to another socket gets a new link id: it is the vanished link with the same source.
@@ -80,8 +79,9 @@ function presentPictureSlots(node, connected) {
 function presentReferences(node) {
     const pictureSlots = [];
     const audioSlots = [];
+    const videoSlots = [];
     for (const input of node.inputs ?? []) {
-        if (["reference_images", "additional_reference_audio"].includes(input.name) && input.type === "COMFY_AUTOGROW_V3") {
+        if (SOCKET_GROUPS.includes(input.name) && input.type === "COMFY_AUTOGROW_V3") {
             input.hidden = true;
             continue;
         }
@@ -95,9 +95,9 @@ function presentReferences(node) {
             audioSlots.push({ input, index: audio ? Number(audio[1]) + 1 : 0 });
             continue;
         }
-        const labels = MEDIA_LABELS[input.name];
-        if (labels) {
-            input.label = input.link == null ? labels.empty : labels.connected;
+        const video = VIDEO_SOCKET.exec(input.name);
+        if (video || input.name === "reference_video") {
+            videoSlots.push({ input, index: video ? Number(video[1]) + 1 : 0 });
         }
     }
     pictureSlots.sort((a, b) => a.index - b.index);
@@ -117,6 +117,13 @@ function presentReferences(node) {
     for (const { input, index } of audioSlots) {
         if (index > 0) input.hidden = !hasAudio;
         input.label = input.link == null ? "Add Reference Audio" : audioLabel + nextAudio++;
+    }
+    videoSlots.sort((a, b) => a.index - b.index);
+    let nextVideo = 1;
+    const hasVideo = videoSlots.some(({ input }) => input.link != null);
+    for (const { input, index } of videoSlots) {
+        if (index > 0) input.hidden = !hasVideo;
+        input.label = input.link == null ? "Add Reference Video" : "Video " + nextVideo++;
     }
     node.setDirtyCanvas?.(true, true);
 }

@@ -736,17 +736,26 @@ class TelaRef2VAReferencesV2(TelaRef2VAReferences):
         schema.display_name = "Tela Ref2VA References V2 🐑"
         schema.is_deprecated = False
         schema.description = (
-            "Collect reference pictures, a guide video, audio, frame locks and a pixel canvas for Ref2VA. "
+            "Collect reference pictures, guide videos, audio, frame locks and a pixel canvas for Ref2VA. "
             "Connect references to Tela Ref2VA Sampler V2 or, without a canvas, to Tela Segment Sampler in Ref2VA mode."
         )
         schema.inputs.append(CanvasInput.Input("canvas", optional=True))
         schema.inputs.insert(0, io.Combo.Input(
             "video_audio", display_name="Video Audio", options=["Ignore", "Include"], default="Ignore",
-            socketless=True, tooltip="Ignore uses only video frames. Include puts the guide soundtrack, if present, "
-                                     "before standalone voices as <Audio 1>. Keep Audio fixes the output track separately.",
+            socketless=True, tooltip="Ignore uses only video frames. Include puts the soundtrack of every guide VIDEO "
+                                     "that has one before standalone voices, from <Audio 1>. "
+                                     "Keep Audio fixes the output track separately.",
         ))
         schema.inputs.extend(audio_lock_inputs())
         schema.inputs.extend(picture_slot_inputs())
+        schema.inputs.append(io.Autogrow.Input(
+            "additional_reference_videos", optional=True,
+            template=io.Autogrow.TemplatePrefix(
+                input=io.MultiType.Input("reference_video", types=[io.Video, io.Image]), prefix="video_", min=0,
+                max=MAX_REFERENCE_CLIPS - 1),
+            tooltip="More guide videos, numbered after the first one in socket order. "
+                    "Connect a VIDEO or an IMAGE frame batch at 24 fps.",
+        ))
         return schema
 
     @classmethod
@@ -800,8 +809,9 @@ class TelaSamplerV2(TelaRuntimeNode):
                                optional=True, socketless=True, advanced=True,
                                tooltip="auto: forced with Keep Audio, otherwise generate. generate: new audio, guided by the "
                                        "audio references. none: silent, audio references are ignored. forced: output Keep "
-                                       "Audio, the Reference Audio clip or, with Video Audio set to Include, the sound of "
-                                       "the reference video. With an H3 Canvas, connect the clip's sound to Keep Audio."),
+                                       "Audio, the Reference Audio clip or, with Video Audio set to Include and only one "
+                                       "reference video, its sound. With an H3 Canvas, connect the clip's sound to Keep "
+                                       "Audio."),
             ],
             outputs=sampler_output_ports(include_images=True),
         )
@@ -841,4 +851,4 @@ class TelaFL2VASamplerV2(TelaSamplerV2):
 class TelaRef2VASamplerV2(TelaSamplerV2):
     mode = "Ref2VA"
     reference_type = Ref2VAReferences
-    material = "references (pictures, a guide video, audio)"
+    material = "references (pictures, guide videos, audio)"

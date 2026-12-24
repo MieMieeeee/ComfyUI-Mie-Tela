@@ -553,6 +553,7 @@ class SamplerNodeTest(unittest.TestCase):
         # New controls follow the published ones.
         published = [*(i["id"] for i in legacy.inputs), "canvas", "lock_start_s", "lock_end_s"]
         self.assertEqual([i["id"] for i in current.inputs[1:1 + len(published)]], published)
+        self.assertEqual(current.inputs[-1]["id"], "additional_reference_videos")
         self.assertEqual(old.execute().args[0], {})
         self.assertEqual(new.execute().args[0], {"include_guide_audio": False})
         self.assertEqual(new.execute(video_audio="Include", lock_first_frame="pic").args[0],

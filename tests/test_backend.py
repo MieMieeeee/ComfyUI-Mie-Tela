@@ -27,7 +27,7 @@ class ReferenceFrameRateTest(unittest.TestCase):
         self.assertEqual(backend.reference_frame_indices(2, 12.0), [0, 0, 1, 1])
 
     def test_guide_requires_at_least_five_resampled_frames(self):
-        with self.assertRaisesRegex(ValueError, "5"):
+        with self.assertRaisesRegex(ValueError, "at least 5 frames at 24 fps, got 1[.]"):
             backend.validate_guide_frames(1)
         backend.validate_guide_frames(5)
 

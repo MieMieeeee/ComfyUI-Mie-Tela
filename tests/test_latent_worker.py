@@ -445,6 +445,28 @@ class TelaLatentTest(unittest.TestCase):
             self.assertEqual(inputs.audio_ref_count, count)
             self.assertEqual([inputs.audio_refs[i].pcm[0] for i in range(count)], values[:count])
 
+    def test_several_guides_keep_their_own_size_and_sound(self):
+        worker = latent_worker
+        guides = [np.full((5, 32, 64 + 16 * i, 3), i, dtype=np.uint8) for i in range(3)]
+        first, last, voice = (np.full((100 * i, 2), i / 4, dtype=np.float32) for i in (1, 2, 3))
+        more = [(guides[1], None, 0), (guides[2], last, 48000)]
+        for abi, input_type in ((4, worker.InputsV4), (5, worker.InputsV5)):
+            for sound in (None, voice):
+                with self.subTest(abi=abi, sound=sound is not None):
+                    inputs = input_type()
+                    worker.populate_media(inputs, abi, guides[0], 24, first, 44100, sound, 32000, more_guides=more)
+                    self.assertEqual(inputs.guide_count, 3)
+                    sent = [inputs.guides[i] for i in range(3)]
+                    self.assertEqual([(g.rgb[0], g.frames, g.width, g.height, g.fps) for g in sent],
+                                     [(i, 5, 64 + 16 * i, 32, 24) for i in range(3)])
+                    # As with one guide, a single external clip replaces the guide sound on ABI 5 only.
+                    muted = abi == 5 and sound is not None
+                    self.assertEqual([(g.audio[0], g.audio_samples, g.audio_rate) if g.audio else None for g in sent],
+                                     [None] * 3 if muted else [(.25, 100, 44100), None, (.5, 200, 48000)])
+                    self.assertEqual(inputs.audio_samples, 300 if sound is not None else 0)
+        with self.assertRaisesRegex(ValueError, "v0.5.1.*Update Tela"):
+            worker.populate_media(worker.Inputs(), 2, guides[0], 24, first, 44100, None, 0, more_guides=more)
+
     def test_preview_loads_cuda_runtime_bundled_with_tela(self):
         from unittest.mock import patch
 

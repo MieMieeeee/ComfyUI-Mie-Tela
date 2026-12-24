@@ -478,6 +478,49 @@ class SegmentTest(unittest.TestCase):
                             for i in range(count):
                                 self.assertIs(clips[f"ref_audio_{i}"], voices[i])
 
+    def test_every_segment_kind_sends_all_guides_with_their_sound(self):
+        def video(sound):
+            parts = SimpleNamespace(images=torch.zeros(5, 32, 64, 3), frame_rate=24, audio=sound)
+            return SimpleNamespace(get_components=lambda: parts)
+
+        tracks = audio(), audio()
+        clips = video(tracks[0]), video(None), video(tracks[1])
+        refs = dict(reference_video=clips[0], additional_reference_videos={"video_10": clips[2], "video_2": clips[1]},
+                    include_guide_audio=True)
+        conditioner = Mock()
+        conditioner.execute.return_value = SimpleNamespace(args=([], None))
+        decoder = SimpleNamespace(decode=lambda z: torch.ones(1, 32000, 2))
+        replayed = {"samples": torch.zeros(1, 24, 12, 2, 4), "generated_audio": torch.ones(1, 32, 2, 65)}
+        generated = {"samples": torch.zeros(1, 24, 12, 2, 4), "generated_audio": torch.ones(1, 32, 2, 65)}
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 37)),
+              patch.object(sampler, "require_h3", return_value=(conditioner,)),
+              patch.object(sampler.comfy.sd, "load_clip", create=True),
+              patch.object(sampler, "load_vae", return_value=decoder),
+              patch.object(sampler, "generate_latent",
+                           side_effect=lambda *a, **k: (dict(generated), self.track, None)) as render,
+              patch.object(sampler, "refine_latent", side_effect=lambda *a, **k: dict(replayed))):
+            for mode in ("audio_only", "audio_video", "video_only"):
+                with self.subTest(mode=mode):
+                    self.run_node(previous=latent(7), history_frames=22, continuation_mode=mode, references=refs)
+                    sent = conditioner.execute.call_args.kwargs
+                    self.assertEqual(list(sent["ref_videos"]), ["ref_video_0", "ref_video_1", "ref_video_2"])
+                    self.assertEqual(list(sent["ref_video_audios"]), ["ref_video_audio_0", "ref_video_audio_2"])
+                    for sound, track in zip(sent["ref_video_audios"].values(), tracks):
+                        self.assertIs(sound, track)
+            render.assert_not_called()
+            self.run_node(references=refs)
+            self.assertIs(render.call_args.args[9], clips[0])
+            self.assertEqual(render.call_args.kwargs["more_guides"], [clips[1], clips[2]])
+            self.assertTrue(render.call_args.kwargs["include_guide_audio"])
+            # Without replay audio, the previous sound is a fixed track, which rules out the guides' own.
+            prior = dict(latent(7), _mie_tela_pcm=audio())
+            with patch.object(segment, "audio_continuation_path", return_value="window"):
+                self.run_node(previous=prior, history_frames=22, continuation_mode="audio_only", references=refs)
+            self.assertEqual(render.call_args.kwargs["more_guides"], [clips[1], clips[2]])
+            self.assertFalse(render.call_args.kwargs["include_guide_audio"])
+            self.assertTrue(render.call_args.kwargs["audio_mode"].startswith("forced:0ms-"))
+
     def test_silent_history_uses_vae_and_the_h3_time_grid(self):
         def encode(vae, track):
             wave = track["waveform"]

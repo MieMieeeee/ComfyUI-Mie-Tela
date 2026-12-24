@@ -92,6 +92,29 @@ const app = { registerExtension(ext) { extension = ext; } };
         node.inputs = [10, 0, 2].map((i, link) => ({ name: `additional_reference_audio.audio_${i}`, link }));
         node.onConfigure();
         assert.deepEqual(node.inputs.map(i => i.label), [prefix + 3, prefix + 1, prefix + 2]);
+        // Without a video, the further video sockets carry the hidden flag, like those for audio. ComfyUI's front end
+        // (1.62) ignores the flag on sockets and shows one of them. A node saved by an older version has none.
+        node.inputs = [
+            { name: "additional_reference_videos", type: "COMFY_AUTOGROW_V3", link: null },
+            ...[10, 0, 2].map(i => ({ name: `additional_reference_videos.video_${i}`, link: null })),
+            { name: "reference_video", link: null },
+        ];
+        const empty = "Add Reference Video";
+        for (const [links, labels] of [
+            [[null, null, null, null], [empty, empty, empty, empty]],
+            [[null, null, null, 1], [empty, empty, empty, "Video 1"]],
+            [[4, null, 3, 1], ["Video 3", empty, "Video 2", "Video 1"]],
+            [[4, null, 3, null], ["Video 2", empty, "Video 1", empty]],
+        ]) {
+            links.forEach((link, i) => { node.inputs[i + 1].link = link; });
+            node.onConnectionsChange();
+            const hidden = links.every(link => link === null);
+            assert.deepEqual(node.inputs.map(i => !!i.hidden), [true, hidden, hidden, hidden, false]);
+            assert.deepEqual(node.inputs.slice(1).map(i => i.label), labels);
+        }
+        node.inputs = [{ name: "reference_video", link: 1 }];
+        node.onConfigure();
+        assert.equal(node.inputs[0].label, "Video 1");
     }
     // The per-picture controls follow the picture sockets on References V2; Megapixels only for custom.
     class SlotNode {
@@ -409,6 +432,18 @@ for (const file of graphs) {
         assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0],
             /<Audio 1>, <Audio 2>, <Audio 3> and <Audio 4>/);
         assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+16[\s\S]+English[\s\S]+16/.test(n.widgets_values[0])));
+    }
+    if (file === "Tela Ref2VA Two Reference Videos V2.json") {
+        const refs = graph.nodes.find(n => n.type === "MieTelaRef2VAReferencesV2");
+        const source = key => nodes.get(graph.links.find(l => l[0] === refs.inputs.find(p => p.name === key).link)[1]);
+        const videos = ["reference_video", "additional_reference_videos.video_0"].map(source);
+        assert.deepEqual(videos.map(n => n.type), ["LoadVideo", "LoadVideo"]);
+        assert.match(videos[0].title, /Person/);
+        assert.match(videos[1].title, /Place/);
+        assert.deepEqual(refs.widgets_values, Object.values(refs.widgets_values_named));
+        assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0],
+            /<Video 1> only for the woman[\s\S]+<Video 2> only for the street[\s\S]+Do not use the background of <Video 1>/);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+<Video 2>[\s\S]+English[\s\S]+<Video 2>/.test(n.widgets_values[0])));
     }
     if (file === "Tela Create RefMod.json") {
         const find = type => graph.nodes.find(n => n.type === type);

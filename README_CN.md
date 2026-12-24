@@ -45,6 +45,7 @@
 - **模式菜单下的控件显示名称。** 在 **Tela Upscaler Options**、**Tela Tuning Settings**、**Tela Runtime Settings** 或 **Tela Ref2VA Frame Pins** 中选择 `Custom` 等模式后，新出现的控件现在显示 **Scale**、**Tile Overlap**、**Limit (%)** 等名称，不再是 `value` 或 `percent`。界面使用任何语言时，名称都是英文。已保存的工作流和 API 请求无需改动。
 - **21 个节点新增说明。** **Tela Runtime Settings** 等设置节点、参考素材节点和 V2 采样器现在有简短说明，写明用途以及输出接到哪里。鼠标停在节点标题上即可查看，也可以选中节点后点击上方工具栏的「节点信息」。说明为英文。**Tela Guidance Settings** 中 **Guidance** 的提示现在列出全部阶段：`linear`、`zero-star`、`apg`、`tcfg` 和 `norm`。
 - **最多 16 份独立声样。** 在 **Tela Ref2VA References V2** 上，每接一份声样就显示下一个 **Add Reference Audio** 插口，最多接 16 份，提示词按接线顺序用 `<Audio N>` 指代。接多份时，模型不会稳定地按编号把声样分给对应角色。普通的独立二采现在也能接多份声样。V1 节点仍最多 3 份。一采接两份及以上时需要 Tela v0.5.8 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)和示例[四份声样 V2](example_workflows/Tela%20Ref2VA%20Four%20Voices%20V2.json)。
+- **最多 16 段参考视频。** **Tela Ref2VA References V2** 可以在一次渲染里接多段参考视频，例如一段提供人物，一段提供场景。每接一段就显示下一个 **Add Reference Video** 插口，插口标签 **Video 1**、**Video 2** 等对应提示词里的 `<Video N>`。每段视频保留各自的宽高比，**Video Audio** 选 **Include** 时也保留各自的伴音。二采和 **Tela Segment Sampler** 同样使用全部参考视频。一采接两段及以上时需要 Tela v0.5.1 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)和示例[两段参考视频 V2](example_workflows/Tela%20Ref2VA%20Two%20Reference%20Videos%20V2.json)。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -310,7 +311,7 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 - **RelayVSR 与 SeedVR2** 可独立放大图片和视频。
 - **FastH3 Omni 与 Viggle Remake** 支持参考图生成有声视频、视频换角和视频编辑。
 - **FL2VA 有声视频生成** 支持文生视频、图生视频和首尾帧控制。
-- **Ref2VA 全能参考** 最多可接 9 张参考图、1 路引导视频和 16 路独立参考音频。
+- **Ref2VA 全能参考** 最多可接 9 张参考图、16 路引导视频和 16 路独立参考音频。
 - **[RefMod 角色复用](#制作和复用-refmod)** 把图片、视频或声音编码到文件中。选文件后可查看各类素材数量，一采和独立二采都能使用同一份参考。
 - **多帧钉帧** 可在 Ref2VA 中指定帧号，用参考图控制关键时刻的画面。
 - **加速 LoRA** 支持 Pika 六步采样。一个 **Tela Add LoRA** 节点就能叠加多个 LoRA，分别设置权重和应用方式。
@@ -435,6 +436,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | **逐张参考图的 Size 和 Prompt Only** | 使用 **Tela Ref2VA References V2** 的一采。二采和续接段沿用 Prompt Only，忽略 Size。 | Size 支持所有已验收版本。Prompt Only 需要 v0.5.20 或更新版本 |
 | **两路及以上独立参考音频** | Ref2VA 一采，**Tela Ref2VA References V2** 最多接 16 路。断开 Keep Audio 后，Tela 可以根据多段参考生成音轨。 | v0.5.8 或更新的已验收版本（ABI 5） |
 | **Audio Mode 与局部音频锁定** | 一采。在 V2 采样节点上选择生成音频、固定音轨或静音，也可只保留固定音轨的一段。 | Audio Mode 支持所有已验收版本。锁定时间需要 v0.5.19 或更新版本 |
+| **两段及以上参考视频** | Ref2VA 一采，**Tela Ref2VA References V2** 最多接 16 段。 | v0.5.1 或更新的已验收版本（ABI 4 或 5） |
 | **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。`auto` 按主模型选择 `fold` 或 `branch`。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
 | **[主机内存与性能提示](#主机内存与性能提示)** | V2 可预加载文本编码器和 VAE、设置系统内存预算。采样日志提示权重映射、文本编码器换出和 LoRA 性能。 | 预加载支持所有已验收版本。自定义 RAM 预算需要 v0.5.16 或更新的已适配版本。 |
 | **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25 和 v0.5.26 |
@@ -903,16 +905,16 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
   - `fold` 在加载时合并权重，首次加载可能更慢，但能保留 [Tela 的 INT8 融合计算优化](https://github.com/sfumato-ai/tela/blob/v0.5.20/docs/cli.md#L592-L610)。`branch` 在推理时单独计算 LoRA。两种方式的输出可能有差异，复现旧结果时请保留原选项。
 - **图片**。FL2VA 的 **First Frame** 和 **Last Frame** 分别指定片段的首帧和尾帧。Ref2VA 的 **Add Reference Picture** 每接一张就显示下一个插口，最多接 **9 张**。已接图片依次对应 `<Picture 1>`、`<Picture 2>` 等。
 - **参考图尺寸与 Prompt Only**。**Tela Ref2VA References V2** 为每张已接入的参考图显示这些控件，用于 `empty latent` 模式。二采和 **Tela Segment Sampler** 的续接段沿用 **Prompt Only**，忽略 **Size**。`auto` 由 Tela 按成片面积缩放，`max` 的短边最多保留 2048 px，`custom` 用 **Megapixels** 指定面积，两者都不会放大图片。参考图越大，生成越慢。**Prompt Only** 只把图片送入文本编码器，提示词里要写明从图中取什么。需要 Tela v0.5.20 或更新版本。
-- **参考视频和音频**。**Reference Video (Ref2VA)** 接收一段引导视频，提示词用 `<Video 1>` 指代。接 `VIDEO` 时读取帧率并转为 24 fps。用 VideoHelperSuite 将其他帧率的素材载入为 `IMAGE` 时，请把 **force_rate** 设为 24。**Reference Audio (Ref2VA)** 需搭配参考图或引导视频。接入第一份后会显示更多插口，**Tela Ref2VA References V2** 最多接 16 路独立参考音频，原版采样器和 **Tela Ref2VA References** 最多 3 路。从 `empty latent` 开始采样时，两路及以上需要 Tela ABI 5 运行时。
-- **视频伴音**。在 **Tela Ref2VA References V2** 里将 **Video Audio** 设为 **Ignore** 时，独立声样始终从 `<Audio 1>` 开始。选 **Include** 且视频有音轨时，伴音占用 `<Audio 1>`，声样从 `<Audio 2>` 开始。视频没有音轨或接入 `IMAGE` 批次时，声样仍从 `<Audio 1>` 开始。**Reference Audio** 标签仅表示独立声样的接线顺序。想在成片保留原声，可把 **Get Video Components** 的 **audio** 输出接到 **Keep Audio**。
+- **参考视频和音频**。**Reference Video (Ref2VA)** 接收一段引导视频，提示词用 `<Video 1>` 指代。在 **Tela Ref2VA References V2** 上，接入后会显示更多插口，最多接 16 段，按插口顺序从 `<Video 2>` 继续编号，跳过未接的插口。请在提示词里写明每段视频提供什么，例如 `<Video 1>` 里的女子站在 `<Video 2>` 的街道上。只写编号时，成片可能只重复其中一段。每多接一段参考视频，耗时都会增加。`input latent` 模式下增加得更多，因为 ComfyUI 读取大视频时使用的尺寸比 Tela 更大。该模式还会把全部参考视频同时放在内存里，1080p、124 帧时每段约 3 到 4 GB。接 `VIDEO` 时读取各自的帧率并转为 24 fps。用 VideoHelperSuite 将其他帧率的素材载入为 `IMAGE` 时，请把 **force_rate** 设为 24。**Reference Audio (Ref2VA)** 需搭配参考图或引导视频。接入第一份后会显示更多插口，**Tela Ref2VA References V2** 最多接 16 路独立参考音频，原版采样器和 **Tela Ref2VA References** 最多 3 路。从 `empty latent` 开始采样时，两路及以上需要 Tela ABI 5 运行时。
+- **视频伴音**。在 **Tela Ref2VA References V2** 里将 **Video Audio** 设为 **Ignore** 时，独立声样始终从 `<Audio 1>` 开始。选 **Include** 且视频有音轨时，伴音占用 `<Audio 1>`，声样从 `<Audio 2>` 开始。视频没有音轨或接入 `IMAGE` 批次时，声样仍从 `<Audio 1>` 开始。接多段视频时，每段带音轨的视频按视频顺序各占一个编号，声样接在其后。想忽略其中一段的伴音，可将它的画面以 24 fps 的 `IMAGE` 批次接入。**Reference Audio** 标签仅表示独立声样的接线顺序。想在成片保留原声，可把 **Get Video Components** 的 **audio** 输出接到 **Keep Audio**。
 - **旧版参考输入**。原版采样器和 **Tela Ref2VA References** 只接一份独立声样时，该声样会替代视频伴音。接两到三份且有伴音时，声样排在伴音之后。
 - **多份声样**。接两份及以上声样时，模型不会稳定地按提示词里的编号把声样分给对应角色。用 Tela v0.5.25 实测，四个人搭配四份声样时，每个人的声音都与外形相称，与提示词指定哪一份无关。只接一份时，说话人的音高通常会接近这份声样，但两者差别很大时做不到，例如让年轻女性用男低音。最看重某一份音色时，请只接那一份。
 - **Ref2VA 锁定首尾帧**。原版采样节点可接 **First Frame (Ref2VA)** 或 **Last Frame (Ref2VA)**，V2 在 **Tela Ref2VA References** 里接 **First Frame** 和 **Last Frame**。`empty latent` 模式下，Tela 把首尾帧追加在普通参考图之后并钉在指定帧上。普通参考图最多 9 张，仍从 `<Picture 1>` 开始编号。可以继续接入引导视频，也可在 **Persona Pack** 填已有 RefMod 的名称或路径。一采单独锁帧需要 Tela v0.5.1 或更新版本，与普通参考图混用需要 v0.5.8 或更新版本。`input latent` 模式下，ComfyUI 把首尾帧作为 H3 引导帧加进参考条件。**Persona Pack** 仅用于带锁帧的一采。
 - **Keep Audio**。FL2VA 和 Ref2VA 在 `empty latent` 模式下会使用这条固定音轨。使用多路独立参考来生成新音频时，请断开此插口。选用 `input latent` 时，两个采样节点都会忽略此插口。
-- **Audio Mode**。用于 V2 采样节点的 `empty latent` 模式。`auto` 在接了 Keep Audio 时等于 `forced`，否则等于 `generate`。`none` 输出静音，并忽略所有参考音频。接了 Keep Audio 时，选 `generate` 或 `none` 会报错。`forced` 把 Keep Audio、一路 Reference Audio 或已包含的引导视频伴音作为成片音轨。使用 H3 Canvas 时，请把原片的声音接到 Keep Audio。
+- **Audio Mode**。用于 V2 采样节点的 `empty latent` 模式。`auto` 在接了 Keep Audio 时等于 `forced`，否则等于 `generate`。`none` 输出静音，并忽略所有参考音频。接了 Keep Audio 时，选 `generate` 或 `none` 会报错。`forced` 把 Keep Audio、一路 Reference Audio 或已包含的引导视频伴音（只接一段视频时）作为成片音轨。使用 H3 Canvas 时，请把原片的声音接到 Keep Audio。
 - **Lock Start (s) 和 Lock End (s)**。在 **Tela FL2VA References** 或 **Tela Ref2VA References V2** 上设置，Tela 保留固定音轨的这一段，其余重新生成。整条音轨仍会作为参考，新生成的声音可能接近原声。两项都为 `0` 时保留整条音轨，仅终点为 `0` 时表示片尾。需要 Tela v0.5.19 或更新版本，与 **Tela Native Upscale Settings** 或 **Tela RefVSR Settings** 同用时需要 v0.5.26。 独立二采会忽略这两个时间值。续接段使用音频历史时，两项都要设为 `0`。
 
-插件支持一段引导视频。使用 Tela v0.4.8 或 v0.5.1 时，插件支持一段独立参考音频。
+原版采样器、**Tela Ref2VA References** 和 Tela v0.4.8 只支持一段引导视频。使用 Tela v0.4.8 或 v0.5.1 时，插件支持一段独立参考音频。
 
 ## H3 视频模型配置
 
@@ -1041,6 +1043,7 @@ Blackwell 用户还可选 NVFP4 主模型和 NVFP4 AWQ 编码器，加上两份 
 | [Ref2VA 全能参考 V2](example_workflows/Tela%20Ref2VA%20Sampler%20V2.json) | 在一个节点中叠加 Pika 和角色替换 LoRA，接入双图、引导视频，并通过 **Keep Audio** 保留独立音轨。 |
 | [Ref2VA 视频伴音 V2](example_workflows/Tela%20Ref2VA%20Video%20Audio%20V2.json) | 给引导视频搭配一份独立声样，切换仅参考画面和同时参考伴音两种用法。 |
 | [Ref2VA 参考图设置 V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json) | 为三张参考图分别设置：人物图用 `max`，场景图 0.5 MP，光线图开启 Prompt Only。需要 Tela v0.5.20 或更新版本。 |
+| [Ref2VA 两段参考视频 V2](example_workflows/Tela%20Ref2VA%20Two%20Reference%20Videos%20V2.json) | 一段视频提供人物，另一段提供场景。 |
 | [Ref2VA 三路参考音频 V2](example_workflows/Tela%20Ref2VA%20Three%20Audio%20References%20and%20Sampler%20Override%20V2.json) | 使用 `res_multistep`、自定义 SIGMAS 和匹配的 Ref2V 四步 LoRA。 |
 | [Extend V2](example_workflows/Tela%20Extend%20V2.json) | 续接已加载的片段，最后 39 帧作为 124 帧 FL2VA 成片的开头。需要 Tela v0.5.22 或更新版本。 |
 | [ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json) | 用深度或姿态视频引导 124 帧 FL2VA 成片。需要 Tela v0.5.20 或更新版本。 |
@@ -1073,7 +1076,7 @@ H3 视频帧数按 `5 + 17 × n` 对齐。24 fps 下 5 秒是 120 帧，示例�
 
 **有说话声却念不对台词怎么办？**
 
-使用 [Plato Key](#使用小型-qwen3-vl-编码器) 时，先换回 H3 32B，并将 Plato Key 设为 `none`。如果角色用错声样，检查参考视频的 `Video Audio` 设置。选 `Include` 且视频有音轨时，即使音轨静音也会占用 `<Audio 1>`，第一份独立声样顺延到 `<Audio 2>`。
+使用 [Plato Key](#使用小型-qwen3-vl-编码器) 时，先换回 H3 32B，并将 Plato Key 设为 `none`。如果角色用错声样，检查参考视频的 `Video Audio` 设置。选 `Include` 且视频有音轨时，即使音轨静音也会占用 `<Audio 1>`，第一份独立声样顺延到 `<Audio 2>`。每多一段带音轨的参考视频，声样再顺延一位。
 
 **更新插件后，为什么 Tela 版本没变？**
 
