@@ -115,6 +115,28 @@ const app = { registerExtension(ext) { extension = ext; } };
         node.inputs = [{ name: "reference_video", link: 1 }];
         node.onConfigure();
         assert.equal(node.inputs[0].label, "Video 1");
+        // Video Megapixels shows with any connected video. Its value and its place in the saved workflow stay.
+        const area = { name: "video_megapixels", value: .46 };
+        node.widgets = [{ name: "video_audio", value: "Ignore" }, { name: "persona_pack", value: "" }, area];
+        node.size = [345, 300];
+        node.computeSize = () => [200, area.hidden ? 300 : 324];
+        node.setSize = size => { node.size = size; };
+        node.inputs = [{ name: "reference_video", link: null }, { name: "additional_reference_videos.video_0", link: null }];
+        for (const [links, height] of [[[null, null], 300], [[1, null], 324], [[null, 2], 324], [[null, null], 324]]) {
+            links.forEach((link, i) => { node.inputs[i].link = link; });
+            node.onConnectionsChange();
+            assert.equal(area.hidden, links.every(link => link === null));
+            assert.deepEqual([...node.size], [345, height]);
+            assert.deepEqual(node.widgets.map(w => [w.name, w.value]),
+                [["video_audio", "Ignore"], ["persona_pack", ""], ["video_megapixels", .46]]);
+            assert(!node.widgets[0].hidden && !node.widgets[1].hidden);
+        }
+        // A subgraph can take the whole group of sockets. Its videos are not known here, so the control shows.
+        node.inputs = [{ name: "reference_video", link: null },
+                       { name: "additional_reference_videos", type: "COMFY_AUTOGROW_V3", link: 9 }];
+        node.onConnectionsChange();
+        assert.equal(area.hidden, false);
+        delete node.widgets;
     }
     // The per-picture controls follow the picture sockets on References V2; Megapixels only for custom.
     class SlotNode {

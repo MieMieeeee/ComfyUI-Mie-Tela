@@ -986,9 +986,9 @@ def write_progress(path, pair):
         return False
 
 
-def guide_video(video_type, fps, guide, sound, sound_rate):
+def guide_video(video_type, fps, megapixels, guide, sound, sound_rate):
     frames, height, width = guide.shape[:3]
-    video = video_type(guide.ctypes.data_as(RGB), frames, width, height, fps)
+    video = video_type(guide.ctypes.data_as(RGB), frames, width, height, fps, megapixels)
     if sound is not None:
         video.audio = sound.ctypes.data_as(PCM)
         video.audio_samples, video.audio_channels = sound.shape
@@ -996,7 +996,8 @@ def guide_video(video_type, fps, guide, sound, sound_rate):
     return video
 
 
-def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, sound_rate, audio_refs=(), more_guides=()):
+def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, sound_rate, audio_refs=(), more_guides=(),
+                   guide_megapixels=0.0):
     if guide is not None:
         guides = [(guide, guide_sound, guide_rate), *more_guides]
         if abi == 5 and sound is not None and not audio_refs:
@@ -1004,10 +1005,13 @@ def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, soun
             guides = [(clip, None, 0) for clip, _, _ in guides]
         if abi >= 4:
             video_type = GuideVideoV5 if abi == 5 else GuideVideo
-            inputs.guides = (video_type * len(guides))(*(guide_video(video_type, fps, *clip) for clip in guides))
+            inputs.guides = (video_type * len(guides))(*(
+                guide_video(video_type, fps, guide_megapixels, *clip) for clip in guides))
             inputs.guide_count = len(guides)
         elif more_guides:
             raise ValueError(f"More than one reference video requires Tela v0.5.1 (H3 ABI 4) or newer. {UPGRADE_TELA_HINT}")
+        elif guide_megapixels:
+            raise ValueError(f"Video Megapixels requires Tela v0.5.1 (H3 ABI 4) or newer. {UPGRADE_TELA_HINT}")
         else:
             frames, height, width = guide.shape[:3]
             inputs.guide = guide.ctypes.data_as(RGB)
@@ -1080,7 +1084,7 @@ def render(job, output, session=None):
         more_guides = [(mapped_input(item["guide"], resources), *load_pcm(item, "guide_sound", resources))
                        for item in job.get("more_guides", ())]
         populate_media(inputs, abi, guide, job.get("guide_fps", 24), guide_sound, guide_rate, sound, sound_rate,
-                       audio_refs, more_guides)
+                       audio_refs, more_guides, job.get("guide_megapixels", 0.0))
         engine = active.configure(device_options(job, options))
         callback_ref = None
         progress_path = Path(job["progress_file"]) if job.get("progress_file") else None

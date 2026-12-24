@@ -116,7 +116,7 @@ def native_media(references, abi=5):
         received.sound = sound(inputs.audio, inputs.audio_samples, inputs.audio_channels, inputs.audio_rate)
         for guide in inputs.guides[:inputs.guide_count] if abi >= 4 else ():
             received.guides.append(types.SimpleNamespace(
-                shade=guide.rgb[0], size=(guide.frames, guide.height, guide.width), fps=guide.fps,
+                shade=guide.rgb[0], size=(guide.frames, guide.height, guide.width), fps=guide.fps, area=guide.megapixels,
                 sound=sound(guide.audio, guide.audio_samples, guide.audio_channels, guide.audio_rate)))
         if abi == 5:
             received.voices.extend(sound(voice.pcm, voice.samples, voice.channels, voice.rate)
@@ -139,10 +139,14 @@ def native_media(references, abi=5):
     return received
 
 
-def encoder_inputs(references):
+def encoder_inputs(references, on_encode=lambda: None):
     """The reference arguments of ComfyUI's MiniMax H3 node in an ordinary second pass."""
+    def encode(*_args, **_kwargs):
+        on_encode()
+        return types.SimpleNamespace(args=([], None))
+
     conditioner = Mock()
-    conditioner.execute.return_value = types.SimpleNamespace(args=([], None))
+    conditioner.execute.side_effect = encode
     with (patch.object(sampler_node, "require_h3", return_value=(conditioner,)),
           patch.object(sampler_node.comfy.sd, "load_clip", create=True) as load_clip,
           patch.object(sampler_node, "load_vae"),
@@ -171,7 +175,8 @@ class ReferenceVoicesTest(unittest.TestCase):
 
         for node, settings, references, expected in (
                 (V2, {}, guide, picture),
-                (V2, {"video_audio": "Include"}, {**guide, "additional_reference_videos": {}}, picture + track),
+                (V2, {"video_audio": "Include", "video_megapixels": 0.0}, {**guide, "additional_reference_videos": {}},
+                 picture + track),
                 (V2, {}, {**guide, **voices(1)}, picture + single),
                 (V2, {}, {**guide, **voices(3)}, picture + array(3)),
                 (V2, {"video_audio": "Include"}, guide, picture + track),
@@ -357,6 +362,97 @@ class ReferenceVideosTest(unittest.TestCase):
                             latent_node.model_management, "throw_exception_if_processing_interrupted", check)):
                         run(references)
                     self.assertEqual(decoded, [1, 2][:pressed])
+
+
+class ReferenceVideoAreaTest(unittest.TestCase):
+    def replayed(self, clip, megapixels):
+        references = V2.execute(reference_video=clip, video_megapixels=megapixels).args[0]
+        return encoder_inputs(references)["ref_videos"]["ref_video_0"]
+
+    def test_the_v2_node_ends_with_an_optional_area(self):
+        self.assertLessEqual(
+            {"id": "video_megapixels", "default": 0.0, "min": 0.0, "max": 16.0, "step": 0.01, "optional": True,
+             "socketless": True, "advanced": True}.items(), V2.define_schema().inputs[-1].items())
+        self.assertEqual(V2.execute(video_megapixels=0.0).args[0], {"include_guide_audio": False})
+        self.assertEqual(V2.execute(video_megapixels=.46).args[0],
+                         {"include_guide_audio": False, "video_megapixels": .46})
+        for node in (V1, sampler_node.TelaRef2VASampler):
+            self.assertNotIn("video_megapixels", [i["id"] for i in node.define_schema().inputs])
+
+    def test_tela_gets_the_area_with_every_video_at_full_size(self):
+        clips = dict(reference_video=video(1), additional_reference_videos={"video_0": frames(2, height=48)})
+        self.assertEqual(written_media(V2.execute(video_megapixels=.46, **clips).args[0]), [
+            ("guide", ("guide.npy", (5, 32, 64, 3), 1)), ("guide_fps", 24), ("guide_megapixels", .46),
+            ("more_guides", [{"guide": ("guide-2.npy", (5, 48, 64, 3), 2)}])])
+        for abi in (4, 5):
+            for megapixels in (0.0, .46):
+                with self.subTest(abi=abi, megapixels=megapixels):
+                    guides = native_media(V2.execute(video_megapixels=megapixels, **clips).args[0], abi).guides
+                    self.assertEqual([(guide.size, guide.area) for guide in guides],
+                                     [((5, 32, 64), megapixels), ((5, 48, 64), megapixels)])
+
+    def test_an_area_without_a_video_changes_nothing(self):
+        picture = dict(reference_images={"ref_image_0": frames(1, count=1)})
+        self.assertEqual(written_media(V2.execute(video_megapixels=.46, **picture).args[0]), [])
+        self.assertIsNone(encoder_inputs(V2.execute(video_megapixels=.46, **picture).args[0])["ref_videos"])
+
+    def test_a_second_pass_shrinks_each_video_to_the_size_of_the_first(self):
+        # Tela: 1 MP is 1024 x 1024 pixels, and both edges are rounded to multiples of 16.
+        for (width, height), megapixels, size in (
+                ((640, 360), .1, (432, 240)), ((360, 640), .05, (176, 304)), ((320, 320), .01, (96, 96))):
+            with self.subTest(width=width, height=height, megapixels=megapixels):
+                sent = self.replayed(video(7, width=width, height=height), megapixels)
+                self.assertEqual(tuple(sent.shape), (5, size[1], size[0], 3))
+                torch.testing.assert_close(sent, frames(7, height=size[1], width=size[0]))
+        references = V2.execute(video_megapixels=.05, reference_video=video(1, height=360, width=640),
+                                additional_reference_videos={"video_0": frames(2, height=320, width=320)}).args[0]
+        self.assertEqual([tuple(clip.shape) for clip in encoder_inputs(references)["ref_videos"].values()],
+                         [(5, 176, 304, 3), (5, 224, 224, 3)])
+
+    def test_a_second_pass_never_enlarges_or_copies_other_videos(self):
+        images = frames(1)
+        for clip in (images, from_components(types.SimpleNamespace(images=images, frame_rate=24))):
+            for megapixels in (0.0, .002, .46, 16.0):
+                with self.subTest(clip=type(clip).__name__, megapixels=megapixels):
+                    self.assertEqual(self.replayed(clip, megapixels).data_ptr(), images.data_ptr())
+
+    def test_shrinking_averages_pixels_and_keeps_the_frames_of_a_converted_clip(self):
+        # Every frame has its own shade and one-pixel stripes around it. 48 fps becomes 24 fps.
+        shades = torch.arange(40).view(-1, 1, 1, 1) / 64 + .125
+        stripes = torch.tensor([-.125, .125]).repeat(128).view(1, 1, -1, 1)
+        images = (shades + stripes).expand(-1, 128, -1, 3)
+        clip = from_components(types.SimpleNamespace(images=images, frame_rate=48))
+        sent = self.replayed(clip, 128 * 64 / 1024 ** 2)
+        self.assertEqual(tuple(sent.shape), (20, 64, 128, 3))
+        torch.testing.assert_close(sent, shades[::2].expand_as(sent))
+
+    def test_a_long_video_shrinks_in_batches(self):
+        resize = torch.nn.functional.interpolate
+        with patch.object(torch.nn.functional, "interpolate", wraps=resize) as resized:
+            shrunk = self.replayed(video(7, count=40, height=128, width=256), .01)
+        sizes = [len(call.args[0]) for call in resized.call_args_list]
+        self.assertEqual(sum(sizes), len(shrunk))
+        self.assertGreater(len(shrunk), 16)
+        self.assertLessEqual(max(sizes), 16)
+
+    def test_a_second_pass_frees_the_source_frames_of_shrunk_videos(self):
+        decoded = []
+
+        def check():
+            self.assertEqual([images for images in decoded if images() is not None], [])
+
+        def clip(number):
+            def decode():
+                check()
+                images = frames(number, height=128, width=256)
+                decoded.append(weakref.ref(images))
+                return types.SimpleNamespace(images=images, frame_rate=24, audio=None)
+            return types.SimpleNamespace(get_components=decode)
+
+        references = V2.execute(reference_video=clip(1), additional_reference_videos={
+            "video_0": clip(2), "video_1": clip(3)}, video_megapixels=.01).args[0]
+        encoder_inputs(references, on_encode=check)
+        self.assertEqual(len(decoded), 3)
 
 
 if __name__ == "__main__":

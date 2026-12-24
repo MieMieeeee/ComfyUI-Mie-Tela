@@ -31,7 +31,8 @@ class ReferenceSlotSchemaTests(unittest.TestCase):
     def test_v2_appends_nine_fixed_slots_after_the_published_inputs(self):
         legacy = sampler_v2.TelaRef2VAReferences.define_schema().inputs
         current = sampler_v2.TelaRef2VAReferencesV2.define_schema().inputs
-        self.assertEqual([port["id"] for port in current[1 + len(legacy):]], ["canvas", "lock_start_s", "lock_end_s", *SLOT_IDS, "additional_reference_videos"])
+        self.assertEqual([port["id"] for port in current[1 + len(legacy):]], ["canvas", "lock_start_s", "lock_end_s", *SLOT_IDS,
+                          "additional_reference_videos", "video_megapixels"])
         self.assertFalse(any(port["id"].startswith(("size_mode_", "megapixels_", "prompt_only_")) for port in legacy))
         slots = {port["id"]: port for port in current if port["id"] in SLOT_IDS}
         for n in range(9):

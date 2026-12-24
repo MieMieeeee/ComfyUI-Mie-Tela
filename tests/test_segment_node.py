@@ -486,7 +486,7 @@ class SegmentTest(unittest.TestCase):
         tracks = audio(), audio()
         clips = video(tracks[0]), video(None), video(tracks[1])
         refs = dict(reference_video=clips[0], additional_reference_videos={"video_10": clips[2], "video_2": clips[1]},
-                    include_guide_audio=True)
+                    include_guide_audio=True, video_megapixels=.001)
         conditioner = Mock()
         conditioner.execute.return_value = SimpleNamespace(args=([], None))
         decoder = SimpleNamespace(decode=lambda z: torch.ones(1, 32000, 2))
@@ -504,7 +504,8 @@ class SegmentTest(unittest.TestCase):
                 with self.subTest(mode=mode):
                     self.run_node(previous=latent(7), history_frames=22, continuation_mode=mode, references=refs)
                     sent = conditioner.execute.call_args.kwargs
-                    self.assertEqual(list(sent["ref_videos"]), ["ref_video_0", "ref_video_1", "ref_video_2"])
+                    self.assertEqual({key: tuple(clip.shape) for key, clip in sent["ref_videos"].items()},
+                                     {f"ref_video_{i}": (5, 16, 48, 3) for i in range(3)})
                     self.assertEqual(list(sent["ref_video_audios"]), ["ref_video_audio_0", "ref_video_audio_2"])
                     for sound, track in zip(sent["ref_video_audios"].values(), tracks):
                         self.assertIs(sound, track)
@@ -512,12 +513,14 @@ class SegmentTest(unittest.TestCase):
             self.run_node(references=refs)
             self.assertIs(render.call_args.args[9], clips[0])
             self.assertEqual(render.call_args.kwargs["more_guides"], [clips[1], clips[2]])
+            self.assertEqual(render.call_args.kwargs["video_megapixels"], .001)
             self.assertTrue(render.call_args.kwargs["include_guide_audio"])
             # Without replay audio, the previous sound is a fixed track, which rules out the guides' own.
             prior = dict(latent(7), _mie_tela_pcm=audio())
             with patch.object(segment, "audio_continuation_path", return_value="window"):
                 self.run_node(previous=prior, history_frames=22, continuation_mode="audio_only", references=refs)
             self.assertEqual(render.call_args.kwargs["more_guides"], [clips[1], clips[2]])
+            self.assertEqual(render.call_args.kwargs["video_megapixels"], .001)
             self.assertFalse(render.call_args.kwargs["include_guide_audio"])
             self.assertTrue(render.call_args.kwargs["audio_mode"].startswith("forced:0ms-"))
 

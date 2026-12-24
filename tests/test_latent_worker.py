@@ -467,6 +467,20 @@ class TelaLatentTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "v0.5.1.*Update Tela"):
             worker.populate_media(worker.Inputs(), 2, guides[0], 24, first, 44100, None, 0, more_guides=more)
 
+    def test_guide_area_reaches_every_guide(self):
+        worker = latent_worker
+        guide = np.zeros((5, 32, 64, 3), dtype=np.uint8)
+        for abi, input_type in ((4, worker.InputsV4), (5, worker.InputsV5)):
+            for more in ((), ((guide, None, 0), (guide, None, 0))):
+                for settings, expected in (({}, 0), ({"guide_megapixels": .46}, .46)):
+                    with self.subTest(abi=abi, guides=1 + len(more), settings=settings):
+                        inputs = input_type()
+                        worker.populate_media(inputs, abi, guide, 24, None, 0, None, 0, more_guides=more, **settings)
+                        self.assertEqual([inputs.guides[i].megapixels for i in range(inputs.guide_count)],
+                                         [expected] * (1 + len(more)))
+        with self.assertRaisesRegex(ValueError, "Video Megapixels.*v0.5.1.*Update Tela"):
+            worker.populate_media(worker.Inputs(), 2, guide, 24, None, 0, None, 0, guide_megapixels=.46)
+
     def test_preview_loads_cuda_runtime_bundled_with_tela(self):
         from unittest.mock import patch
 

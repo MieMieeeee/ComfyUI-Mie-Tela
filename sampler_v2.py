@@ -756,15 +756,24 @@ class TelaRef2VAReferencesV2(TelaRef2VAReferences):
             tooltip="More guide videos, numbered after the first one in socket order. "
                     "Connect a VIDEO or an IMAGE frame batch at 24 fps.",
         ))
+        schema.inputs.append(io.Float.Input(
+            "video_megapixels", display_name="Video Megapixels (0 = Default)", default=0.0, min=0.0, max=16.0,
+            step=0.01, optional=True, socketless=True, advanced=True,
+            tooltip="Pixel area at which the model reads every guide video. 1 is 1024 x 1024 pixels. More area "
+                    "is more work. 0 keeps the default, 0.23 in the first pass. A second pass only shrinks "
+                    "videos to this area.",
+        ))
         return schema
 
     @classmethod
-    def execute(cls, video_audio="Ignore", lock_start_s=0.0, lock_end_s=0.0, **references):
+    def execute(cls, video_audio="Ignore", lock_start_s=0.0, lock_end_s=0.0, video_megapixels=0.0, **references):
         if video_audio not in ("Ignore", "Include"):
             raise ValueError("Video Audio must be Ignore or Include.")
         settings = picture_settings(references)
         if settings:
             references["picture_settings"] = settings
+        if video_megapixels:
+            references["video_megapixels"] = video_megapixels
         return super().execute(include_guide_audio=video_audio == "Include",
                                **audio_lock_references(lock_start_s, lock_end_s), **references)
 

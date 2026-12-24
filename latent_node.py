@@ -113,6 +113,18 @@ def decode_guide(video, frames, *, sound=True, whole_sound=False):
     return start
 
 
+def shrink_guide(frames, megapixels):
+    """Shrink a guide to the size that Tela gives it in the first pass. Never enlarge it."""
+    height, width = frames.shape[1:3]
+    scale = (megapixels * 1024 * 1024 / (width * height)) ** .5
+    size = [max(16, round(edge * scale / 16) * 16) for edge in (height, width)]
+    if size[0] * size[1] >= height * width:
+        return frames
+    # In batches, because a second full-size copy of a long clip can take GBs.
+    return torch.cat([torch.nn.functional.interpolate(batch[..., :3].movedim(-1, 1), size, mode="area").movedim(1, -1)
+                      for batch in frames.split(16)])
+
+
 def h3_frame_picks(components, frames):
     """Choose the frames of a clip at 24 fps, at most as many as the output has."""
     picks = reference_frame_indices(len(components.images), float(components.frame_rate))
@@ -120,9 +132,12 @@ def h3_frame_picks(components, frames):
     return picks[:frames]
 
 
-def video_at_h3_fps(components, frames):
+def video_at_h3_fps(components, frames, megapixels=0.0):
     picks = h3_frame_picks(components, frames)
-    return components.images[:len(picks)] if components.frame_rate == H3_FPS else components.images[picks]
+    images = components.images[:picks[-1] + 1]
+    if megapixels:
+        images = shrink_guide(images, megapixels)
+    return images if components.frame_rate == H3_FPS else images[picks]
 
 
 def save_guide(video, path, frames, *, sound=True):
@@ -197,8 +212,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     images, reference_video, reference_audio, first=None, last=None, *, preview=False,
                     video_shift=12.0, audio_mode="generate", text_encoder="auto", video_vae="auto", audio_vae="auto",
                     vae_tileshare=False, force_single_pass=False, spark=None, explicit_schedule=False,
-                    audio_shift=AUDIO_SHIFT, audio_refs=(), more_guides=(), live_preview=False, preview_settings=None,
-                    window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
+                    audio_shift=AUDIO_SHIFT, audio_refs=(), more_guides=(), video_megapixels=0.0, live_preview=False,
+                    preview_settings=None, window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
                     cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None, extend=None,
                     picture_megapixels=(), prompt_refs=(), controlnet=None):
@@ -252,6 +267,8 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             guide = work / "guide.npy"
             soundtrack = save_guide(reference_video, guide, frames, sound=include_guide_audio)
             media.update(guide=str(guide), guide_fps=H3_FPS)
+            if video_megapixels:
+                media["guide_megapixels"] = video_megapixels
             if include_guide_audio:
                 guide_audio = soundtrack
         for key, audio in (("guide_sound", guide_audio), ("sound", reference_audio)):

@@ -169,7 +169,7 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
 
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
                       text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=(),
-                      include_guide_audio=None, plato_key=None, more_guides=()):
+                      include_guide_audio=None, plato_key=None, more_guides=(), video_megapixels=0.0):
     (conditioner,) = require_h3("comfy_extras.nodes_minimax_h3",
                                 "MiniMaxH3ImageToVideo" if mode == "FL2VA" else "MiniMaxH3ReferenceToVideo")
     if not hasattr(comfy.sd.CLIPType, "MINIMAX"):
@@ -195,9 +195,10 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
     videos, soundtracks = {}, {}
     for i, video in enumerate((guide, *more_guides) if guide is not None else ()):
         components = decode_guide(video, frames, sound=include_guide_audio, whole_sound=True)
-        videos[f"ref_video_{i}"] = video_at_h3_fps(components, frames)
+        videos[f"ref_video_{i}"] = video_at_h3_fps(components, frames, video_megapixels)
         if include_guide_audio and components.audio is not None:
             soundtracks[f"ref_video_audio_{i}"] = components.audio
+        del components  # Frees the source frames of a shrunk guide before the next one is decoded.
     vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or videos else None
     reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtracks else None
     conditions = conditioner.execute(
@@ -543,7 +544,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               text_encoder=None, video_vae=None, audio_vae=None, *, allow_auto_vae=False, vae_tileshare=False,
               force_single_pass=False, sigmas=None, sampler_override=None, attention_mode="default", scheduler="default",
               audio_shift=AUDIO_SHIFT, custom_vram_budget="", live_preview=False, additional_reference_audio=None,
-              additional_reference_videos=None,
+              additional_reference_videos=None, video_megapixels=0.0,
               preview_interval=PREVIEW_DEFAULTS["interval"], preview_size=PREVIEW_DEFAULTS["size"],
               preview_frames=PREVIEW_DEFAULTS["frames"], preview_fps=PREVIEW_DEFAULTS["fps"],
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
@@ -754,7 +755,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             explicit_schedule=explicit_schedule, audio_shift=audio_shift, live_preview=live_preview,
             preview_settings={"interval": preview_interval, "size": preview_size, "frames": preview_frames,
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
-            more_guides=more_guides,
+            more_guides=more_guides, video_megapixels=video_megapixels,
             audio_refs=audio_references if separate_clips else (),
             # Legacy graphs leave soundtrack selection to the original ABI-specific worker.
             include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_input is None),
@@ -784,6 +785,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                                        reference_video, reference_audio,
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
                                        vae_cache=vae_cache, audio_references=audio_references, more_guides=more_guides,
+                                       video_megapixels=video_megapixels,
                                        include_guide_audio=include_guide_audio, plato_key=plato_key)
     if prompt_refs:
         # As in Tela, only the text encoder sees these pictures. ComfyUI writes one block per picture, pictures first.

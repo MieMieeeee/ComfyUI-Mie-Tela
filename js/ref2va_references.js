@@ -120,10 +120,18 @@ function presentReferences(node) {
     }
     videoSlots.sort((a, b) => a.index - b.index);
     let nextVideo = 1;
-    const hasVideo = videoSlots.some(({ input }) => input.link != null);
+    // A subgraph can take the whole group of sockets. Its videos are not known here, so they count as connected.
+    const group = node.inputs?.some(input => input.name === "additional_reference_videos" && input.link != null);
+    const hasVideo = group || videoSlots.some(({ input }) => input.link != null);
     for (const { input, index } of videoSlots) {
         if (index > 0) input.hidden = !hasVideo;
         input.label = input.link == null ? "Add Reference Video" : "Video " + nextVideo++;
+    }
+    // One area for all videos. While hidden, the widget keeps its value and its place in the saved workflow.
+    const area = node.widgets?.find(widget => widget.name === "video_megapixels");
+    if (area && area.hidden !== !hasVideo) {
+        area.hidden = !hasVideo;
+        node.setSize([node.size[0], Math.max(node.size[1], node.computeSize()[1])]);
     }
     node.setDirtyCanvas?.(true, true);
 }
