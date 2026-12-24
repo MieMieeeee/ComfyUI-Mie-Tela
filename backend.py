@@ -24,6 +24,7 @@ from .install import approved_runtime_releases, load_runtime_release, managed_ru
 from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
 from .lora_modes import lora_arguments
 from .media_tools import media_env, media_status
+from .worker_job import attach_windows_job
 
 
 logger = logging.getLogger(__name__)
@@ -771,7 +772,14 @@ def run_output_process(
             command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
             env=env, cwd=cwd, **popen_kwargs,
         )
+        job_close = None
         try:
+            try:
+                # Without the job a render keeps running, hidden, after ComfyUI is closed.
+                job_close = attach_windows_job(process)
+            except OSError as error:
+                # Windows also refuses a process that has already ended.
+                logger.debug("[Mie-Tela] Could not bind the Tela process to ComfyUI: %s", error)
             while process.poll() is None:
                 check_interrupted()
                 last_reported = _read_progress(progress_file, last_reported, on_progress)
@@ -783,8 +791,12 @@ def run_output_process(
             last_reported = _read_progress(progress_file, last_reported, on_progress)
             _read_live_preview(preview_file, last_sequence, last_reported, on_progress, on_media)
         finally:
-            if process.poll() is None:
-                _terminate_process_tree(process)
+            try:
+                if process.poll() is None:
+                    _terminate_process_tree(process)
+            finally:
+                if job_close:
+                    job_close()
 
     _emit_tela_summary(log_path)
     if process.returncode or not output.is_file() or not output.stat().st_size:

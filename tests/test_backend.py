@@ -1,10 +1,13 @@
 from base64 import b64encode
+from contextlib import nullcontext
 from io import BytesIO
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -439,6 +442,85 @@ class OutputProcessTest(unittest.TestCase):
             self.assertIn("dit_stream resident=22/50", joined)
             self.assertIn(f"WARNING:{backend.logger.name}:[Mie-Tela] [tela:perf:warn] text_evictions=1", joined)
             self.assertNotIn("unrelated verbose line", joined)
+
+    def test_job_is_released_once_after_every_kind_of_end(self):
+        done = "import pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(b'ok')"
+        for name, script, checks, error in (
+            ("success", done, None, None),
+            ("failed render", "import sys; sys.exit(3)", None, RuntimeError),
+            ("cancelled", "import time; time.sleep(60)", [None, InterruptedError("cancelled")], InterruptedError),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+                output = pathlib.Path(directory) / "result.bin"
+                jobs, ended = [], []
+
+                def attach(process):
+                    jobs.append(process)
+                    return lambda: ended.append(process.poll())
+
+                with patch.object(backend, "attach_windows_job", side_effect=attach):
+                    with self.assertRaises(error) if error else nullcontext():
+                        backend.run_output_process([sys.executable, "-c", script, str(output)], output,
+                                                   Mock(side_effect=checks), "a test output")
+                self.assertEqual(len(jobs), 1)
+                self.assertEqual(ended, [jobs[0].returncode])
+                self.assertIsNotNone(ended[0])
+
+    def test_job_is_released_when_ending_the_process_tree_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "result.bin"
+
+            def fail(process):
+                process.kill()
+                process.wait()
+                raise OSError("taskkill is missing")
+
+            with (patch.object(backend, "attach_windows_job") as attach,
+                  patch.object(backend, "_terminate_process_tree", side_effect=fail),
+                  self.assertRaisesRegex(OSError, "taskkill")):
+                backend.run_output_process([sys.executable, "-c", "import time; time.sleep(60)"], output,
+                                           Mock(side_effect=[None, InterruptedError]), "a test output")
+            attach.return_value.assert_called_once_with()
+
+    def test_job_that_cannot_be_attached_does_not_fail_the_render(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "result.bin"
+            script = "import pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(b'ok')"
+            with patch.object(backend, "attach_windows_job", side_effect=PermissionError("already ended")) as attach:
+                backend.run_output_process([sys.executable, "-c", script, str(output)], output, lambda: None,
+                                           "a test output")
+            attach.assert_called_once()
+            self.assertEqual(output.read_bytes(), b"ok")
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows job objects")
+    def test_process_ends_when_its_parent_is_killed(self):
+        import _winapi
+
+        parent = (
+            "import importlib, pathlib, sys, types; "
+            "package = types.ModuleType('plugin'); package.__path__ = [sys.argv[1]]; sys.modules['plugin'] = package; "
+            "importlib.import_module('plugin.backend').run_output_process("
+            "[sys.executable, '-c', sys.argv[2]], pathlib.Path('result.bin'), lambda: None, 'a test output')"
+        )
+        child = "import os, pathlib, time; pathlib.Path('pid').write_text(str(os.getpid())); time.sleep(60)"
+        with tempfile.TemporaryDirectory() as directory:
+            pid = pathlib.Path(directory) / "pid"
+            with subprocess.Popen([sys.executable, "-c", parent, str(pathlib.Path(backend.__file__).parent), child],
+                                  cwd=directory) as process:
+                try:
+                    deadline = time.monotonic() + 30
+                    while not (pid.is_file() and pid.stat().st_size) and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    handle = _winapi.OpenProcess(_winapi.PROCESS_ALL_ACCESS, False, int(pid.read_text()))
+                finally:
+                    process.kill()
+            try:
+                self.assertEqual(_winapi.WaitForSingleObject(handle, 10_000), _winapi.WAIT_OBJECT_0)
+            finally:
+                if _winapi.WaitForSingleObject(handle, 0) != _winapi.WAIT_OBJECT_0:
+                    _winapi.TerminateProcess(handle, 1)
+                    _winapi.WaitForSingleObject(handle, 10_000)
+                _winapi.CloseHandle(handle)
 
 
 class VramHandoffTest(unittest.TestCase):

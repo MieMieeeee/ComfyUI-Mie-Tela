@@ -35,6 +35,7 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 - **Cancel keeps the resident worker.** With **Model Residency** at Automatic and Tela v0.5.22 or newer, Cancel now asks Tela to stop instead of closing the worker, so the next sample does not load the models again. When the whole model fits in VRAM, the progress bar and Live Preview now follow every step. See [Model residency](#model-residency).
 - **A replaced model file takes effect.** If you overwrite the selected checkpoint, LoRA, VAE or text encoder with a new file of the same name, the resident worker restarts before the next job. Until now it could keep using the old weights. On a GPU only a LoRA has been replaced.
+- **Tela jobs end with ComfyUI on Windows.** If ComfyUI is closed or crashes during a Tela job, the Tela process in the background now ends too. Before, it kept rendering without a window. This covers Ideogram, Viggle, RefVSR, the upscalers, Create RefMod and every render that starts its own process. The resident worker already worked this way. Nothing changes on Linux. On a GPU it has run only with Tela Render.
 
 ### Changes in 0.26.1 · FaceFix with automatic masks and portrait guidance
 
