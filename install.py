@@ -55,7 +55,7 @@ COPY_PENDING = ".mie-copy-pending"
 _FEATURES_0520 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
                             "ram_budget", "gpu_limit", "audio_lock", "spark_reblock_reuse", "prompt_refs", "controlnet"})
 # extend: --extend first shipped in v0.5.21, which is not an approved release.
-_FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_preview", "extend", "cancel"}
+_FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_preview", "extend", "cancel", "metadata"}
 _FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
 _FEATURES_0525 = _FEATURES_0524 | {"strict_fastpath", "hf_cache"}
 _FEATURES_0526 = _FEATURES_0525 | {"latent_refine_modifiers", "progress_pass"}

@@ -55,10 +55,13 @@ def install_comfy_stubs():
     comfy.utils = types.ModuleType("comfy.utils")
     comfy.utils.ProgressBar = lambda total: types.SimpleNamespace(update=lambda count: None)
     comfy.samplers = types.SimpleNamespace(SCHEDULER_NAMES=["simple", "karras"])
+    comfy.cli_args = types.ModuleType("comfy.cli_args")
+    comfy.cli_args.args = types.SimpleNamespace(disable_metadata=False)
     sys.modules.setdefault("comfy", comfy)
     sys.modules.setdefault("comfy.model_management", model_management)
     sys.modules.setdefault("comfy.sd", comfy.sd)
     sys.modules.setdefault("comfy.utils", comfy.utils)
+    sys.modules.setdefault("comfy.cli_args", comfy.cli_args)
 
     class ExecutionBlocker:
         def __init__(self, message):

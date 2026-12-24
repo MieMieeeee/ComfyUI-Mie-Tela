@@ -38,6 +38,7 @@
 - **Windows 上，Tela 任务随 ComfyUI 一起结束。** Tela 任务运行中关闭 ComfyUI，或 ComfyUI 崩溃时，后台的 Tela 进程现在会一起退出。以前它会在没有窗口的情况下继续渲染。适用于 Ideogram、Viggle、RefVSR、放大节点、Create RefMod，以及所有单独启动进程的渲染。常驻进程原本就是如此。Linux 上没有变化。GPU 上只用 Tela Render 实跑过。
 - **二次采样和续接显示进度。** 使用 `input latent` 的采样器和续接的分段现在会在进度条上显示 Tela 的采样进度，以前渲染期间进度条一直为空。需要 Tela v0.5.19 或更新版本。
 - **菜单里可选 Tela 的全部采样器。** V2 采样器和 **Tela Segment Sampler** 新增 `res_multistep`、`dpmpp_2m`、`res_2s`、`er_sde`、`euler_ancestral`、`dpmpp_2m_sde` 和 `dpmpp_3m_sde`，一采和二采都能用。在这些节点上选 `res_multistep` 不用再接 **KSamplerSelect**。见[采样设置](#采样设置)。
+- **`--disable-metadata` 对 Tela 的视频也生效。** 用这个参数启动 ComfyUI 后，Tela Render、Viggle、RefVSR Video 和视频放大节点输出的视频不再包含提示词、设置和模型文件的路径。不加该参数时没有变化。GPU 上只用 Tela Render 实跑过。见[视频文件中的提示词与路径](#更多模型与独立超分)。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -410,6 +411,8 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 - FastH3 使用 `fasth3_omniref_8step_pruned_int8_convrot.safetensors`。[Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) 使用 `viggle_remake_swap_pruned_int8_convrot` 或 `viggle_remake_edit_pruned_int8_convrot`。主模型放在 `diffusion_models/MiniMax-H3`，复用 H3 的 32B 编码器与视频、音频 VAE。Edit 默认使用官方六步时间表，可在 Tela Viggle Options 接入 `SIGMAS` 覆盖默认调度。
 
 **超分设置**　切换 family 时请同时选择匹配的主模型、解码器和倍率。支持从 upscale_models、diffusion_models、vae 与 SEEDVR2 选取对应文件。空白字段省略，0 会传给 Tela。SeedVR2 的 batch 和 tile 填 0 表示自动，color_fix 选 off 关闭校色。RelayVSR 的 detail 可以为 0。视频节点按整段调用，未裁切的文件直接传入，来自组件的帧和音频会写入临时文件。视频文件直传时，Tela 0.5.22 可能重编码音频，改变变帧率素材的帧数和时长。经 Create Video 组装时，组件只提供一个帧率，无法还原原片的逐帧时间戳。即使是恒帧率视频，也建议在需要精确对齐时核对输出音轨的起止时间。H3 的 M+N 原生放大仍在采样过程中执行。
+
+**视频文件中的提示词与路径**　Tela 会把提示词、设置和模型文件的完整路径写进 Tela Render、Viggle、RefVSR Video 和视频放大节点输出的视频，Save Video 保存时会保留这些文字。Tela v0.5.20 及更早版本不会写入。启动 ComfyUI 时加上 `--disable-metadata` 即可不写入。此时 ComfyUI 保存的图片和视频中也不再包含工作流，以后无法从这些文件载入工作流。
 
 ### 功能与版本支持
 

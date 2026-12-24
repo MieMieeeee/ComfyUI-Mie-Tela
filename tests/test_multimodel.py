@@ -1,6 +1,7 @@
 from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -368,3 +369,29 @@ class FamilyTests(unittest.TestCase):
                 media.run_cli(self.task, [], "out.mp4")
             self.assertFalse((self.task / "out.mp4").exists())
             self.assertEqual(proc.call_count, 1)
+
+    def test_disable_metadata_adds_only_the_tela_switch(self):
+        tela = self.task / "tela"
+        tela.touch()
+        build = ["-i", "in.mp4", "--upscaler", "relay", "--spectral", "off"]
+        comfy = lambda **flags: SimpleNamespace(args=SimpleNamespace(**flags))
+        for cli_args, version, switch, looked_up in (
+            (comfy(disable_metadata=False), "0.5.25", [], False),
+            (comfy(), "0.5.25", [], False),
+            (None, "0.5.25", [], False),  # An import of this module fails.
+            (comfy(disable_metadata=True), "0.5.26", ["--metadata", "none"], True),
+            (comfy(disable_metadata=True), "0.5.25", ["--metadata", "none"], True),
+            (comfy(disable_metadata=True), "0.5.22", ["--metadata", "none"], True),
+            # These versions stop at an unknown option. They write no metadata.
+            (comfy(disable_metadata=True), "0.5.20", [], True),
+        ):
+            with (self.subTest(cli_args=cli_args, version=version),
+                  patch.dict(sys.modules, {"comfy.cli_args": cli_args}),
+                  patch.object(media, "find_executable", return_value=tela),
+                  patch.object(media, "prepare_vram_for_subprocess"),
+                  patch.object(media, "tela_subprocess_env"),
+                  patch.object(backend, "manual_runtime_identity", return_value=(version, 5)) as identity,
+                  patch.object(media, "run_output_process") as proc):
+                media.run_cli(self.task, build, "out.mp4")
+                self.assertEqual(proc.call_args.args[0], [str(tela), "render", *switch, *build, "-o", "out.mp4"])
+                self.assertEqual(identity.called, looked_up)

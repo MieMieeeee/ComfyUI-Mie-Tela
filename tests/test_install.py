@@ -103,6 +103,9 @@ class RuntimeInstallTest(unittest.TestCase):
         # Older versions still close the worker on Cancel.
         self.assertIn("cancel", previous)
         self.assertNotIn("cancel", install.runtime_features("0.5.20", 5))
+        # --metadata first shipped in v0.5.21, which is not an approved release.
+        self.assertIn("metadata", previous)
+        self.assertNotIn("metadata", install.runtime_features("0.5.20", 5))
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})
         self.assertEqual(install.runtime_features("0.5.25", 5),
                          install.runtime_features("0.5.24", 5) | {"strict_fastpath", "hf_cache"})

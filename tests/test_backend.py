@@ -326,6 +326,16 @@ class RenderCommandTest(unittest.TestCase):
         self.assertIn("@" + str(pathlib.Path("F:/Some Job/prompt.txt")), command)
         self.assertIn(str(pathlib.Path("F:/H3/turbo.safetensors")) + ":1:branch", command)
 
+    def test_disable_metadata_adds_only_the_tela_switch(self):
+        executable = pathlib.Path(backend.__file__)
+        plain = self.command(executable=executable)
+        self.assertEqual(plain[:3], [str(executable), "render", "--checkpoint"])
+        comfy = Mock(args=Mock(disable_metadata=True))
+        for version, switch in (("0.5.25", ["--metadata", "none"]), ("0.5.20", [])):
+            with (self.subTest(version), patch.dict(sys.modules, {"comfy.cli_args": comfy}),
+                  patch.object(backend, "manual_runtime_identity", return_value=(version, 5))):
+                self.assertEqual(self.command(executable=executable), [*plain[:2], *switch, *plain[2:]])
+
     def test_ref2va_passes_reference_image_and_rejects_last_frame(self):
         command = self.command(mode="Ref2VA", last_frame=None)
         self.assertEqual(command[command.index("--ref") + 1], str(pathlib.Path("F:/Some Job/first.png")))

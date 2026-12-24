@@ -38,6 +38,7 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **Tela jobs end with ComfyUI on Windows.** If ComfyUI is closed or crashes during a Tela job, the Tela process in the background now ends too. Before, it kept rendering without a window. This covers Ideogram, Viggle, RefVSR, the upscalers, Create RefMod and every render that starts its own process. The resident worker already worked this way. Nothing changes on Linux. On a GPU it has run only with Tela Render.
 - **Progress for second passes and continued segments.** Samplers with `input latent` and continued segments now show Tela's steps in the progress bar. Until now the bar stayed empty during these renders. Requires Tela v0.5.19 or newer.
 - **Every Tela sampler in the menu.** The V2 samplers and **Tela Segment Sampler** now also list `res_multistep`, `dpmpp_2m`, `res_2s`, `er_sde`, `euler_ancestral`, `dpmpp_2m_sde` and `dpmpp_3m_sde`, for the first pass and for refinement. `res_multistep` no longer needs **KSamplerSelect** there. See [Sampling settings](#sampling-settings).
+- **`--disable-metadata` now covers Tela's videos.** When ComfyUI runs with this option, videos from Tela Render, Viggle, RefVSR Video and the video upscaler no longer contain the prompt, the settings and the paths of your model files. Without the option nothing changes. On a GPU it has run only with Tela Render. See [Prompts and paths in video files](#more-models-and-standalone-upscaling).
 
 ### Changes in 0.26.1 · FaceFix with automatic masks and portrait guidance
 
@@ -410,6 +411,8 @@ These examples default to **Tela v0.5.25**. Restart ComfyUI after upgrading the 
 - FastH3 uses `fasth3_omniref_8step_pruned_int8_convrot.safetensors`. [Viggle Remake](https://huggingface.co/Viggle/Viggle-Remake/tree/main/int8) uses `viggle_remake_swap_pruned_int8_convrot` or `viggle_remake_edit_pruned_int8_convrot`. Put these in `diffusion_models/MiniMax-H3` and reuse the H3 32B encoder and video and audio VAEs. Edit uses the official six-step schedule unless you connect `SIGMAS` to Tela Viggle Options.
 
 **Upscaler settings**　When changing family, select the matching weights, decoder and scale. Pick files from upscale_models, diffusion_models, vae and SEEDVR2. Blank fields are omitted. Zero is explicit. SeedVR2 uses 0 for automatic batch and tile, and off disables color correction. RelayVSR accepts detail 0. The video node sends a whole clip, passing unedited local files directly and writing temporary files for components. With direct file input, Tela 0.5.22 may re-encode audio and change frame counts and duration on variable-frame-rate clips. Create Video supplies a single frame rate, so it cannot restore the original per-frame timestamps. For precise sync, check audio start and end times even on constant-frame-rate clips. Native H3 M+N upscaling still runs during sampling.
+
+**Prompts and paths in video files**　Tela writes the prompt, the settings and the full paths of your model files into every video from Tela Render, Viggle, RefVSR Video and the video upscaler. Save Video keeps this text. Tela v0.5.20 and older never write it. Start ComfyUI with `--disable-metadata` to leave it out. ComfyUI then also saves no workflow in your images and videos, so you cannot load it from these files later.
 
 ### Capability matrix
 

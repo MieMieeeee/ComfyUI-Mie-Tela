@@ -462,6 +462,17 @@ def executable_features(executable):
     return runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size))
 
 
+def metadata_arguments(executable):
+    """Follow ComfyUI's --disable-metadata: tela render otherwise writes prompt and model paths into its files."""
+    try:
+        from comfy.cli_args import args
+    except ImportError:
+        return []
+    if not getattr(args, "disable_metadata", False) or "metadata" not in executable_features(executable):
+        return []
+    return ["--metadata", "none"]
+
+
 def spectral_wire_options(options, executable):
     """Keep saved fixed schedules usable with both the old and new parsers."""
     value = (options or {}).get("spectral", "")
@@ -666,7 +677,7 @@ def render_command(
         raise ValueError("Forced audio requires a reference audio clip or a guide video with sound.")
 
     command = [
-        str(executable), "render",
+        str(executable), "render", *metadata_arguments(executable),
         "--checkpoint", str(weights.checkpoint),
         "--text-encoder", str(weights.text_encoder),
         "--video-vae", str(weights.video_vae),
