@@ -91,9 +91,31 @@ class SegmentTest(unittest.TestCase):
                                      kw["preserved_audio"] or self.track, None, av)
 
     def test_contract(self):
+        # H3 Engine and saved workflows depend on this. New inputs stay optional and go to the end.
         schema = segment.TelaSegmentSamplerV1.define_schema()
         self.assertEqual(schema.node_id, "MieTelaSegmentSamplerV1")
-        self.assertEqual([p["id"] for p in schema.outputs], ["video_latent", "audio", "av_latent", "render_calls"])
+        # ComfyUI reports a display name in place of the ID, and H3 Engine reads that field.
+        self.assertEqual([(p.get("display_name") or p.id, p.io_type) for p in schema.outputs], [
+            ("video_latent", "LATENT"), ("audio", "AUDIO"), ("av_latent", "LATENT"), ("render_calls", "INT")])
+        required = [("model", "MIE_TELA_MODEL"), ("mode", "COMBO"), ("prompt", "STRING"), ("samples", "LATENT"),
+                    ("start_from", "COMBO"), ("sampler", "COMBO"), ("steps", "INT"), ("denoise", "FLOAT"),
+                    ("seed", "INT")]
+        released = required + [
+            ("references", "MIE_TELA_FL2VA_REFERENCES,MIE_TELA_REF2VA_REFERENCES"), ("options", "MIE_TELA_OPTIONS"),
+            ("previous", "LATENT"), ("history_frames", "INT"), ("original_audio", "AUDIO"),
+            ("continuation_model", "MIE_TELA_MODEL"), ("scheduler", "COMBO"), ("video_shift", "FLOAT"),
+            ("audio_shift", "FLOAT"), ("sigmas", "SIGMAS"), ("sampler_override", "SAMPLER"),
+            ("continuation_mode", "COMBO"), ("drift_control", "COMBO"), ("anchor_latent", "LATENT"),
+            ("anchor_strength", "FLOAT")]
+        self.assertEqual([(p.id, p.io_type) for p in schema.inputs][:len(released)], released)
+        self.assertEqual([p.id for p in schema.inputs if not p.get("optional")], [name for name, _ in required])
+        options = {p.id: p["options"] for p in schema.inputs if p.io_type == "COMBO"}
+        for name, choices in (("mode", {"Ref2VA", "FL2VA"}), ("start_from", {"empty latent", "input latent"}),
+                              ("sampler", {"pika_6", "euler", "lcm", "piflow"}),
+                              ("scheduler", {"default", "simple", "karras"}),
+                              ("continuation_mode", {"video_only", "audio_video", "audio_only"}),
+                              ("drift_control", {"off", "dynamic", "dynamic_anchor", "anchor"})):
+            self.assertLessEqual(choices, set(options[name]), name)
         self.assertFalse({"plan", "scene_id", "asset_collection", "scene_references"} &
                          {p["id"] for p in schema.inputs})
 
@@ -180,9 +202,8 @@ class SegmentTest(unittest.TestCase):
                     sample.assert_not_called()
 
     def test_drift_defaults_and_preflight(self):
-        controls = segment.TelaSegmentSamplerV1.define_schema().inputs
-        self.assertEqual([c["id"] for c in controls[-3:]], ["drift_control", "anchor_latent", "anchor_strength"])
-        self.assertEqual(controls[-3]["default"], "off")
+        controls = {p.id: p for p in segment.TelaSegmentSamplerV1.define_schema().inputs}
+        self.assertEqual(controls["drift_control"]["default"], "off")
         args = dict(previous=latent(2), history_frames=22, drift_control="dynamic")
         with patch.object(segment, "sample_h3") as sample:
             for bad in (dict(sampler="lcm"), dict(steps=1), dict(previous=None, history_frames=0),

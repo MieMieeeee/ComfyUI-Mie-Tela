@@ -75,19 +75,31 @@ def install_comfy_stubs():
     server.PromptServer = types.SimpleNamespace(instance=None)
     sys.modules.setdefault("server", server)
 
-    class _Input(dict):
+    class _Slot(dict):
+        # An attribute, so that comparisons with plain dictionaries keep working.
+        io_type = ""
+
         @property
         def id(self):
             return self["id"]
 
     class _Port:
+        io_type = ""
+
         @classmethod
         def Input(cls, name, **kwargs):
-            return _Input(id=name, **kwargs)
+            slot = _Slot(id=name, **kwargs)
+            slot.io_type = cls.io_type or ",".join(kind.io_type for kind in kwargs.get("types", ()))
+            return slot
 
         @classmethod
         def Output(cls, name="", **kwargs):
-            return {"id": name, **kwargs}
+            slot = _Slot(id=name, **kwargs)
+            slot.io_type = cls.io_type
+            return slot
+
+    def port(io_type):
+        return type("Port", (_Port,), {"io_type": io_type})
 
     class _DynamicCombo(_Port):
         @staticmethod
@@ -133,24 +145,24 @@ def install_comfy_stubs():
         ComfyNode=ComfyNode,
         Schema=Schema,
         NodeOutput=NodeOutput,
-        Custom=lambda name: _Port,
-        Combo=_Port,
+        Custom=port,
+        Combo=port("COMBO"),
         DynamicCombo=_DynamicCombo,
         NumberDisplay=types.SimpleNamespace(slider="slider"),
-        Float=_Port,
-        Int=_Port,
-        String=_Port,
-        Boolean=_Port,
-        Image=_Port,
-        Mask=_Port,
-        Video=_Port,
-        Audio=_Port,
-        Latent=_Port,
-        LatentUpscaleModel=_Port,
-        Vae=_Port,
-        Sampler=_Port,
-        Sigmas=_Port,
-        Conditioning=_Port,
+        Float=port("FLOAT"),
+        Int=port("INT"),
+        String=port("STRING"),
+        Boolean=port("BOOLEAN"),
+        Image=port("IMAGE"),
+        Mask=port("MASK"),
+        Video=port("VIDEO"),
+        Audio=port("AUDIO"),
+        Latent=port("LATENT"),
+        LatentUpscaleModel=port("LATENT_UPSCALE_MODEL"),
+        Vae=port("VAE"),
+        Sampler=port("SAMPLER"),
+        Sigmas=port("SIGMAS"),
+        Conditioning=port("CONDITIONING"),
         MultiType=_Port,
         Autogrow=_Autogrow,
         Hidden=types.SimpleNamespace(prompt="prompt", unique_id="unique_id", extra_pnginfo="extra_pnginfo"),
