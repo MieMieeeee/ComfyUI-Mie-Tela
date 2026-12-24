@@ -95,7 +95,7 @@ def host_memory_options(preload_codecs, ram_budget, strict_fastpath="default"):
 
 
 def ordered_reference_audio(original, additional):
-    clips = (original, *((additional or {}).get(f"audio_{i}") for i in range(2)))
+    clips = (original, *ordered_reference_pictures(additional))
     return tuple(clip for clip in clips if clip is not None)
 
 
@@ -226,11 +226,11 @@ def model_weight_inputs(*, show_model_types=False):
     ]
 
 
-def additional_reference_audio_input():
+def additional_reference_audio_input(maximum=2):
     return io.Autogrow.Input(
         "additional_reference_audio", optional=True,
-        template=io.Autogrow.TemplatePrefix(input=io.Audio.Input("reference_audio"), prefix="audio_", min=0, max=2),
-        tooltip="Adds up to two independent reference clips on Tela v0.5.8.",
+        template=io.Autogrow.TemplatePrefix(input=io.Audio.Input("reference_audio"), prefix="audio_", min=0, max=maximum),
+        tooltip=f"Adds up to {maximum} independent reference clips on Tela v0.5.8 or newer.",
     )
 
 
@@ -656,11 +656,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     elif host_options:
         logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in option_items(host_options)))
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
-    if len(audio_references) > 1:
-        if start_from != "empty latent" and video_mask is None and not audio_history_steps:
-            raise ValueError("Multiple standalone reference audios require generation or masked continuation.")
-        if source_audio is not None and start_from == "empty latent":
-            raise ValueError("Keep Audio uses one fixed soundtrack. Disconnect it to generate audio from multiple reference clips.")
+    if len(audio_references) > 1 and source_audio is not None and start_from == "empty latent":
+        raise ValueError("Keep Audio uses one fixed soundtrack. Disconnect it to generate audio from multiple reference clips.")
     reference_audio = audio_references[0] if len(audio_references) == 1 else None
     extra = ordered_reference_pictures(reference_images)
     lock_first, lock_last = frame_locks or (None, None)

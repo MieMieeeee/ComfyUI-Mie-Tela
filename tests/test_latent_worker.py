@@ -435,13 +435,15 @@ class TelaLatentTest(unittest.TestCase):
         self.assertEqual(worker.InputsV5.audio_ref_count.offset, 152)
         guide = np.zeros((5, 32, 64, 3), dtype=np.uint8)
         sound = np.ones((200, 2), dtype=np.float32)
-        refs = [(np.full((120, 1), value, dtype=np.float32), 32000) for value in (0.25, 0.5, 0.75)]
-        inputs = worker.InputsV5()
-        worker.populate_media(inputs, 5, guide, 24, sound, 44100, None, 0, refs)
-        self.assertEqual(inputs.guides[0].audio_rate, 44100)
-        self.assertEqual(inputs.guides[0].window_mask, 0)
-        self.assertEqual(inputs.audio_ref_count, 3)
-        self.assertEqual([inputs.audio_refs[i].pcm[0] for i in range(3)], [0.25, 0.5, 0.75])
+        values = [index / 16 for index in range(1, 17)]
+        refs = [(np.full((120, 1), value, dtype=np.float32), 32000) for value in values]
+        for count in (3, 16):
+            inputs = worker.InputsV5()
+            worker.populate_media(inputs, 5, guide, 24, sound, 44100, None, 0, refs[:count])
+            self.assertEqual(inputs.guides[0].audio_rate, 44100)
+            self.assertEqual(inputs.guides[0].window_mask, 0)
+            self.assertEqual(inputs.audio_ref_count, count)
+            self.assertEqual([inputs.audio_refs[i].pcm[0] for i in range(count)], values[:count])
 
     def test_preview_loads_cuda_runtime_bundled_with_tela(self):
         from unittest.mock import patch

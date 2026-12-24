@@ -794,8 +794,9 @@ class SamplerNodeTest(unittest.TestCase):
             self.assertEqual(tuple(encode.call_args.kwargs["audio_references"]), (voice_a, voice_b))
             self.assertTrue(torch.equal(replay.call_args.kwargs["video_mask"].flatten(), latent["noise_mask"]))
             unmasked = {"samples": latent["samples"]}
-            with self.assertRaisesRegex(ValueError, "Multiple standalone"):
-                sampler_node.sample_h3(**(inputs | {"samples": unmasked}))
+            sampler_node.sample_h3(**(inputs | {"samples": unmasked}))
+            self.assertEqual(tuple(encode.call_args.kwargs["audio_references"]), (voice_a, voice_b))
+            self.assertIsNone(replay.call_args.kwargs["video_mask"])
             with self.assertRaisesRegex(ValueError, "Keep Audio"):
                 sampler_node.sample_h3(**(inputs | {"samples": unmasked, "start_from": "empty latent",
                                                    "source_audio": object()}))

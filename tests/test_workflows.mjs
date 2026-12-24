@@ -88,6 +88,10 @@ const app = { registerExtension(ext) { extension = ext; } };
         node.inputs[0].link = null;
         node.onConnectionsChange();
         assert.equal(node.inputs[2].label, prefix + 1);
+        // Connected sockets count by their number, whatever the order of the list.
+        node.inputs = [10, 0, 2].map((i, link) => ({ name: `additional_reference_audio.audio_${i}`, link }));
+        node.onConfigure();
+        assert.deepEqual(node.inputs.map(i => i.label), [prefix + 3, prefix + 1, prefix + 2]);
     }
     // The per-picture controls follow the picture sockets on References V2; Megapixels only for custom.
     class SlotNode {
@@ -395,6 +399,16 @@ for (const file of graphs) {
         assert.equal(socket("source_audio").link, null);
         assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0], /<Audio 1>/);
         assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+Include[\s\S]+English[\s\S]+Include/.test(n.widgets_values[0])));
+    }
+    if (file === "Tela Ref2VA Four Voices V2.json") {
+        const refs = graph.nodes.find(n => n.type === "MieTelaRef2VAReferencesV2");
+        const source = key => nodes.get(graph.links.find(l => l[0] === refs.inputs.find(p => p.name === key).link)[1]);
+        const sockets = ["reference_audio", ...[0, 1, 2].map(i => `additional_reference_audio.audio_${i}`)];
+        assert.deepEqual(sockets.map(key => source(key).widgets_values_named.audio), [1, 2, 3, 4].map(i => `voice-${i}.wav`));
+        assert.deepEqual(refs.widgets_values, Object.values(refs.widgets_values_named));
+        assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0],
+            /<Audio 1>, <Audio 2>, <Audio 3> and <Audio 4>/);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+16[\s\S]+English[\s\S]+16/.test(n.widgets_values[0])));
     }
     if (file === "Tela Create RefMod.json") {
         const find = type => graph.nodes.find(n => n.type === type);

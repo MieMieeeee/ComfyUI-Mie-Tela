@@ -25,6 +25,7 @@ Ref2VAFramePins = io.Custom("MIE_TELA_REF2VA_FRAME_PINS")
 
 CATEGORY = "Mie/Tela"
 SETTINGS = f"{CATEGORY}/Settings"
+MAX_REFERENCE_CLIPS = 16  # Sockets for one kind of clip, as many as Tela takes. Tela checks the count.
 DEFAULT_SAMPLING = dict(start_from="empty latent", sampler="euler", steps=6, denoise=1.0, seed=66, scheduler="default")
 
 
@@ -678,12 +679,14 @@ class TelaJoinH3Segments(io.ComfyNode):
 
 
 class TelaRef2VAReferences(io.ComfyNode):
+    extra_voices = 2
+
     @classmethod
     def define_schema(cls):
         return io.Schema(
             node_id="MieTelaRef2VAReferences", display_name="Tela Ref2VA References 🐑", category=CATEGORY,
             is_deprecated=True,
-            inputs=[*ref2va_inputs(accept_image_batches=True), additional_reference_audio_input(),
+            inputs=[*ref2va_inputs(accept_image_batches=True), additional_reference_audio_input(cls.extra_voices),
                     io.Audio.Input("source_audio", optional=True, display_name="Keep Audio"),
                     *ref2va_frame_inputs(suffix=""), persona_pack_input(),
                     Ref2VAFramePins.Input("frame_pins", optional=True, display_name="Frame Pins",
@@ -724,6 +727,8 @@ def picture_slot_inputs():
 
 
 class TelaRef2VAReferencesV2(TelaRef2VAReferences):
+    extra_voices = MAX_REFERENCE_CLIPS - 1
+
     @classmethod
     def define_schema(cls):
         schema = super().define_schema()

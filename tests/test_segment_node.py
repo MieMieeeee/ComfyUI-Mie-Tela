@@ -420,11 +420,12 @@ class SegmentTest(unittest.TestCase):
               patch.object(sampler, "load_vae", return_value=decoder),
               patch.object(sampler, "refine_latent", side_effect=replay) as refine):
             for mode in ("audio_only", "audio_video", "video_only"):
-                for count in (1, 2, 3):
+                for count in (1, 2, 3, 16):
                     with self.subTest(mode=mode, count=count):
                         clips = [audio() for _ in range(count)]
                         refs = dict(reference_image=torch.ones(1, 32, 64, 3), reference_audio=clips[0],
-                                    additional_reference_audio={f"audio_{i}": x for i, x in enumerate(clips[1:])})
+                                    additional_reference_audio={
+                                        f"audio_{i}": x for i, x in reversed([*enumerate(clips[1:])])})
                         refine.reset_mock()
                         result = self.run_node(previous=latent(7), history_frames=22, continuation_mode=mode,
                                                references=refs)
