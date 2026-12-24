@@ -531,7 +531,8 @@
         "Megapixels",
         0.5,
         960,
-        544
+        544,
+        0
       ],
       "widgets_values_named": {
         "prompt": "Replace the subject in the video with the subject from Picture 1. Retain the motion, camera and setting.",
@@ -542,7 +543,8 @@
         "size_mode": "Megapixels",
         "megapixels": 0.5,
         "width": 960,
-        "height": 544
+        "height": 544,
+        "guide_megapixels": 0
       }
     }
   ],

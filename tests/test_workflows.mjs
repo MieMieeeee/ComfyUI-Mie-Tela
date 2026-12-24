@@ -274,6 +274,43 @@ for (const [type, old, expected] of [
         assert.deepEqual(Object.values(node.widgets_values_named), expected);
     }
 }
+// 0.26.0 saved 9 (V2) and 17 (V1) values. Guide Megapixels is one more at the end. Both load as they are.
+for (const guide of [[], [0], [0.28]]) {
+    const size = ["Custom", .5, 960, 544, ...guide];
+    for (const [type, widgets_values] of [
+        ["ViggleRemakeV2", ["p", "", 22, 42, "fixed", ...size]],
+        ["ViggleRemake", ["m", "te", "v", "a", "swap", "p", "", 22, 42, "fixed", "", "", "auto", ...size]],
+    ]) {
+        const node = { type: "MieTela" + type, widgets_values };
+        const saved = JSON.stringify(node);
+        migration.beforeConfigureGraph({ nodes: [node] });
+        assert.equal(JSON.stringify(node), saved);
+    }
+}
+for (const name of ["MieTelaViggleRemake", "MieTelaViggleRemakeV2"]) {
+    class ViggleNode {
+        size = [460, 470];
+        widgets = [["size", ""], ["size_mode", "Megapixels"], ["megapixels", .5], ["width", 960], ["height", 544],
+                   ["guide_megapixels", 0]].map(([name, value]) => ({ name, value }));
+        computeSize() { return this.size; }
+        setSize(size) { this.size = size; }
+        setDirtyCanvas() {}
+    }
+    migration.beforeRegisterNodeDef(ViggleNode, { name });
+    const node = new ViggleNode();
+    node.onNodeCreated();
+    const [size, mode] = node.widgets;
+    const visible = () => node.widgets.filter(w => !w.hidden).map(w => w.name);
+    for (const [value, shown] of [["Megapixels", ["megapixels"]], ["Match Source", []],
+                                  ["Custom", ["width", "height"]], ["Tela Default", []]]) {
+        mode.value = value;
+        mode.callback(value);
+        assert.deepEqual(visible(), ["size_mode", ...shown, "guide_megapixels"]);
+    }
+    size.value = "320x192";
+    size.callback(size.value);
+    assert.deepEqual(visible(), ["size", "guide_megapixels"]);
+}
 const externalSize = {type: "MieTelaViggleRemakeV2", inputs: [{name: "size", link: 9}],
     widgets_values: ["edit", "320x192", 22, 42, "fixed"]};
 migration.beforeConfigureGraph({definitions: {subgraphs: [{nodes: [externalSize]}]}});
@@ -773,8 +810,9 @@ for (const file of graphs) {
             assert.ok(values.checkpoint.includes("_" + values.task_type + "_"), file);
             const named = node.widgets_values_named;
             assert.equal(named.size_mode, "Megapixels", file);
-            assert.deepEqual(node.widgets_values, [named.prompt, "", 22, 42, "fixed", "Megapixels", 0.5, 960, 544], file);
+            assert.deepEqual(node.widgets_values, [named.prompt, "", 22, 42, "fixed", "Megapixels", 0.5, 960, 544, 0], file);
             assert.deepEqual(node.widgets_values, Object.values(named));
+            assert.equal(Object.keys(named).at(-1), "guide_megapixels", file);
         }
     }
     const canvas = graph.nodes.find(n => n.type === "EmptyMiniMaxH3LatentAV");

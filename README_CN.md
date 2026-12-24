@@ -47,6 +47,7 @@
 - **最多 16 份独立声样。** 在 **Tela Ref2VA References V2** 上，每接一份声样就显示下一个 **Add Reference Audio** 插口，最多接 16 份，提示词按接线顺序用 `<Audio N>` 指代。接多份时，模型不会稳定地按编号把声样分给对应角色。普通的独立二采现在也能接多份声样。V1 节点仍最多 3 份。一采接两份及以上时需要 Tela v0.5.8 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)和示例[四份声样 V2](example_workflows/Tela%20Ref2VA%20Four%20Voices%20V2.json)。
 - **最多 16 段参考视频。** **Tela Ref2VA References V2** 可以在一次渲染里接多段参考视频，例如一段提供人物，一段提供场景。每接一段就显示下一个 **Add Reference Video** 插口，插口标签 **Video 1**、**Video 2** 等对应提示词里的 `<Video N>`。每段视频保留各自的宽高比，**Video Audio** 选 **Include** 时也保留各自的伴音。二采和 **Tela Segment Sampler** 同样使用全部参考视频。一采接两段及以上时需要 Tela v0.5.1 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)和示例[两段参考视频 V2](example_workflows/Tela%20Ref2VA%20Two%20Reference%20Videos%20V2.json)。
 - **设置参考视频的像素面积。** **Tela Ref2VA References V2** 新增 **Video Megapixels**，设定模型读取全部参考视频时的像素面积。面积越大，模型读取的像素越多，计算量也越大。默认为 0，与以前一致，一采按 0.23 读取。设为其他值时，二采也会把较大的参考视频缩小到同样的面积。接入参考视频后，它显示在高级选项里。用于一采时需要 Tela v0.5.1 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)。
+- **Viggle 新增 Guide Megapixels。** 两个 Tela Viggle Remake 节点的高级选项新增一个控件，设置 Tela 读取源视频时的像素面积，输出尺寸不变。默认为 0，与以前一致。此控件尚未在 GPU 上实测。见[Viggle 源视频](#更多模型与独立超分)。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -408,6 +409,8 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | 视频换角或编辑 | [Viggle Swap](example_workflows/Tela%20Viggle%20Remake%20Swap.json) · [Viggle Edit](example_workflows/Tela%20Viggle%20Remake%20Edit.json) | 选择对应的完整模型和任务。先接视频，再接图片。Picture Count 按图片批次展开后的总张数设置。仅钉第二张图时，打开 Pin Picture 2，将 Frame 2 设为 0。示例为 22 帧小样，按素材调整尺寸和帧数。 |
 
 **Viggle 输出尺寸**　Swap 和 Edit 默认使用 `Megapixels`，按输入视频的比例以 0.5 MP 为目标计算尺寸。`Match Source` 将源视频宽高就近对齐到 32 的倍数。`Custom` 可单独设置宽高，步长为 32。旧图的空尺寸对应 `Tela Default`，保留 Tela 的默认行为。旧 API 和外接的 `size` 字符串仍有效。新 API 使用 `size_mode` 搭配 `megapixels` 或 `width`、`height`。
+
+**Viggle 源视频**　Frames 填 0 时，Tela 使用整段视频，按 24 fps 计，并缩短到 17 × n + 5 帧。高级选项里的 `Guide Megapixels` 设置 Tela 读取源视频时的像素面积，填 0 则按输出尺寸读取。面积越小，计算量越小。[上游测试](https://github.com/sfumato-ai/tela/blob/v0.5.25/README.md#8--viggle-remake-character-swap--video-editing)中，输出 0.57 MP、按 0.28 MP 读取时，耗时由 89.0 秒降到 64.5 秒（RTX 3090，90 帧）。插件未复测。
 
 **Viggle 钉帧**　Picture Count 为 0 时不显示钉帧行。按所有图片批次展开后的顺序计数，填到需要钉帧的最后一张图即可。图片编号从 1 开始，视频帧号从 0 开始。
 

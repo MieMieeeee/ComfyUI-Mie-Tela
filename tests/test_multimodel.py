@@ -318,6 +318,47 @@ class FamilyTests(unittest.TestCase):
             self.assertEqual(args[args.index("--pins")+1], "none,0")
             self.assertEqual(args[args.index("--knots")+1] if "--knots" in args else None, expected)
 
+    def test_viggle_guide_megapixels_change_only_their_own_flag(self):
+        shared = ("model", "clip", "vae", "audio", "swap", "video", ["a"], "@text", "0.5mp", 22, 42, "", "", "auto")
+        # The command of 0.26.0.
+        plain = ["--preset", "viggle-remake", "--checkpoint", "model", "--text-encoder", "clip",
+                 "--video-vae", "vae", "--video-vae-decode", "vae", "--audio-vae", "audio",
+                 "--ref", "video", "--ref", "a", "--prompt", "@text", "--seed", "42",
+                 "--frames", "22", "--size", "0.5mp", "--vram-budget", "auto"]
+        self.assertEqual(viggle.viggle_args(*shared), plain)
+        self.assertEqual(viggle.viggle_args(*shared, 0), plain)
+        for value, text in ((0.28, "0.28"), (1, "1"), (-1, "-1")):  # Tela checks the range.
+            args = viggle.viggle_args(*shared, value)
+            at = args.index("--guide-megapixels")
+            self.assertEqual(args[at + 1], text)
+            self.assertEqual(args[:at] + args[at + 2:], plain)
+
+    def test_viggle_guide_megapixels_from_both_nodes(self):
+        size = ["reference_images", "size_mode", "megapixels", "width", "height"]
+        for cls, published in (
+            (viggle.TelaViggleRemake, ["video", "checkpoint", "text_encoder", "video_vae", "audio_vae", "task_type", "prompt",
+                                       "size", "frames", "seed", "pins", "knots", "vram_budget", *size]),
+            (v2.TelaViggleRemakeV2, ["options", "video", "prompt", "size", "frames", "seed", *size]),
+        ):
+            # Saved workflows list widget values by position, so a new control goes last.
+            *old, control = cls.define_schema().inputs
+            self.assertEqual([item.id for item in old], published)
+            self.assertEqual(control.id, "guide_megapixels")
+            self.assertEqual([control[key] for key in ("default", "optional", "socketless", "advanced")], [0, True, True, True])
+        weights = dict(checkpoint="c", text_encoder="te", video_vae="v", audio_vae="a", task_type="swap", pins="", knots="")
+        options = v2.TelaViggleOptions.execute(**weights).args[0]
+        render = dict(video=None, size_mode="Tela Default", frames=0, prompt="swap", seed=42)
+        for name, run_node in (("V1", lambda **new: viggle.TelaViggleRemake.execute(**weights, **render, vram_budget="auto", **new)),
+                               ("V2", lambda **new: v2.TelaViggleRemakeV2.execute(options, **render, **new))):
+            for new, sent in (({}, []), ({"guide_megapixels": 0}, []), ({"guide_megapixels": 0.28}, ["0.28"])):
+                with (self.subTest(node=name, new=new),
+                      patch.object(viggle, "allocate_comfy_task_directory", return_value=self.task),
+                      patch.object(viggle, "video_source", return_value="source.mp4"),
+                      patch.object(viggle, "video_output"), patch.object(viggle, "run_cli") as run):
+                    run_node(**new)
+                    args = run.call_args.args[1]
+                    self.assertEqual([args[i + 1] for i, flag in enumerate(args) if flag == "--guide-megapixels"], sent)
+
     def test_cli_render_nodes_forward_the_vram_handoff(self):
         refvsr = load_plugin_module("refvsr_node")
         budget = {"vram_budget": "Custom", "amount": 7230, "unit": "MB"}

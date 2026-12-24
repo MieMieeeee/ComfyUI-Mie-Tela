@@ -531,7 +531,8 @@
         "Megapixels",
         0.5,
         960,
-        544
+        544,
+        0
       ],
       "widgets_values_named": {
         "prompt": "Maintain the movement in the video, adding soft evening light to match the first picture.",
@@ -542,7 +543,8 @@
         "size_mode": "Megapixels",
         "megapixels": 0.5,
         "width": 960,
-        "height": 544
+        "height": 544,
+        "guide_megapixels": 0
       }
     }
   ],
