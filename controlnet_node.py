@@ -50,7 +50,10 @@ def write_control(control, work):
 class TelaControlNetSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaControlNetSettings", "Tela ControlNet Settings", [
+        return settings_schema("MieTelaControlNetSettings", "Tela ControlNet Settings", description=(
+            "Choose an H3 ControlNet and the depth, pose or Canny clip or image it follows. "
+            "Connect options to a V2 sampler that starts from an empty latent."
+        ), inputs=[
             io.MultiType.Input("control", types=[io.Video, io.Image], display_name="Control",
                                tooltip="Depth, pose or Canny guide: a VIDEO, one IMAGE, or an IMAGE batch at 24 fps. Tela "
                                        "centre-crops it to the render size; a shorter clip holds its last frame. "

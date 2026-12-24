@@ -289,6 +289,10 @@ class TelaContinuationSettings(io.ComfyNode):
         return io.Schema(
             node_id="MieTelaContinuationSettings", display_name="Tela Continuation Settings 🐑",
             category=f"{CATEGORY}/Settings",
+            description="Share continuation and drift controls between H3 segments of equal length and calculate the "
+                        "matching trims. Connect the controls to the inputs of the same name on Tela Segment Sampler, "
+                        "latent_start and latent_count to LatentCut, and audio_start and audio_duration to "
+                        "Trim Audio Duration.",
             inputs=[
                 io.Latent.Input("samples", display_name="Segment Canvas"),
                 io.Combo.Input("continuation_mode", options=CONTINUATION_MODES, default="audio_video",

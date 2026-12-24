@@ -49,9 +49,9 @@ class TelaH3Models(io.ComfyNode):
         return io.NodeOutput(model)
 
 
-def settings_schema(node_id, title, inputs, *, extra_inputs=()):
+def settings_schema(node_id, title, inputs, *, description="", extra_inputs=()):
     return io.Schema(
-        node_id=node_id, display_name=f"{title} 🐑", category=SETTINGS,
+        node_id=node_id, display_name=f"{title} 🐑", category=SETTINGS, description=description,
         inputs=[*inputs, TelaOptions.Input("options", optional=True,
                                           tooltip="Chain settings from another Tela settings node."), *extra_inputs],
         outputs=[TelaOptions.Output("options")],
@@ -142,7 +142,10 @@ class TelaRuntimeSettings(ResidencyPolicyInput, io.ComfyNode):
 class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaRuntimeSettingsV2", "Tela Runtime Settings", [
+        return settings_schema("MieTelaRuntimeSettingsV2", "Tela Runtime Settings", description=(
+            "Set memory budgets, the GPU limit, attention and model residency for Tela. "
+            "Connect options to any Tela node with an options input, directly or through other settings nodes."
+        ), inputs=[
             memory_input("vram_budget", VRAM_PRESETS, 12),
             io.Combo.Input("attention_mode", display_name="Attention", options=list(ATTENTION_MODES), default="default"),
             io.Boolean.Input("vae_tileshare", display_name="INT8 TileShare", default=False,
@@ -216,7 +219,10 @@ def refine_sampler_value(selection):
 class TelaNativeUpscaleSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaNativeUpscaleSettings", "Tela Native Upscale Settings", [
+        return settings_schema("MieTelaNativeUpscaleSettings", "Tela Native Upscale Settings", description=(
+            "Let Tela upscale the latent in the same render, or refine it at the same size. "
+            "Connect options to a V2 sampler that starts from an empty latent."
+        ), inputs=[
             io.Combo.Input("upscale_model", options=folder_paths.get_filename_list("latent_upscale_models") or [NO_UPSCALER]),
             io.Combo.Input("mode", options=NATIVE_UPSCALE_MODES, default="M+N",
                            tooltip="V2 empty latent only. M+N splits one schedule. Denoise finishes it before refinement. "
@@ -302,7 +308,10 @@ class TelaNativeUpscaleSettings(io.ComfyNode):
 class TelaWindowSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaWindowSettings", "Tela Window Settings", [
+        return settings_schema("MieTelaWindowSettings", "Tela Window Settings", description=(
+            "Set the context windows for long clips, or force a single pass. "
+            "Connect options to a V2 sampler that starts from an empty latent, or to Tela Viggle Remake V2."
+        ), inputs=[
             io.Boolean.Input("force_single_pass", display_name="Force Single Pass", default=False),
             io.Combo.Input("window_blend", display_name="Window Blend", options=["auto", "pin", "average", "warmup"],
                            default="auto"),
@@ -352,7 +361,11 @@ class TelaWindowSettings(io.ComfyNode):
 class TelaSpectralSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaSpectralSettings", "Tela Spectral Settings", [
+        return settings_schema("MieTelaSpectralSettings", "Tela Spectral Settings", description=(
+            "Let Tela start sampling at a lower latent resolution and return to the target size in later steps. "
+            "Connect options to a V2 sampler that starts from an empty latent, to Tela Segment Sampler for the "
+            "first segment, or to Tela H3 Image V2."
+        ), inputs=[
             io.Combo.Input("mode", options=["on", "fixed", "off", "speed", "speed fixed"], default="on",
                            tooltip="Speed also scales dense references on coarse steps (Tela v0.5.24+)."),
             io.Float.Input("delta", default=0.01, min=0.000001, max=0.999999, step=0.001,
@@ -382,7 +395,10 @@ class TelaSpectralSettings(io.ComfyNode):
 class TelaStepCacheSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaStepCacheSettings", "Tela Step Cache Settings", [
+        return settings_schema("MieTelaStepCacheSettings", "Tela Step Cache Settings", description=(
+            "Choose how Tela may reuse results from earlier sampling steps, or turn this off. "
+            "Connect options to a V2 sampler, Tela Segment Sampler or Tela H3 Image V2."
+        ), inputs=[
             io.Combo.Input("step_cache", options=["liteca", "off", "reuse", "tea", "taylor", "reuse+tea", "reuse+taylor"],
                            tooltip="LiteCa requires Tela v0.5.24+ and targets deterministic H3 samplers "
                                    "such as Euler with 10+ steps. "
@@ -397,11 +413,15 @@ class TelaStepCacheSettings(io.ComfyNode):
 class TelaGuidanceSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaGuidanceSettings", "Tela Guidance Settings", [
+        return settings_schema("MieTelaGuidanceSettings", "Tela Guidance Settings", description=(
+            "Set CFG, a negative prompt, guidance stages and skip-layer guidance for H3. "
+            "Connect options to a V2 sampler that starts from an empty latent, to Tela H3 Image V2 or to Tela Viggle Remake V2."
+        ), inputs=[
             io.Float.Input("cfg", display_name="CFG", default=1.0, min=0.0, max=20.0, step=0.1),
             io.String.Input("negative_prompt", display_name="Negative Prompt", default="", multiline=True),
             io.String.Input("guidance", display_name="Guidance", default="linear",
-                            tooltip="Tela guidance stages, e.g. zero-star,tcfg,norm=1.0"),
+                            tooltip="Tela guidance stages, separated by commas: linear, zero-star or apg, "
+                                    "optionally with tcfg and norm, e.g. zero-star,tcfg,norm=1.0"),
             io.String.Input("slg", display_name="Skip-Layer Guidance", default="off",
                             tooltip="Tela SLG expression, e.g. 7,8,9:scale=2.5:range=0.1..0.5"),
         ])
@@ -415,7 +435,10 @@ class TelaGuidanceSettings(io.ComfyNode):
 class TelaPreviewSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaPreviewSettings", "Tela Preview Settings", [
+        return settings_schema("MieTelaPreviewSettings", "Tela Preview Settings", description=(
+            "Turn live previews on and set their interval, size, animation and decoder. "
+            "Connect options to a V2 sampler that starts from an empty latent, or to Tela H3 Image V2."
+        ), inputs=[
             io.Boolean.Input("live_preview", display_name="Live Preview", default=False,
                              tooltip="Preview H3 Image V2 or empty-latent video sampling. Stills ignore Frames and Playback FPS."),
             io.Float.Input("preview_interval", display_name="Refresh Interval (s)",
@@ -452,6 +475,9 @@ class TelaFL2VAReferences(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MieTelaFL2VAReferences", display_name="Tela FL2VA References 🐑", category=CATEGORY,
+            description="Collect optional first and last frames, a soundtrack to keep and a pixel canvas for FL2VA. "
+                        "Connect references to Tela FL2VA Sampler V2 or, without a canvas, to Tela Segment Sampler "
+                        "in FL2VA mode.",
             inputs=[
                 io.Image.Input("first_frame", optional=True, display_name="First Frame"),
                 io.Image.Input("last_frame", optional=True, display_name="Last Frame"),
@@ -555,6 +581,8 @@ class TelaRef2VAFramePinsV2(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MieTelaRef2VAFramePinsV2", display_name="Tela Ref2VA Frame Pins 🐑", category=CATEGORY,
+            description="Pin images to chosen frames of a Ref2VA clip that starts from an empty latent. "
+                        "Connect Frame Pins to Tela Ref2VA References V2, directly or through another Frame Pins node.",
             inputs=[
                 io.Image.Input("images", display_name="Images"),
                 io.DynamicCombo.Input("frame_indices", display_name="Frame Indices", options=[
@@ -702,6 +730,10 @@ class TelaRef2VAReferencesV2(TelaRef2VAReferences):
         schema.node_id = "MieTelaRef2VAReferencesV2"
         schema.display_name = "Tela Ref2VA References V2 🐑"
         schema.is_deprecated = False
+        schema.description = (
+            "Collect reference pictures, a guide video, audio, frame locks and a pixel canvas for Ref2VA. "
+            "Connect references to Tela Ref2VA Sampler V2 or, without a canvas, to Tela Segment Sampler in Ref2VA mode."
+        )
         schema.inputs.append(CanvasInput.Input("canvas", optional=True))
         schema.inputs.insert(0, io.Combo.Input(
             "video_audio", display_name="Video Audio", options=["Ignore", "Include"], default="Ignore",
@@ -730,6 +762,8 @@ class TelaSamplerV2(TelaRuntimeNode):
 
         return io.Schema(
             node_id=f"MieTela{cls.mode}SamplerV2", display_name=f"Tela {cls.mode} Sampler V2 🐑", category=CATEGORY,
+            description=f"Generate video and audio from a prompt and {cls.material}, or refine an H3 latent. "
+                        "Connect images and audio to Create Video at 24 fps, or AV Latent to a refinement pass.",
             inputs=[
                 TelaModel.Input("model"),
                 io.String.Input("prompt", force_input=True),
@@ -796,8 +830,10 @@ class TelaSamplerV2(TelaRuntimeNode):
 class TelaFL2VASamplerV2(TelaSamplerV2):
     mode = "FL2VA"
     reference_type = FL2VAReferences
+    material = "optional first and last frames"
 
 
 class TelaRef2VASamplerV2(TelaSamplerV2):
     mode = "Ref2VA"
     reference_type = Ref2VAReferences
+    material = "references (pictures, a guide video, audio)"

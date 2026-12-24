@@ -59,3 +59,14 @@ class NodeTextTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(language=language):
                 text = (LOCALES / language / "nodeDefs.json").read_text(encoding="utf-8")
                 self.assertEqual(json.loads(text, object_pairs_hook=unique), expected)
+
+    def test_every_current_node_has_a_description(self):
+        self.assertEqual([schema.node_id for schema in self.schemas
+                          if not schema.is_deprecated and not schema.description.strip()], [])
+
+    def test_guidance_tooltip_names_every_stage(self):
+        # The stages of apply_guidance() in Tela's native/src/models/h3/options.cpp.
+        inputs = next(schema.inputs for schema in self.schemas if schema.node_id == "MieTelaGuidanceSettings")
+        tooltip = next(item["tooltip"] for item in inputs if item.id == "guidance")
+        for stage in ("linear", "zero-star", "apg", "tcfg", "norm"):
+            self.assertRegex(tooltip, rf"\b{stage}\b")

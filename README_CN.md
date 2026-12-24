@@ -43,6 +43,7 @@
 - **下载支持 GitHub 镜像。** 设置环境变量 `GITHUB_ENDPOINT` 后（ComfyUI-Manager 也读取它），Tela 和 FFmpeg 先从该镜像下载，失败时改从 GitHub 下载。SHA-256 校验不变。见[自动下载太慢或失败](#自动下载太慢或失败)。
 - **Check Runtime 显示插件版本。** 版本号在 **Details** 的最后一行，复制出来的报告同时带有 Tela 和插件的版本。
 - **模式菜单下的控件显示名称。** 在 **Tela Upscaler Options**、**Tela Tuning Settings**、**Tela Runtime Settings** 或 **Tela Ref2VA Frame Pins** 中选择 `Custom` 等模式后，新出现的控件现在显示 **Scale**、**Tile Overlap**、**Limit (%)** 等名称，不再是 `value` 或 `percent`。界面使用任何语言时，名称都是英文。已保存的工作流和 API 请求无需改动。
+- **21 个节点新增说明。** **Tela Runtime Settings** 等设置节点、参考素材节点和 V2 采样器现在有简短说明，写明用途以及输出接到哪里。鼠标停在节点标题上即可查看，也可以选中节点后点击上方工具栏的「节点信息」。说明为英文。**Tela Guidance Settings** 中 **Guidance** 的提示现在列出全部阶段：`linear`、`zero-star`、`apg`、`tcfg` 和 `norm`。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 

@@ -15,7 +15,10 @@ from .sampler_v2 import (SAME_SAMPLER, TelaModel, TelaOptions, refine_sampler_in
 class TelaRefVSRSettings(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaRefVSRSettings", "Tela RefVSR Settings", [
+        return settings_schema("MieTelaRefVSRSettings", "Tela RefVSR Settings", description=(
+            "Choose the TaoMate RefVSR upsampler, scale and refinement. "
+            "Connect options to Tela RefVSR Video for an existing video, or to Tela Ref2VA Sampler V2 for the clip it generates."
+        ), inputs=[
             weight_input("upscale_model", "latent_upscale_models", "TaoMate RefVSR Upsampler"),
             io.Float.Input("scale", default=2.0, min=1.0, max=4.0, step=0.05),
             io.Float.Input("denoise", default=0.5, min=0.01, max=1.0, step=0.01),
@@ -38,7 +41,10 @@ class TelaRefVSRSettings(io.ComfyNode):
 class TelaVideoEncodingOptions(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaVideoEncodingOptions", "Tela Video Encoding Options", [
+        return settings_schema("MieTelaVideoEncodingOptions", "Tela Video Encoding Options", description=(
+            "Choose the encoder for video files that Tela writes itself. "
+            "Connect options to Tela Video Upscaler V2, Tela Viggle Remake V2 or Tela RefVSR Video."
+        ), inputs=[
             io.DynamicCombo.Input("codec", options=[
                 io.DynamicCombo.Option("auto", []),
                 io.DynamicCombo.Option("h264_nvenc", [io.Combo.Input("preset", default="p4",

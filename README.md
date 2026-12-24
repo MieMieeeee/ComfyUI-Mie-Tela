@@ -43,6 +43,7 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **GitHub mirror for downloads.** With the environment variable `GITHUB_ENDPOINT`, which ComfyUI-Manager reads too, Tela and FFmpeg downloads try that mirror first and GitHub second. The SHA-256 check stays the same. See [slow downloads](#if-the-automatic-download-is-slow-or-fails).
 - **Check Runtime names the plugin version.** It is the last line of **Details**, so a copied report carries the versions of both Tela and the plugin.
 - **Names on the rows below a mode menu.** When you choose a mode such as `Custom` in **Tela Upscaler Options**, **Tela Tuning Settings**, **Tela Runtime Settings** or **Tela Ref2VA Frame Pins**, the new rows are now labelled **Scale**, **Tile Overlap** or **Limit (%)** instead of `value` or `percent`. The names are in English in every interface language. Saved workflows and API requests need no changes.
+- **Descriptions on 21 more nodes.** Settings, reference and V2 sampler nodes such as **Tela Runtime Settings** now have a short description that says what they are for and where to connect their output. Hold the pointer over the node title, or select the node and click **Node Info** in the toolbar above it. The tooltip of **Guidance** in **Tela Guidance Settings** now names all stages: `linear`, `zero-star`, `apg`, `tcfg` and `norm`.
 
 ### Changes in 0.26.1 · FaceFix with automatic masks and portrait guidance
 
