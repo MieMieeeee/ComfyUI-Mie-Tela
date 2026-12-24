@@ -48,8 +48,14 @@ COPY_PENDING = ".mie-copy-pending"
 
 # Feature approval is separate from ABI compatibility. Audit new releases once
 # here for both CUDA builds. Unlisted identities get no optional native features.
-_FEATURES_0522 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
-                            "ram_budget", "gpu_limit", "refiner_residency", "guidance", "native_preview"})
+# audio_lock: --audio forced:<start>ms-<end>ms first shipped in v0.5.19.
+# spark_reblock_reuse: the --spark-reblock-reuse toggle (upstream #286) first shipped in v0.5.20.
+# 0.5.20 added --ref <path>:prompt (engine option prompt-refs) and :max alongside the latent upscaler, and
+# --controlnet / --control.
+_FEATURES_0520 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
+                            "ram_budget", "gpu_limit", "audio_lock", "spark_reblock_reuse", "prompt_refs", "controlnet"})
+# extend: --extend first shipped in v0.5.21, which is not an approved release.
+_FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_preview", "extend"}
 _FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
 _FEATURES_0525 = _FEATURES_0524 | {"strict_fastpath", "hf_cache"}
 _FEATURES_0526 = _FEATURES_0525 | {"latent_refine_modifiers", "progress_pass"}
@@ -59,8 +65,8 @@ RUNTIME_FEATURES = {
     ("0.5.8", 5): frozenset(),
     ("0.5.16", 5): frozenset({"ram_budget"}),
     ("0.5.18", 5): frozenset({"ram_budget"}),
-    ("0.5.19", 5): frozenset({"resident", "native_replay", "window_audio", "ram_budget"}),
-    ("0.5.20", 5): frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library", "ram_budget", "gpu_limit"}),
+    ("0.5.19", 5): frozenset({"resident", "native_replay", "window_audio", "ram_budget", "audio_lock"}),
+    ("0.5.20", 5): _FEATURES_0520,
     ("0.5.22", 5): _FEATURES_0522,
     ("0.5.23", 5): _FEATURES_0522 | {"spectral"},
     ("0.5.24", 5): _FEATURES_0524,

@@ -3,6 +3,7 @@
 from fractions import Fraction
 import logging
 from numbers import Integral
+from pathlib import Path
 import re
 
 import comfy.sd
@@ -12,17 +13,21 @@ import torch
 from comfy_api.latest import InputImpl, Types, io
 from comfy_execution.graph_utils import ExecutionBlocker
 
-from .backend import H3_FPS, find_executable, manual_runtime_identity, sampler_generation_audio, validate_reference_inputs
+from .backend import (
+    H3_FPS, executable_features, find_executable, lock_audio, manual_runtime_identity, sampler_generation_audio,
+    validate_reference_inputs,
+)
 from .install import runtime_features
 from .latent_node import generate_latent, video_at_h3_fps
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
-    ordered_reference_pictures, ref2va_inputs, resolve_weight,
+    ordered_reference_numbers, ordered_reference_pictures, ref2va_inputs, resolve_weight,
 )
 from .persona_pack import named_pack
 from .refine_node import refine_latent
 from .residency import AUTOMATIC, POLICIES, normalize_residency
-from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT
+from .runtime_tuning import reference_token_options, tuning_options
+from .latent_worker import NATIVE_TAEH3, PREVIEW_DEFAULTS, TAEH3_NAME, UPGRADE_TELA_HINT, option_items
 from .refine_request import (
     AUDIO_SHIFT, align_audio_latent, fit_audio_to_frames, sampling_profile, silent_audio,
     matches_audio_grid, require_h3, split_latents, temporal_noise_mask, video_geometry,
@@ -458,6 +463,77 @@ def validate_frame_pins(frame_pins, frames, frame_locks):
         occupied[index] = f"frame pin {number}"
 
 
+def validate_extend(anchors, *, start_from):
+    """Check what the plugin needs for the anchors; Tela reports lengths, positions and settings they cannot take."""
+    if start_from != "empty latent":
+        raise ValueError("Tela Extend Settings needs Start From set to empty latent. Connect it to the first-pass sampler only; "
+                         "refinement passes replay the latent and cannot take an anchor.")
+    if not all(Path(spec["clip"]).is_file() for spec in anchors):
+        raise ValueError("The extend anchor clip is missing, probably because ComfyUI's temp folder was cleared. "
+                         "Change a value on Tela Extend Settings so it runs again.")
+
+
+PICTURE_SIZE_MODES = ("auto", "max", "custom")
+MAX_REFERENCE_SHORT_EDGE = 2048
+_PICTURE_SLOT = re.compile(r"^(size_mode|megapixels|prompt_only)_(\d+)$")
+
+
+def ref_short_edge_megapixels(width, height):
+    """Megapixels of a picture sent with Size max: at most 2048 px on the short edge, as with --ref :max."""
+    scale = min(1.0, MAX_REFERENCE_SHORT_EDGE / min(width, height))
+    return width * scale * height * scale / (1024 * 1024)
+
+
+def picture_settings(inputs):
+    """Take the per-picture controls out of a References node's inputs and keep the pictures that change a default."""
+    slots = {}
+    for key in [key for key in inputs if _PICTURE_SLOT.match(key)]:
+        field, number = _PICTURE_SLOT.match(key).groups()
+        slots.setdefault(int(number), {})[field] = inputs.pop(key)
+    settings = {}
+    for number, slot in slots.items():
+        mode, megapixels = slot.get("size_mode", "auto"), slot.get("megapixels", 1.0)
+        prompt_only = slot.get("prompt_only", False)
+        if mode not in PICTURE_SIZE_MODES:
+            raise ValueError(f"Picture {number + 1} Size must be auto, max or custom, got {mode!r}.")
+        if mode == "custom" and not (type(megapixels) in (int, float) and 0.01 <= megapixels <= 16):
+            raise ValueError(f"Picture {number + 1} Megapixels must be between 0.01 and 16, got {megapixels!r}.")
+        if prompt_only not in (True, False):
+            raise ValueError(f"Picture {number + 1} Prompt Only must be true or false, got {prompt_only!r}.")
+        if mode != "auto" or prompt_only:
+            settings[number] = {"size_mode": mode, "megapixels": megapixels if mode == "custom" else None,
+                                "prompt_only": prompt_only}
+    return settings
+
+
+def reference_picture_options(settings, reference_images, pictures, offset=0):
+    """Megapixels per picture in Tela's order, 0 for Tela's own size, and the 0-based indices of prompt-only pictures.
+
+    offset counts the pictures in front of Reference Pictures.
+    """
+    megapixels = [0.0] * offset
+    prompt_refs = []
+    for number, image in zip(ordered_reference_numbers(reference_images), pictures):
+        slot = settings.get(number, {})
+        if slot.get("size_mode") == "max":
+            megapixels.append(ref_short_edge_megapixels(image.shape[-2], image.shape[-3]))
+        else:
+            megapixels.append(slot.get("megapixels") or 0.0)
+        if slot.get("prompt_only"):
+            prompt_refs.append(len(megapixels) - 1)
+    return megapixels, prompt_refs
+
+
+def validate_controlnet(spec, *, start_from):
+    """Check what the plugin needs for a ControlNet render; Tela reports the settings it cannot combine with one."""
+    if start_from != "empty latent":
+        raise ValueError("Tela ControlNet Settings needs Start From set to empty latent. Connect it to the first-pass "
+                         "sampler only; refinement passes replay the latent without control.")
+    if not Path(spec["control"]).is_file():
+        raise ValueError("The control clip is missing, probably because ComfyUI's temp folder was cleared. "
+                         "Change a value on Tela ControlNet Settings so it runs again.")
+
+
 def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, steps, denoise, seed,
               vram_budget="auto", lora_stack=None, reference_image=None, last_frame=None, reference_images=None,
               reference_video=None, reference_audio=None, source_audio=None, video_shift=12.0,
@@ -472,7 +548,11 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               vae_cache=None, preload_codecs="default", ram_budget="auto", gpu_limit="", refiner_residency="auto",
               cfg=1.0, negative_prompt="", guidance="linear", slg="off", spectral=None, refmod_entries=(),
               step_cache=None, video_codec=None, video_preset=None, strict_fastpath="default",
-              include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None):
+              include_guide_audio=None, plato_key=None, keep_comfy_models=False, canvas=None, audio_mode="auto",
+              lock_start_s=0.0, lock_end_s=0.0, extend=None, picture_settings=None, cuda_graph="default",
+              qkv_chunk="default", spark_tuning=None, reuse=None, attention_precision="default",
+              decoder_precision="default", text_quant="default", ref_tokens=None, ref_cache="default",
+              controlnet=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -500,7 +580,17 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
         raise ValueError("Connect the masked latent to a sampler with Start From set to input latent.")
     geometry = video_geometry(video)
     frames = geometry[2]
+    if extend:
+        validate_extend(extend, start_from=start_from)
+    if start_from == "input latent":
+        if audio_mode != "auto":
+            raise ValueError("Audio Mode applies to empty latent generation. Set Audio Mode to auto for input latent.")
+        # Both stages of a two-stage graph can share one References node.
+        if lock_start_s or lock_end_s:
+            logger.info("[Mie-Tela] Lock Start and Lock End apply to generation; the input latent pass ignores them.")
     frame_pins = tuple(frame_pins or ())
+    if controlnet:
+        validate_controlnet(controlnet, start_from=start_from)
     if frame_pins:
         if model_type != "Ref2VA" or start_from != "empty latent":
             raise ValueError("Frame Pins require Ref2VA with Start From set to empty latent.")
@@ -552,11 +642,19 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             host_options["guidance"] = guidance
         if slg and slg != "off":
             host_options["slg"] = slg
+    # The plan and precision options apply to generation, replay and the CLI fallback alike.
+    host_options.update(tuning_options(
+        cuda_graph=cuda_graph, qkv_chunk=qkv_chunk, spark_tuning=spark_tuning, reuse=reuse,
+        attention_precision=attention_precision, decoder_precision=decoder_precision, text_quant=text_quant))
+    # Tela prunes reference tokens while it packs a request. A replayed request is packed already, but can be cached.
+    host_options.update(reference_token_options(ref_tokens if start_from == "empty latent" else None, ref_cache))
+    if ref_tokens and start_from != "empty latent":
+        logger.info("[Mie-Tela] Reference Tokens apply to first-pass generation; latent replay keeps its packed references.")
     if start_from == "input latent":
         logger.info("[Mie-Tela] Latent replay: preload-codecs=off (requested %s), ram-budget=%s",
                     preload_codecs, host_options.get("ram-budget", "auto"))
     elif host_options:
-        logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in host_options.items()))
+        logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in option_items(host_options)))
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
     if len(audio_references) > 1:
         if start_from != "empty latent" and video_mask is None and not audio_history_steps:
@@ -582,6 +680,10 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
 
     first = reference_image if model_type == "FL2VA" else None
     pictures = [image for image in (reference_image, *extra) if image is not None] if model_type == "Ref2VA" else []
+    picture_megapixels, prompt_refs = reference_picture_options(picture_settings or {}, reference_images, extra,
+                                                                offset=int(reference_image is not None))
+    if any(picture_megapixels) and start_from != "empty latent":
+        logger.info("[Mie-Tela] Picture Size applies to generation; the input latent pass ignores it.")
     if sampler_override is not None:
         sampler = tela_sampler_name(sampler_override)
     split_pika = split_steps is not None and sampler == "pika_6"
@@ -603,20 +705,27 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             raise ValueError("split_sigma must be below the previous sigma. Use 0 for automatic.")
         precision = ".9g" if explicit_schedule else ".8g"
         knots = ",".join(format(sigma, precision) for sigma in schedule.tolist())
-        audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio)
-        if canvas is not None and canvas.valid != frames and source_audio is not None:
-            audio_input = fit_audio_to_frames(source_audio, frames)
+        audio_mode, audio_input = sampler_generation_audio(source_audio, reference_audio, audio_mode)
+        if canvas is not None and canvas.valid != frames and audio_mode == "forced" and audio_input is not None:
+            audio_input = fit_audio_to_frames(audio_input, frames)
+        if canvas is not None and canvas.valid != frames and extend:
+            # Tela counts a negative at from the end of the padded clip, which is cut off again.
+            extend = [{**spec, "at": spec["at"] - (frames - canvas.valid)} if spec["at"] < 0 else spec for spec in extend]
+        audio_mode = lock_audio(audio_mode, lock_start_s, lock_end_s, frames)
+        if audio_mode.startswith("forced:") and "audio_lock" not in executable_features(find_executable()):
+            raise ValueError(f"Lock Start and Lock End require Tela v0.5.19 or newer. {UPGRADE_TELA_HINT}")
         # The single sound slot replaces guide audio. Use the ABI 5 reference array
         # even for one voice when the user explicitly wants both tracks.
         separate_clips = len(audio_references) > 1 or (
             include_guide_audio and reference_video is not None and reference_audio is not None
-            and source_audio is None)
+            and audio_mode == "generate")
         if separate_clips:
             audio_input = None
         if audio_prefix is not None:
-            if source_audio is not None or audio_references:
+            if source_audio is not None or audio_references or lock_start_s or lock_end_s:
                 raise ValueError("Windowed audio history needs its single forced audio track for the previous segment. "
-                                 "Disconnect Keep Audio and separate voice clips or select video_only.")
+                                 "Disconnect Keep Audio and separate voice clips, set Lock Start and Lock End to 0, "
+                                 "or select video_only.")
             # Round the end up. Tela copies at most the supplied PCM sample count.
             rate = audio_prefix["sample_rate"]
             end_ms = (audio_prefix["waveform"].shape[-1] * 1000 + rate - 1) // rate
@@ -628,12 +737,15 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             # Append the anchors after ordinary pictures to preserve their prompt numbering.
             pins = [None] * len(pictures) + [index for _, index in locks]
             pictures.extend(image for image, _ in locks)
+            # The anchors keep Tela's own size.
+            picture_megapixels.extend(0.0 for _ in locks)
             if persona_pack and persona_pack.strip():
                 refmods = (named_pack(persona_pack.strip()),)
         refmods = (*refmods, *refmod_entries)
         latent, audio, images = generate_latent(
             checkpoint, prompt, geometry, seed, vram_budget, sampler, knots, loras,
             pictures, reference_video, audio_input, first, last_frame, video_shift=video_shift, audio_mode=audio_mode,
+            picture_megapixels=picture_megapixels, prompt_refs=prompt_refs,
             text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae, preview=return_images and decode_images,
             vae_tileshare=vae_tileshare, force_single_pass=force_single_pass, spark=spark,
             explicit_schedule=explicit_schedule, audio_shift=audio_shift, live_preview=live_preview,
@@ -641,12 +753,12 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
             audio_refs=audio_references if separate_clips else (),
             # Legacy graphs leave soundtrack selection to the original ABI-specific worker.
-            include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_mode == "generate"),
+            include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_input is None),
             window_settings=window_settings, strict_runtime_options=strict_runtime_options,
             host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
-            return_audio_latent=return_images and canvas is None, keep_comfy_models=bool(keep_comfy_models),
-            **({"canvas": canvas} if canvas is not None else {}),
+            return_audio_latent=return_images and canvas is None, keep_comfy_models=bool(keep_comfy_models), extend=extend,
+            controlnet=controlnet, **({"canvas": canvas} if canvas is not None else {}),
         )
         if canvas is not None:
             msg = "H3 Canvas composites pixels after decoding. Use images for the complete result."
@@ -669,6 +781,10 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
                                        vae_cache=vae_cache, audio_references=audio_references,
                                        include_guide_audio=include_guide_audio, plato_key=plato_key)
+    if prompt_refs:
+        # As in Tela, only the text encoder sees these pictures. ComfyUI writes one block per picture, pictures first.
+        positive = [[text, {**meta, "minimax_refs": [block for index, block in enumerate(meta.get("minimax_refs") or ())
+                                                     if index not in prompt_refs]}] for text, meta in positive]
     if persona_pack and persona_pack.strip():
         logger.info("Persona Pack applies to empty latent generation with locked frames. Input latent refinement ignores it.")
     if locked:

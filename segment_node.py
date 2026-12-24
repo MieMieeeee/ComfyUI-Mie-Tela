@@ -174,6 +174,10 @@ def sample_segment(model, mode, prompt, samples, start_from, sampler, steps, den
     settings = {**(options or {}), **sampling}
     if settings.get("native_upscale"):
         raise ValueError("Native upscale needs a V2 FL2VA or Ref2VA sampler. For segments, upscale AV latents separately.")
+    if settings.get("extend"):
+        raise ValueError("Tela Extend Settings needs a V2 FL2VA or Ref2VA sampler. Segment Sampler continues from its own history frames.")
+    if settings.get("controlnet"):
+        raise ValueError("Tela ControlNet Settings needs a V2 FL2VA or Ref2VA sampler. Segment Sampler continues from its own history frames.")
     if drift_control not in DRIFT_MODES:
         raise ValueError("Unknown drift_control.")
     dynamic = drift_control in ("dynamic", "dynamic_anchor")

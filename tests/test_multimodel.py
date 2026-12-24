@@ -254,7 +254,7 @@ class FamilyTests(unittest.TestCase):
         except ImportError:
             self.skipTest("Requires PyAV")
         frames = torch.stack([torch.zeros(16, 32, 3), torch.ones(16, 32, 3)])
-        for sound in (None, dict(waveform=torch.rand(1, 2, 3200), sample_rate=48000)):
+        for sound in (None, *(dict(waveform=torch.rand(1, n, 3200), sample_rate=48000) for n in (1, 2, 6))):
             data = SimpleNamespace(images=frames, frame_rate=Fraction(30000, 1001), audio=sound)
             path = self.task / "sample.mkv"
             media._components_to_file(data, path)
@@ -264,7 +264,9 @@ class FamilyTests(unittest.TestCase):
                 self.assertEqual([int(f.to_ndarray(format="rgb24").mean()) for f in clip.decode(video=0)], [0,255])
             if sound:
                 with av.open(str(path)) as clip:
-                    self.assertEqual(sum(frame.samples for frame in clip.decode(audio=0)), 3200)
+                    pcm = torch.cat([torch.from_numpy(frame.to_ndarray()) for frame in clip.decode(audio=0)], dim=-1)
+                    # The samples of all channels are interleaved.
+                    self.assertTrue(torch.equal(pcm.reshape(3200, -1).T, sound["waveform"][0]))
 
     def test_viggle_size_widgets(self):
         for cls in (viggle.TelaViggleRemake, v2.TelaViggleRemakeV2):

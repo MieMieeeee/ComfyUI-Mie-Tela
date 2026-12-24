@@ -81,6 +81,23 @@ class RuntimeInstallTest(unittest.TestCase):
         self.assertFalse(install.runtime_features("0.5.20", 4))
         self.assertIn("window_audio", install.runtime_features("0.5.19", 5))
         self.assertIn("native_upscale", install.runtime_features("0.5.20", 5))
+        # --audio forced:<start>ms-<end>ms first shipped in v0.5.19.
+        self.assertIn("audio_lock", install.runtime_features("0.5.19", 5))
+        self.assertNotIn("audio_lock", install.runtime_features("0.5.18", 5))
+        self.assertIn("audio_lock", install.runtime_features("0.5.26", 5))
+        # --spark-reblock-reuse (upstream #286) first shipped in v0.5.20.
+        self.assertIn("spark_reblock_reuse", install.runtime_features("0.5.20", 5))
+        self.assertNotIn("spark_reblock_reuse", install.runtime_features("0.5.19", 5))
+        # --extend is available on the recommended v0.5.25, not only on the opt-in v0.5.26.
+        self.assertIn("extend", install.runtime_features("0.5.22", 5))
+        self.assertNotIn("extend", install.runtime_features("0.5.20", 5))
+        # --ref :prompt first shipped in v0.5.20.
+        self.assertIn("prompt_refs", install.runtime_features("0.5.20", 5))
+        self.assertNotIn("prompt_refs", install.runtime_features("0.5.19", 5))
+        self.assertIn("prompt_refs", install.runtime_features("0.5.26", 5))
+        # --controlnet shipped in v0.5.20 as well, so the recommended v0.5.25 has it.
+        self.assertIn("controlnet", install.runtime_features("0.5.20", 5))
+        self.assertNotIn("controlnet", install.runtime_features("0.5.19", 5))
         previous = install.runtime_features("0.5.22", 5)
         self.assertNotIn("spectral", previous)
         self.assertEqual(install.runtime_features("0.5.23", 5), previous | {"spectral"})

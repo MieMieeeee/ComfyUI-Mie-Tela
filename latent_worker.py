@@ -483,6 +483,10 @@ def generation_window_options(job, abi):
             if settings.get(key, default) != default]
 
 
+# Reblock Reuse on Tela Window Settings. default sends nothing.
+REBLOCK_REUSE_MODES = ("default", "on", "off")
+
+
 # These modes finish the main schedule first; split modes (M+N) hand Tela the step counts instead of knots.
 REFINE_AFTER_FULL_SCHEDULE = ("denoise", "upscale_only", "refvsr", SAME_SIZE_REFINE)
 
@@ -520,6 +524,30 @@ def latent_upscaler_argument(spec):
     return value
 
 
+def extend_argument(clip, spec):
+    """<clip>:<frames>[:at=<index>][:no-audio][:soft], the spelling of --extend."""
+    value = f"{clip}:{spec['frames']}"
+    if spec.get("at"):
+        value += f":at={spec['at']}"
+    if not spec.get("include_audio", True):
+        value += ":no-audio"
+    if spec.get("soft"):
+        value += ":soft"
+    return value
+
+
+def option_items(mapping):
+    """(key, value) pairs of an option dict. A list value repeats its key, as in quant=attn=fp8 and quant=text=int8."""
+    for key, value in (mapping or {}).items():
+        for item in (value if isinstance(value, (list, tuple)) else (value,)):
+            yield key, item
+
+
+def controlnet_argument(model, spec):
+    """<file>:<strength>:<start>:<end>, the spelling of --controlnet."""
+    return f"{model}:{spec['strength']:g}:{spec['start']:g}:{spec['end']:g}"
+
+
 def generation_options(job, abi=2):
     if job["sampler"] == "res_multistep" and abi < 5:
         raise ValueError(f"res_multistep requires Tela v0.5.8 (H3 ABI 5). {UPGRADE_TELA_HINT}")
@@ -542,7 +570,8 @@ def generation_options(job, abi=2):
         f"audio-vae={job['audio_vae']}", f"tokenizer={job['tokenizer']}",
         f"vram-budget={job['vram_budget']}", f"sampler={job['sampler']}",
     ]
-    options.extend(f"{key}={value}" for key, value in job.get("host_options", {}).items())
+    # Video Decoder Precision (quant=) has to follow video-vae-decode=, which resets it.
+    options.extend(f"{key}={value}" for key, value in option_items(job.get("host_options")))
     # In ABI 4, a positive steps option clears explicit knots during engine configuration.
     if not job.get("explicit_schedule"):
         options.append(f"steps={len(knots.split(',')) - 1}")
@@ -564,19 +593,28 @@ def generation_options(job, abi=2):
     options.extend(generation_window_options(job, abi))
     if job.get("spark") is not None:
         options.append(f"spark={job['spark']}")
+    reblock_reuse = (job.get("window_settings") or {}).get("reblock_reuse")
+    if reblock_reuse:
+        options.append(f"spark-reblock-reuse={reblock_reuse}")
     for key in ("first_frame", "last_frame"):
         if job.get(key):
             options.append(f"{key.replace('_', '-')}={job[key]}")
+    options.extend("extend=" + extend_argument(spec["clip"], spec) for spec in job.get("extend") or ())
+    if job.get("controlnet_model"):
+        options.append("controlnet=" + controlnet_argument(job["controlnet_model"], job["controlnet"]))
+        options.append(f"control={job['control']}")
     options.extend(f"lora={spec}" for spec in job["loras"])
     if pins:
         options.append("pins=" + ",".join("none" if frame is None else str(frame) for frame in pins))
     options.extend(f"refmod={path}" for path in job.get("refmods") or ())
+    if job.get("prompt_refs"):
+        options.append(f"prompt-refs={job['prompt_refs']}")
     return options
 
 
 WINDOWS_PATH_OPTIONS = {
     "checkpoint", "text-encoder", "video-vae", "video-vae-decode", "audio-vae", "image-vae",
-    "plato-key", "tokenizer", "first-frame", "last-frame", "lora", "refmod",
+    "plato-key", "tokenizer", "first-frame", "last-frame", "lora", "refmod", "extend", "controlnet", "control",
 }
 
 
@@ -886,6 +924,15 @@ def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, soun
         inputs.audio_ref_count = len(audio_refs)
 
 
+def rendered_sound(result):
+    """The rendered soundtrack and its rate, or silence as long as the video when Tela returned none."""
+    import numpy as np
+
+    if result.audio and result.audio_samples > 0:
+        return np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2), result.audio_rate
+    return np.zeros((round(result.frame_count * 32000 / 24), 2), dtype=np.float32), 32000
+
+
 def render(job, output, session=None):
     import numpy as np
     from PIL import Image
@@ -909,9 +956,10 @@ def render(job, output, session=None):
             with Image.open(image_path) as image:
                 references.append(np.array(image.convert("RGB")))
         picture_type = PictureV5 if abi == 5 else Picture
+        megapixels = job.get("reference_megapixels") or [0.0] * len(references)
         pictures = (picture_type * len(references))(*(
-            picture_type(img.ctypes.data_as(RGB), img.shape[1], img.shape[0], 0.0)
-            for img in references
+            picture_type(img.ctypes.data_as(RGB), img.shape[1], img.shape[0], size)
+            for img, size in zip(references, megapixels)
         ))
         inputs = input_type(
             prompt=job["prompt"].encode("utf-8"), width=job["width"], height=job["height"],
@@ -993,10 +1041,11 @@ def render(job, output, session=None):
                 size = (result.width, result.height, result.frame_count)
                 if not result.frames or size != (job["width"], job["height"], job["frames"]):
                     raise RuntimeError(f"Tela did not return the requested composited canvas. Received {size}.")
-                if not result.audio or result.audio_samples <= 0 or result.audio_rate <= 0:
+                if job.get("audio_mode") != "none" and (
+                        not result.audio or result.audio_samples <= 0 or result.audio_rate <= 0):
                     raise RuntimeError("Tela returned no audio for the requested Canvas audio mode.")
-                sound = np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2)
-                np.savez(output, audio=sound, audio_rate=result.audio_rate)
+                sound, audio_rate = rendered_sound(result)
+                np.savez(output, audio=sound, audio_rate=audio_rate)
                 with Path(output).with_suffix(".rgb").open("wb") as rgb:
                     count = result.width * result.height * 3 * result.frame_count
                     np.ctypeslib.as_array(result.frames, shape=(count,)).tofile(rgb)
@@ -1006,12 +1055,7 @@ def render(job, output, session=None):
             if not result.latent or not result.frames or (not silent_mode and (not result.audio or result.audio_samples < 1)):
                 raise RuntimeError("Tela produced an incomplete video latent, preview or audio.")
             latent = np.ctypeslib.as_array(result.latent, shape=(result.latent_floats,)).reshape(shape)
-            if result.audio and result.audio_samples > 0:
-                audio = np.ctypeslib.as_array(result.audio, shape=(result.audio_samples * 2,)).reshape(-1, 2)
-                audio_rate = result.audio_rate
-            else:
-                audio = np.zeros((round(result.frame_count * 32000 / 24), 2), dtype=np.float32)
-                audio_rate = 32000
+            audio, audio_rate = rendered_sound(result)
             data = dict(latent=latent, audio=audio, audio_rate=audio_rate)
             if job.get("return_audio_steps"):
                 audio_z = generated_audio_latent(library, engine, job["return_audio_steps"])

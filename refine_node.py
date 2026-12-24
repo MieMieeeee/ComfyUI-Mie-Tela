@@ -18,7 +18,7 @@ from .backend import (
     spectral_wire_options, tela_subprocess_env,
 )
 from .install import runtime_features
-from .latent_worker import UPGRADE_TELA_HINT
+from .latent_worker import UPGRADE_TELA_HINT, option_items
 from .lora_modes import lora_arguments
 from .nodes import MISSING_CHECKPOINT, TelaRuntimeNode, checkpoint_names, lora_names, lora_strength_input
 from .refine_request import AUDIO_SHIFT, VIDEO_SHIFT, build_request, simple_refine_sigmas, split_latents, temporal_noise_mask
@@ -172,7 +172,8 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
     # here can require a tokenizer even before the request is read. Explicit off
     # also overrides TELA_PRELOAD_CODECS on both CLI and native workers.
     replay_options = {**spectral_wire_options(host_options, executable), "preload-codecs": "off"}
-    options.extend(replay_options.items())
+    # A list repeats its option, e.g. quant=attn=fp8 and quant=text=int8 from Tela Tuning Settings.
+    options.extend(option_items(replay_options))
     if spark is not None:
         options.append(("spark", spark))
     options.extend(("lora", spec) for spec in lora_arguments(checkpoint_path, loras))

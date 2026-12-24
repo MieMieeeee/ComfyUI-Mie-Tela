@@ -184,10 +184,11 @@ class RuntimeNodeTest(unittest.TestCase):
             "TelaFL2VASamplerV2", "TelaRef2VASamplerV2", "TelaH3Models", "TelaH3Canvas",
             "TelaRuntimeSettings", "TelaWindowSettings", "TelaPreviewSettings", "TelaGuidanceSettings", "TelaSpectralSettings",
             "TelaFL2VAReferences", "TelaRef2VAReferencesV2", "TelaRefModOptions", "TelaCreateRefMod",
-            "TelaStepCacheSettings", "TelaIdeogramCanvasV2", "TelaRefVSRSettings", "TelaRefVSRVideo", "TelaVideoEncodingOptions",
+            "TelaStepCacheSettings", "TelaTuningSettings", "TelaIdeogramCanvasV2", "TelaRefVSRSettings", "TelaRefVSRVideo",
+            "TelaVideoEncodingOptions",
             "TelaRef2VAReferences", "TelaRef2VAFramePins", "TelaRef2VATailPins", "TelaJoinH3Segments", "TelaPrepareContinuation",
             "TelaSegmentSamplerV1", "TelaDriftControl", "TelaContinuationSettings", "TelaNativeUpscaleSettings",
-            "TelaLoadLatentFromOutput",
+            "TelaLoadLatentFromOutput", "TelaExtendSettings", "TelaControlNetSettings",
         ]
         self.assertCountEqual([node.__name__ for node in nodes], core_names)
 

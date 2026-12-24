@@ -178,6 +178,12 @@ def ordered_reference_pictures(reference_images):
     return [image for _, image in sorted((reference_images or {}).items(), key=_reference_sort_key) if image is not None]
 
 
+def ordered_reference_numbers(reference_images):
+    """The ref_image_N socket numbers, in the order of ordered_reference_pictures()."""
+    return [_reference_sort_key(item)[1] for item in sorted((reference_images or {}).items(), key=_reference_sort_key)
+            if item[1] is not None]
+
+
 def lora_names() -> list[str]:
     return ["none", *folder_paths.get_filename_list("loras")]
 

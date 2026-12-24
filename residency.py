@@ -28,9 +28,11 @@ POLICIES = [AUTOMATIC, RELEASE_AFTER_RUN]
 # so a slow host or a large INT4 checkpoint can take longer than this. A reply after the deadline is
 # treated as a stuck engine and the worker is closed; the next job starts a fresh one.
 PARK_TIMEOUT = 15
-# Engine options whose values are per-render files or frame indices. They change the engine
+# Engine options whose values are per-render files, frame indices or picture numbers. They change the engine
 # configuration (tela_set) but not which weights are loaded, so they stay out of the warm-worker key.
-PER_RENDER_OPTIONS = frozenset({"first-frame", "last-frame", "refmod", "pins", "canvas", "mask"})
+# control= is the per-render control clip; controlnet= names a model file, so it stays in the key.
+PER_RENDER_OPTIONS = frozenset({"first-frame", "last-frame", "refmod", "pins", "canvas", "mask", "extend",
+                                "prompt-refs", "control"})
 # Engine options that decide which DiT weights the engine holds, as the plugin spells them. Tela v0.5.26
 # native/src/models/h3/pipeline.cpp needs_weight_reload() reloads the weights when the checkpoint, the
 # device, the LoRA stack (fold LoRAs; a changed branch stack is a rebranch that loads new branch weights),
@@ -40,7 +42,7 @@ PER_RENDER_OPTIONS = frozenset({"first-frame", "last-frame", "refmod", "pins", "
 # preview, preload-codecs, decode or spark, at most resets the codecs (same_codecs()) and keeps the DiT.
 # The plugin emits checkpoint=, lora=, vram-budget=, ram-budget=, refiner-residency= and quant=; the
 # device is fixed per worker; spill-dir= is listed so a future emission compares correctly. The plugin's
-# only quant spelling, quant=vae-video-dec=int8 (INT8 TileShare), is a codec setting for Tela, but the
+# quant spellings (INT8 TileShare and the precision controls) are codec and attention settings for Tela, but the
 # same option name carries the DiT precision, so the whole option counts here and errs on the cold side.
 WEIGHT_OPTIONS = frozenset({"checkpoint", "lora", "vram-budget", "ram-budget", "refiner-residency", "spill-dir", "quant"})
 # Both generation_options() and the replay request open their LoRA list with this clearing entry

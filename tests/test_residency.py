@@ -448,6 +448,11 @@ class ResidencyPolicyTest(unittest.TestCase):
             changed = residency.engine_configuration_key(config, 5)
             self.assertNotEqual(changed.full, key.full)
             self.assertEqual(changed.weights, key.weights)
+            # Reblock Reuse changes only the attention plan: a warm worker keeps its DiT.
+            config.write_text(json.dumps(dict(job, window_settings=dict(reblock_reuse="off"))), encoding="utf-8")
+            reblocked = residency.engine_configuration_key(config, 5)
+            self.assertIn("spark-reblock-reuse=off", reblocked.full)
+            self.assertEqual(reblocked.weights, key.weights)
             # Replay forwards the request options; unreadable configurations are unknown, never an error.
             config.write_text(json.dumps(dict(library="tela.dll", request="request.safetensors",
                                               options=["checkpoint=h3", "audio=none"], latent_shape=[24, 12, 32, 20])),

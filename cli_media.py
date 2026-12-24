@@ -4,6 +4,7 @@ from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
 import shutil
+import struct
 
 import folder_paths
 from comfy import model_management
@@ -11,7 +12,10 @@ from comfy_api.latest import io
 
 from .backend import (find_executable, prepare_vram_for_subprocess,
                       run_output_process, spectral_wire_options, tela_subprocess_env)
+from .latent_node import gate_reblock_reuse
+from .latent_worker import option_items
 from .nodes import ordered_reference_pictures, save_reference
+from .runtime_tuning import REFERENCE_KEYS, TUNING_KEYS, reference_token_options, tuning_options
 from .sampler_node import ATTENTION_MODES, host_memory_options, parse_gpu_limit
 
 SELECT = "Choose a model"
@@ -24,7 +28,7 @@ def runtime_args(settings, *, h3=False, work=None, frames=None):
         path = work / "negative.txt"
         path.write_text(opts["prompt-neg"], encoding="utf-8")
         opts["prompt-neg"] = "@" + str(path.relative_to(work.parent))
-    return [value for key, val in opts.items() for value in ("--" + key, str(val))]
+    return [value for key, val in option_items(opts) for value in ("--" + key, str(val))]
 
 
 def runtime_values(settings, *, h3=False, frames=None):
@@ -34,6 +38,12 @@ def runtime_values(settings, *, h3=False, frames=None):
         raise ValueError("Native latent upscale needs an H3 video sampler.")
     if settings.get("live_preview"):
         raise ValueError("Live previews require H3 Image V2 or an H3 video sampler.")
+    if settings.get("extend"):
+        raise ValueError("Tela Extend Settings needs Tela FL2VA Sampler V2 or Tela Ref2VA Sampler V2 "
+                         "(video generation from empty latent).")
+    if settings.get("controlnet"):
+        raise ValueError("Tela ControlNet Settings needs Tela FL2VA Sampler V2 or Tela Ref2VA Sampler V2 "
+                         "(video generation from empty latent).")
     opts = host_memory_options(settings.get("preload_codecs", "default"), settings.get("ram_budget", "auto"),
                                settings.get("strict_fastpath", "default"))
     if "spectral" in settings:
@@ -62,6 +72,9 @@ def runtime_values(settings, *, h3=False, frames=None):
             opts["spark"] = spark
         if settings.get("refiner_residency", "auto") != "auto":
             opts["refiner-residency"] = settings["refiner_residency"]
+    # Tela Tuning Settings. Which model takes which option is up to Tela.
+    opts.update(tuning_options(**{key: settings[key] for key in TUNING_KEYS if key in settings}))
+    opts.update(reference_token_options(**{key: settings[key] for key in REFERENCE_KEYS if key in settings}))
     if settings.get("force_single_pass") or settings.get("window_settings"):
         if frames is None:
             raise ValueError("Window Settings needs a video generation node.")
@@ -74,6 +87,10 @@ def runtime_values(settings, *, h3=False, frames=None):
             for key in ("window_frames", "window_overlap", "window_blend", "window_rope"):
                 if key in windows:
                     opts[key.replace("_", "-")] = windows[key]
+        reblock_reuse = (settings.get("window_settings") or {}).get("reblock_reuse")
+        if reblock_reuse:
+            gate_reblock_reuse(find_executable(), settings["window_settings"])
+            opts["spark-reblock-reuse"] = reblock_reuse
     return opts
 
 
@@ -152,10 +169,10 @@ def _components_to_file(components, path):
     audio = components.audio
     if audio is not None:
         waveform = audio["waveform"]
-        if waveform.ndim != 3 or waveform.shape[0] != 1 or waveform.shape[1] not in (1, 2):
-            raise ValueError("Video conversion supports one mono or stereo audio track.")
-        hz = int(audio["sample_rate"])
-        layout = "mono" if waveform.shape[1] == 1 else "stereo"
+        layouts = {1: "mono", 2: "stereo", 6: "5.1"}
+        if waveform.ndim != 3 or waveform.shape[0] != 1 or waveform.shape[1] not in layouts:
+            raise ValueError("Video conversion supports one mono, stereo or 5.1 audio track.")
+        hz, layout = int(audio["sample_rate"]), layouts[waveform.shape[1]]
     with av.open(str(path), "w", format="matroska") as container:
         video = container.add_stream("ffv1", rate=rate)
         video.width, video.height = frames.shape[2], frames.shape[1]
@@ -202,6 +219,70 @@ def video_source(video, work):
     target = work / "source.mkv"
     _components_to_file(video.get_components(), target)
     return target
+
+
+def upright_clip(source, work):
+    """The same file, or an upright copy of a phone clip that a rotation tag turns by 90 or 270 degrees.
+
+    Tela pairs the stored width and height with frames that FFmpeg has already turned by the tag.
+    """
+    import av
+
+    first = None
+    try:
+        with av.open(str(source)) as clip:
+            picture = clip.streams.video[0]
+            if picture.codec_context is not None:  # PyAV 18 crashes without a decoder.
+                first = next(clip.decode(picture), None)
+    except Exception:
+        pass  # PyAV refuses some files that FFmpeg reads. Tela reports what is wrong with the others.
+    if first is None or first.rotation % 180 != 90:
+        return source
+
+    target = work / "upright.mkv"
+    # One frame at a time. Six seconds of 1080p at 60 fps take 9 GB as an IMAGE batch.
+    with av.open(str(source)) as clip, av.open(str(target), "w", format="matroska") as container:
+        picture = clip.streams.video[0]
+        picture.codec_context.thread_type = "AUTO"
+        video = container.add_stream("ffv1", rate=picture.average_rate)
+        encoder = video.codec_context
+        encoder.width, encoder.height, encoder.pix_fmt = first.height, first.width, "bgr0"
+        sounds = [stream for stream in clip.streams.audio if stream.codec_context is not None][:1]
+        for sound in sounds:
+            audio = container.add_stream("pcm_f32le", rate=sound.codec_context.sample_rate)
+            audio.codec_context.layout = sound.codec_context.layout
+        # FFmpeg's filter for the tag: 0 swaps the axes, 1 also mirrors left and right, 2 top and bottom, 3 both.
+        _, b, _, c, *_ = struct.unpack("9i", first.side_data["DISPLAYMATRIX"])
+        turn = av.filter.Graph()
+        turn.link_nodes(turn.add_buffer(template=first), turn.add("transpose", str((c < 0) + 2 * (b < 0))),
+                        turn.add("format", "bgr0"), turn.add("buffersink")).configure()
+        count = cursor = 0
+        for packet in clip.demux(picture, *sounds):
+            model_management.throw_exception_if_processing_interrupted()
+            try:
+                frames = packet.decode()
+            except av.error.FFmpegError:
+                continue  # FFmpeg also skips damaged data.
+            for frame in frames:
+                if packet.stream is picture:
+                    turn.push(frame)
+                    frame = turn.pull()
+                    frame.pts, frame.time_base = count, 1 / picture.average_rate
+                    container.mux(video.encode(frame))
+                    count += 1
+                else:
+                    frame.pts, frame.time_base = cursor, Fraction(1, frame.sample_rate)
+                    container.mux(audio.encode(frame))
+                    cursor += frame.samples
+        container.mux(video.encode())
+        if sounds:
+            container.mux(audio.encode())
+    return target
+
+
+def upright_video_source(video, work):
+    """video_source(), with the frames of a phone clip stored the way they are shown."""
+    return upright_clip(video_source(video, work), work)
 
 
 def video_output(path):
