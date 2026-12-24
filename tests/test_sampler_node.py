@@ -944,8 +944,12 @@ class SamplerNodeTest(unittest.TestCase):
                     with self.subTest(stage="replay", budget=budget):
                         work.mkdir(exist_ok=True)
                         extra = {"keep_comfy_models": True} if switch else {}
+                        show = Mock()
                         refine_node._replay_request({}, video, None, "base", (), "euler", budget, None,
-                                                    refine_node.AUTOMATIC, 0, **extra)
+                                                    refine_node.AUTOMATIC, 0, on_progress=show, **extra)
+                        progress = dict(progress_file=work / "progress.json", on_progress=show)
+                        for call in (resident.call_args, run.call_args):
+                            self.assertEqual({key: call.kwargs[key] for key in progress}, progress)
                         expected = dict(vram_budget=budget, keep_comfy_models=switch)
                         self.assertEqual({key: resident.call_args.kwargs[key] for key in expected}, expected)
                         self.assertEqual(prepare.call_args.args, (refine_node.model_management,))
@@ -956,6 +960,7 @@ class SamplerNodeTest(unittest.TestCase):
     def test_native_replay_enables_audio_only_for_joint_generation(self):
         video = torch.zeros((1, 24, 12, 2, 2))
         audio = torch.ones((1, 32, 2, 65))
+        show = Mock()
         for history, preload in ((0, "on"), (36, "on"), (0, None), (36, "off")):
             with tempfile.TemporaryDirectory() as directory, self.subTest(history=history, preload=preload):
                 root = pathlib.Path(directory)
@@ -965,6 +970,9 @@ class SamplerNodeTest(unittest.TestCase):
                 def resident(_exe, _lib, config, *_args, history=history, **_kwargs):
                     job = json.loads(config.read_text(encoding="utf-8"))
                     self.assertEqual(job["return_audio_steps"], 65 if history else 0)
+                    self.assertEqual(pathlib.Path(job["progress_file"]), _kwargs["progress_file"])
+                    self.assertIs(_kwargs["on_progress"], show)
+                    _kwargs["progress_file"].write_text("{}", encoding="utf-8")
                     self.assertEqual([x for x in job["options"] if x.startswith("lora=")],
                                      ["lora=none", "lora=tao:0.75:fold", "lora=style=-2:-2:branch"])
                     self.assertEqual([x for x in job["options"] if x.startswith("preload-codecs=")],
@@ -993,10 +1001,38 @@ class SamplerNodeTest(unittest.TestCase):
                         original = options.copy()
                         result = refine_node._replay_request({}, video, audio, "base", stack, "euler", "auto",
                                                              None, refine_node.AUTOMATIC, history,
-                                                             host_options=options)
+                                                             host_options=options, on_progress=show)
                         self.assertEqual(options, original)
+                        self.assertEqual([path.name for path in root.iterdir()], ["tela.exe"])
                 run.assert_called_once()
                 self.assertEqual("generated_audio" in result, bool(history))
+
+    def test_refinement_shows_one_progress_bar_even_for_stepwise_replays(self):
+        video = torch.zeros((1, 24, 12, 2, 2))
+        sigmas = torch.tensor([.9, .5, .2, 0.])
+        request = dict(sigmas=sigmas, video=video[0], clean_video=video[0], mask_video=torch.ones_like(video[0]))
+
+        def replay(*_args, on_progress, **_kwargs):
+            if on_progress:
+                on_progress(1, 12)
+                on_progress(12, 12)
+            return {"samples": video}
+
+        def refine(**options):
+            refine_node.refine_latent(video, None, [], "h3", (), "euler", sigmas, 1, "auto", **options)
+
+        with (patch.object(refine_node, "build_request", return_value=request),
+              patch.object(refine_node, "_replay_request", side_effect=replay) as run,
+              patch.object(refine_node, "make_comfy_progress_callback") as callback):
+            refine()
+            self.assertEqual([call.args for call in callback.return_value.call_args_list], [(1, 12), (12, 12)])
+            callback.return_value.reset_mock()
+            refine(video_mask=object(), drift_steps=4)
+            self.assertEqual([call.args for call in callback.return_value.call_args_list],
+                             [(1, 36), (12, 36), (13, 36), (24, 36), (25, 36), (36, 36)])
+            callback.return_value = None
+            refine()
+            self.assertIsNone(run.call_args.kwargs["on_progress"])
 
     def test_refinement_cleanup_does_not_hide_results_or_render_errors(self):
         video = torch.zeros((1, 24, 2, 4, 4))

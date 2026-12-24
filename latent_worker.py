@@ -776,6 +776,38 @@ def generated_audio_latent(library, engine, steps):
     return None
 
 
+@contextmanager
+def replay_progress(library, engine, abi, job, output):
+    """Report the blocks and steps of a request. Its first event, SAMPLE_START, names the step count."""
+    if not job.get("progress_file"):
+        yield
+        return
+    path, log_path = Path(job["progress_file"]), Path(output).with_suffix(".log")
+    wait_for_step = step_waiter(library, abi, Path(job["library"]))
+    progress = last_pair = None
+
+    def _on_progress(_ctx, event_ptr):
+        nonlocal progress, last_pair
+        if not event_ptr:
+            return
+        wait_for_step(event_ptr)
+        ev = event_ptr.contents
+        if ev.stage == 2:
+            progress = RenderProgress(ev.steps or 1, log_path, abi)
+        if progress is None:
+            return
+        pair = progress.update(ev.stage, ev.step, ev.steps, ev.block, ev.blocks)
+        if pair != last_pair and write_progress(path, pair):
+            last_pair = pair
+
+    callback_ref = PROGRESS_FN(_on_progress)
+    library.h3_set_progress(engine, c.cast(callback_ref, c.c_void_p), None)
+    try:
+        yield
+    finally:
+        library.h3_set_progress(engine, None, None)
+
+
 def render_replay(library, engine, abi, inputs, job, output):
     import numpy as np
     from safetensors.numpy import save_file
@@ -785,8 +817,9 @@ def render_replay(library, engine, abi, inputs, job, output):
     if steps and reader is None:
         raise RuntimeError("This Tela runtime cannot return replay audio. Select video_only.")
     result = Outputs()
-    if library.h3_render(engine, c.byref(inputs), c.byref(result)):
-        raise RuntimeError(native_error(library.h3_error(engine)))
+    with replay_progress(library, engine, abi, job, output):
+        if library.h3_render(engine, c.byref(inputs), c.byref(result)):
+            raise RuntimeError(native_error(library.h3_error(engine)))
     shape = tuple(job["latent_shape"])
     spec = OutputSpec()
     if abi >= 4:

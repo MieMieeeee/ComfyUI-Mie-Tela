@@ -289,6 +289,65 @@ class TelaLatentTest(unittest.TestCase):
         session.library.h3_open.assert_called_once()
         self.assertEqual(list(session.library.h3_set.call_args.args[1]), [b"reset", b"checkpoint=a"])
 
+    def test_replay_reports_the_steps_of_its_request(self):
+        worker = latent_worker
+        c = worker.c
+        latent = np.ones(24 * 2 * 2 * 4, dtype=np.float32)
+        result = worker.Outputs(latent=latent.ctypes.data_as(worker.PCM), latent_floats=latent.size)
+        registered, pairs, waits = [], [], []
+
+        def render(engine, inputs, ptr, steps=3, status=0):
+            def fire(stage, step=0, block=0):
+                event = worker.ProgressPrefix(stage=stage, step=step, steps=steps, block=block, blocks=4)
+                c.cast(registered[-1], worker.PROGRESS_FN)(None, c.pointer(event))
+
+            if registered and registered[-1]:
+                # A request is packed already. Tela sends no encode or decode events for it.
+                fire(2)
+                for step in range(steps):
+                    for block in range(4):
+                        fire(3, step, block)
+                    fire(4, step)
+                fire(7)
+            c.memmove(ptr, c.byref(result), c.sizeof(result))
+            return status
+
+        library = Mock()
+        library.h3_get_output_spec.return_value = 0
+        library.h3_error.return_value = b"render cancelled"
+        library.h3_set_progress.side_effect = lambda engine, callback, context: registered.append(callback)
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(worker, "step_waiter", return_value=lambda event: waits.append(len(pairs))),
+              patch.object(worker, "write_progress", side_effect=lambda path, pair: pairs.append((path, pair)) or True)):
+            output, report = pathlib.Path(directory) / "refined.safetensors", pathlib.Path(directory) / "progress.json"
+            job = {"library": "tela.dll", "latent_shape": [24, 2, 2, 4]}
+
+            def replay(progress=True, **options):
+                registered.clear()
+                pairs.clear()
+                waits.clear()
+                library.h3_render.side_effect = lambda *args: render(*args, **options)
+                worker.render_replay(library, "engine", 5, worker.InputsV5(),
+                                     dict(job, **({"progress_file": str(report)} if progress else {})), output)
+
+            for steps in (1, 3):
+                with self.subTest(steps=steps):
+                    replay(steps=steps)
+                    self.assertEqual({path for path, _ in pairs}, {report})
+                    values = [value for _, (value, total) in pairs if total == steps * 10 + 2]
+                    self.assertEqual(len(values), len(pairs))
+                    self.assertEqual((values[0], values[-1]), (1, steps * 10 + 2))
+                    self.assertEqual(values, sorted(set(values)))
+                    self.assertGreater(len(values), steps * 4)
+                    self.assertEqual(waits[:2], [0, 1])
+                    self.assertIsNone(registered[-1])
+            with self.assertRaisesRegex(RuntimeError, "render cancelled"):
+                replay(status=1)
+            self.assertEqual(len(registered), 2)
+            self.assertIsNone(registered[-1])
+            replay(progress=False)
+            self.assertFalse(registered or pairs or waits)
+
     def test_a_step_counts_after_the_gpu_has_finished_it(self):
         worker = latent_worker
         c = worker.c

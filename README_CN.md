@@ -36,6 +36,7 @@
 - **取消后保留常驻进程。** **Model Residency** 为 Automatic 且 Tela 为 v0.5.22 或更新版本时，点取消会让 Tela 停止渲染，不再关闭常驻进程，下次采样不用重新加载模型。模型能全部放进显存时，进度条和 Live Preview 现在每一步都会更新。见[模型驻留](#模型驻留)。
 - **替换同名模型文件后会生效。** 用同名新文件覆盖所选的 checkpoint、LoRA、VAE 或文本编码器后，常驻进程会在下一次任务前重启。以前可能继续使用旧权重。GPU 上只替换过 LoRA。
 - **Windows 上，Tela 任务随 ComfyUI 一起结束。** Tela 任务运行中关闭 ComfyUI，或 ComfyUI 崩溃时，后台的 Tela 进程现在会一起退出。以前它会在没有窗口的情况下继续渲染。适用于 Ideogram、Viggle、RefVSR、放大节点、Create RefMod，以及所有单独启动进程的渲染。常驻进程原本就是如此。Linux 上没有变化。GPU 上只用 Tela Render 实跑过。
+- **二次采样和续接显示进度。** 使用 `input latent` 的采样器和续接的分段现在会在进度条上显示 Tela 的采样进度，以前渲染期间进度条一直为空。需要 Tela v0.5.19 或更新版本。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
