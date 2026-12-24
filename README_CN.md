@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.25.1** · 2026-12-23
+**插件版本 0.26.0** · 2026-12-24
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -31,24 +31,28 @@
 
 ## 更新历史
 
-### 未发布
+### 0.26.0 更新 · ControlNet、视频续接与参考素材控制
 
-除条目中另有说明外，以下功能均已在 Windows、RTX 5080 16 GB 和 Tela v0.5.25 cu128 上实跑，但不是每个取值都跑过。发送给 Tela 的选项也按 v0.5.26 源码核对过。
+感谢 [@chobitsnerv](https://github.com/chobitsnerv) 在 [PR #46](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/pull/46) 中贡献这六项功能。已有工作流可继续使用原来的接线和默认值。已安装推荐运行时 **Tela v0.5.25** 的用户，更新插件并重启 ComfyUI 即可使用以下示例。
 
-- **Tela Window Settings 新增 Reblock Reuse。** 这个高级选项调整 Spark 注意力，用于 H3 视频采样节点的一采和 Viggle Remake。`default` 不传参数。`on` 沿用上一个稀疏步的分块顺序，与 Tela 的默认行为相同。`off` 每步重新计算，Tela 建议在 4 步及以内的分窗渲染中使用。需要 Tela v0.5.20 或更新版本。尚未在 Viggle Remake 上实测。
-- **Audio Mode 与局部音频锁定。** 展开 V2 采样节点的高级选项可以看到 **Audio Mode**（`auto`、`generate`、`none`、`forced`），对应 Tela 的 `audio` 选项。**Tela FL2VA References** 和 **Tela Ref2VA References V2** 的高级选项新增 **Lock Start (s)** 和 **Lock End (s)**，只保留固定音轨的这一段，其余部分由 Tela 参考整条音轨生成。默认值沿用原有行为。锁定时间需要 Tela v0.5.19 或更新版本。
-- **用 Tela Extend Settings 续接片段。** 节点把 VIDEO 或 IMAGE 批次的尾部或头部截成 24 fps 锚点，由 Tela 的 `--extend` 锁定在 V2 采样器一采的指定输出帧。可选连同音轨锁定，或只做引导不锁定（`soft`）。串接多个节点可以使用多个锚点。需要 Tela v0.5.22 或更新版本。`soft` 与原生放大同用尚未在 GPU 上实测。示例：[Extend V2](example_workflows/Tela%20Extend%20V2.json)。
-- **逐张设置参考图的 Size 和 Prompt Only。** **Tela Ref2VA References V2** 为每张已接入的参考图显示 **Size**（`auto`、`max`，或配合 **Megapixels** 的 `custom`）和 **Prompt Only**。`max` 的短边最多保留 2048 px。开启 Prompt Only 的图片只送入文本编码器，用来提示氛围、风格或光线，需要 Tela v0.5.20 或更新版本。默认值沿用原有行为。示例：[Ref2VA 参考图设置 V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json)。[#24](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/24)
-- **用 Tela Tuning Settings 调整性能与精度。** 新的设置节点可传递 Tela 的 CUDA Graph、QKV 分块、Spark 调节、Block 复用、精度和参考 token 选项。每个控件默认 `default`，不传参数。取值是否适合当前显卡、LoRA 和分窗由 Tela 检查。详见[性能与精度调优](#性能与精度调优)。
-- **用 Tela ControlNet Settings 控制画面结构。** 让 V2 采样器的一采跟随深度、姿态或边缘视频（也可以是图片）。从 `models/model_patches` 选择 H3 ControlNet，设置强度和生效的采样区间，再把节点串进 `options`，由插件传给 Tela 的 `--controlnet` 和 `--control`。需要 Tela v0.5.20 或更新版本。已用 H3 Fun ControlNet Union 2.0 INT8 在 FL2VA 和 Ref2VA 上实测深度视频控制。姿态和边缘控制未单独实测。示例：[ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json)。[#26](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/26)
+| 我想做什么 | 从哪里开始 |
+| --- | --- |
+| 让画面跟随深度、姿态或边缘 | [ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json) · 将 H3 ControlNet 权重放入 `models/model_patches`，在 **Tela ControlNet Settings** 中设置强度和生效区间。用于 FL2VA 和 Ref2VA 的 V2 一采，需要 Tela v0.5.20+。 |
+| 从已有视频继续生成 | [Extend V2](example_workflows/Tela%20Extend%20V2.json) · 用 **Tela Extend Settings** 选取片头或片尾。锁定画面和声音时可用 39、90、141 等帧数。想让模型参考动作而不锁定原帧，可打开 `soft`。需要 Tela v0.5.22+。 |
+| 分别控制每张参考图 | [Ref2VA Picture Settings V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json) · 每张图可单独设置 **Size**。只想借用光线或氛围时，可开启 **Prompt Only**，让该图只进入文本编码器。此选项需要 Tela v0.5.20+。 |
+| 只保留原声中的一段 | 在 V2 采样器的高级选项中选择 **Audio Mode**。接入 **Keep Audio** 后，在 References 节点的高级选项中设置 **Lock Start / End (s)**。整条音轨仍作为生成参考。局部锁定需要 Tela v0.5.19+，搭配原生放大或 RefVSR 时需要 v0.5.26。 |
+| 调整 Spark 分窗采样 | 打开 **Tela Window Settings** 的高级选项。**Reblock Reuse** 设为 `on` 时沿用上一个稀疏步的分块顺序，`off` 时每步重新计算，`default` 交给 Tela 决定。需要 Tela v0.5.20+。 |
+| 调整显存使用和计算精度 | 将 **Tela Tuning Settings** 串入 `options`，按需调整 CUDA Graph、QKV 分块、解码精度、参考缓存等[九项设置](#性能与精度调优)。默认不传额外参数。 |
+
+**本地验证** · Windows V9、RTX 5080 16 GB、Tela v0.5.25 cu128。FL2VA 和 Ref2VA 均用 Union 2.0 INT8 跑通深度视频控制。另已验证 39 帧 `soft` 续接配合 Pika 4+2 原生放大，以及 INT8 视频 VAE 的 `int8:bf16` 解码。52 份示例保存重开后 API 输入一致。姿态、边缘控制和 Viggle 的 Reblock Reuse 未单独实测。
+
+<details>
+<summary>历史更新记录 · 0.25.1 至 0.18.0</summary>
 
 ### 0.25.1 更新 · H3 Canvas 局部重绘与 FaceFix 修脸
 
 - **Tela H3 Canvas** 支持[图片](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json)和[视频](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json)局部重绘。开启 **FaceFix** 后，Tela 在遮罩周围裁切、修复，再贴回原画面。需要自行提供遮罩。见 [FaceFix 三档强度对比](#facefix) 和[接线说明](#用-h3-canvas-局部重绘)。
 - V2 视频采样器在 `empty latent` 模式下可以直接设置宽、高和帧数。旧工作流已连接的 `samples` 仍决定尺寸，无需重新接线。
-
-<details>
-<summary>历史更新记录 · 0.25.0 至 0.18.0</summary>
 
 ### 0.25.0 更新 · Tela v0.5.26 适配
 

@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.25.1** · 2026-12-23
+**Plugin version 0.26.0** · 2026-12-24
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -31,24 +31,28 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
-### Unreleased
+### Changes in 0.26.0 · ControlNet, video extension and reference controls
 
-Unless an entry says otherwise, these features ran on Windows with an RTX 5080 (16 GB) and Tela v0.5.25 cu128, though not with every value of every control. The options they send were also checked against the v0.5.26 source.
+Thanks to [@chobitsnerv](https://github.com/chobitsnerv) for contributing these six features in [PR #46](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/pull/46). Existing workflows keep their wiring and defaults. If you already have the recommended **Tela v0.5.25** runtime, update the plugin and restart ComfyUI to use the examples below.
 
-- **Reblock Reuse on Tela Window Settings.** This advanced control tunes Spark attention in the first pass of the H3 video samplers and in Viggle Remake. `default` sends nothing. `on`, which is also Tela's default, reuses the block order of the previous sparse step. `off` computes it at every step, as Tela advises for windowed renders with 4 steps or fewer. Requires Tela v0.5.20 or newer. Viggle Remake has not been run with it yet.
-- **Audio Mode and partial audio locks.** Expand Advanced on a V2 sampler to select **Audio Mode** (`auto`, `generate`, `none`, `forced`), sent as Tela's `audio` option. **Tela FL2VA References** and **Tela Ref2VA References V2** add two advanced controls, **Lock Start (s)** and **Lock End (s)**, which keep only that part of a fixed soundtrack while Tela uses the entire track as a reference to generate the rest. The defaults work as before. Lock times require Tela v0.5.19 or newer.
-- **Continue a clip with Tela Extend Settings.** The node cuts the tail or head of a VIDEO or IMAGE batch into a 24 fps anchor, and Tela's `--extend` locks it at an output frame of a V2 sampler's first pass. Locking the soundtrack and guiding instead of locking (`soft`) are optional. Chain nodes for several anchors. Requires Tela v0.5.22 or newer. `soft` together with native upscale has not been run on a GPU yet. Example: [Extend V2](example_workflows/Tela%20Extend%20V2.json).
-- **Size and Prompt Only for each reference picture.** **Tela Ref2VA References V2** shows **Size** (`auto`, `max`, or `custom` with **Megapixels**) and **Prompt Only** for every connected picture. `max` keeps up to 2048 px on the short edge. A prompt-only picture reaches the text encoder only, as a hint for mood, style or lighting, and requires Tela v0.5.20 or newer. The defaults work as before. Example: [Ref2VA Picture Settings V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json). [#24](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/24)
-- **Performance and precision options with Tela Tuning Settings.** The new settings node passes Tela's options for the CUDA Graph, QKV chunks, Spark tuning, block reuse, precision and reference tokens. Every control starts at `default`, which sends nothing. Tela checks the values against the GPU, the LoRAs and the windows. See [Performance and precision tuning](#performance-and-precision-tuning).
-- **Structure control with Tela ControlNet Settings.** Make a V2 sampler's first pass follow a depth, pose or Canny clip or image. Choose an H3 ControlNet from `models/model_patches`, set its strength and the share of the schedule where it acts, and chain the node into `options`. It sends Tela's `--controlnet` and `--control`. Requires Tela v0.5.20 or newer. Tested depth video control with H3 Fun ControlNet Union 2.0 INT8 on FL2VA and Ref2VA. Pose and Canny were not tested separately. Example: [ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json). [#26](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/26)
+| Goal | Where to start |
+| --- | --- |
+| Follow depth, pose or edges | [ControlNet V2](example_workflows/Tela%20ControlNet%20V2.json) · Put the H3 ControlNet weights in `models/model_patches`. Set strength and the active step range in **Tela ControlNet Settings**. Works on the first pass of FL2VA and Ref2VA V2 with Tela v0.5.20+. |
+| Continue an existing clip | [Extend V2](example_workflows/Tela%20Extend%20V2.json) · Select the head or tail in **Tela Extend Settings**. Use 39, 90 or 141 frames to lock both picture and sound. Turn on `soft` to guide motion without locking the original frames. Requires Tela v0.5.22+. |
+| Adjust each reference picture | [Ref2VA Picture Settings V2](example_workflows/Tela%20Ref2VA%20Picture%20Settings%20V2.json) · Set **Size** per picture. For lighting or mood, enable **Prompt Only** to send that picture only to the text encoder. This option requires Tela v0.5.20+. |
+| Keep part of a soundtrack | Select **Audio Mode** under Advanced on the V2 sampler. Connect **Keep Audio** and set **Lock Start / End (s)** under Advanced on the References node. Tela still uses the entire track as a reference. Partial locks require Tela v0.5.19+, or v0.5.26 with native upscaling or RefVSR. |
+| Tune windowed Spark sampling | Under Advanced in **Tela Window Settings**, set **Reblock Reuse** to `on` to reuse the previous sparse step’s block order, or `off` to recompute it each step. Leave it at `default` to let Tela decide. Requires Tela v0.5.20+. |
+| Adjust memory use and precision | Connect **Tela Tuning Settings** to `options` for [nine controls](#performance-and-precision-tuning), including CUDA Graph, QKV chunks, decoder precision and reference caching. The defaults send no extra parameters. |
+
+**Local verification** · Windows V9, RTX 5080 16 GB, Tela v0.5.25 cu128. We tested depth video control with Union 2.0 INT8 on FL2VA and Ref2VA, a 39-frame `soft` anchor with Pika 4+2 native upscaling, and `int8:bf16` decoding with an INT8 video VAE. All 52 examples retained their API inputs after saving and reopening. Pose, Canny and Reblock Reuse in Viggle were not tested separately.
+
+<details>
+<summary>Earlier releases · 0.25.1 through 0.18.0</summary>
 
 ### Changes in 0.25.1 · H3 Canvas and FaceFix
 
 - **Tela H3 Canvas** edits selected regions in [images](example_workflows/Tela%20H3%20Image%20Canvas%20V2.json) and [videos](example_workflows/Tela%20Ref2VA%20Video%20Canvas%20V2.json). Enable **FaceFix** to render a crop around your mask and blend it back into the source. See the [three-way denoise comparison](#facefix) and [wiring guide](#edit-pixels-with-h3-canvas).
 - V2 video samplers now accept width, height and frame count directly in `empty latent` mode. Existing workflows still use the dimensions from a connected `samples` input.
-
-<details>
-<summary>Earlier releases · 0.25.0 through 0.18.0</summary>
 
 ### Changes in 0.25.0 · Tela v0.5.26 compatibility
 
