@@ -42,6 +42,7 @@
 - **较长的参考视频占用更少内存。** 参考视频来自文件时，采样器现在只保留与成片等长的部分，外加一秒，不再把整个文件放进内存。二采使用视频伴音时仍会把文件读到结尾。生成结果不变。
 - **下载支持 GitHub 镜像。** 设置环境变量 `GITHUB_ENDPOINT` 后（ComfyUI-Manager 也读取它），Tela 和 FFmpeg 先从该镜像下载，失败时改从 GitHub 下载。SHA-256 校验不变。见[自动下载太慢或失败](#自动下载太慢或失败)。
 - **Check Runtime 显示插件版本。** 版本号在 **Details** 的最后一行，复制出来的报告同时带有 Tela 和插件的版本。
+- **模式菜单下的控件显示名称。** 在 **Tela Upscaler Options**、**Tela Tuning Settings**、**Tela Runtime Settings** 或 **Tela Ref2VA Frame Pins** 中选择 `Custom` 等模式后，新出现的控件现在显示 **Scale**、**Tile Overlap**、**Limit (%)** 等名称，不再是 `value` 或 `percent`。界面使用任何语言时，名称都是英文。已保存的工作流和 API 请求无需改动。
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 

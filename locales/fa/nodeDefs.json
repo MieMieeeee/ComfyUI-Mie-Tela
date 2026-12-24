@@ -1,0 +1,51 @@
+{
+  "MieTelaRef2VAFramePinsV2": {
+    "inputs": {
+      "frame_indices_start": { "name": "Start Frame" },
+      "frame_indices_indices": { "name": "Frame List" }
+    }
+  },
+  "MieTelaRuntimeSettingsV2": {
+    "inputs": {
+      "vram_budget_amount": { "name": "Amount" },
+      "vram_budget_unit": { "name": "Unit" },
+      "ram_budget_amount": { "name": "Amount" },
+      "ram_budget_unit": { "name": "Unit" },
+      "gpu_limit_percent": { "name": "Limit ({'%'})" }
+    }
+  },
+  "MieTelaTuningSettings": {
+    "inputs": {
+      "qkv_chunk_rows": { "name": "Rows" },
+      "spark_tuning_topk": { "name": "Top-K" },
+      "spark_tuning_warmup": { "name": "Warmup" },
+      "spark_tuning_min_rows": { "name": "Min Rows" },
+      "reuse_blocks": { "name": "Blocks (0 = Tela default)" },
+      "reuse_anchor": { "name": "Anchor Step" },
+      "reuse_schedule": { "name": "Schedule" },
+      "ref_tokens_codec_drop": { "name": "Drop" },
+      "ref_tokens_pcrg_drop": { "name": "Drop" },
+      "ref_tokens_pcrg_sigma": { "name": "Sigma" }
+    }
+  },
+  "MieTelaUpscalerOptionsV2": {
+    "inputs": {
+      "scale_value": { "name": "Scale" },
+      "seed_value": { "name": "Seed" },
+      "family_detail": { "name": "Detail" },
+      "family_detail_value": { "name": "Detail" },
+      "family_interval": { "name": "Interval" },
+      "family_interval_value": { "name": "Interval" },
+      "family_batch": { "name": "Batch" },
+      "family_batch_value": { "name": "Batch" },
+      "family_overlap": { "name": "Overlap" },
+      "family_overlap_value": { "name": "Overlap" },
+      "family_tile": { "name": "Tile" },
+      "family_tile_value": { "name": "Tile" },
+      "family_tile_overlap": { "name": "Tile Overlap" },
+      "family_tile_overlap_value": { "name": "Tile Overlap" },
+      "family_noise": { "name": "Noise" },
+      "family_noise_value": { "name": "Noise" }
+    }
+  }
+}
