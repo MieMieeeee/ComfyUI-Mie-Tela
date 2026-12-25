@@ -91,9 +91,31 @@ class SegmentTest(unittest.TestCase):
                                      kw["preserved_audio"] or self.track, None, av)
 
     def test_contract(self):
+        # H3 Engine and saved workflows depend on this. New inputs stay optional and go to the end.
         schema = segment.TelaSegmentSamplerV1.define_schema()
         self.assertEqual(schema.node_id, "MieTelaSegmentSamplerV1")
-        self.assertEqual([p["id"] for p in schema.outputs], ["video_latent", "audio", "av_latent", "render_calls"])
+        # ComfyUI reports a display name in place of the ID, and H3 Engine reads that field.
+        self.assertEqual([(p.get("display_name") or p.id, p.io_type) for p in schema.outputs], [
+            ("video_latent", "LATENT"), ("audio", "AUDIO"), ("av_latent", "LATENT"), ("render_calls", "INT")])
+        required = [("model", "MIE_TELA_MODEL"), ("mode", "COMBO"), ("prompt", "STRING"), ("samples", "LATENT"),
+                    ("start_from", "COMBO"), ("sampler", "COMBO"), ("steps", "INT"), ("denoise", "FLOAT"),
+                    ("seed", "INT")]
+        released = required + [
+            ("references", "MIE_TELA_FL2VA_REFERENCES,MIE_TELA_REF2VA_REFERENCES"), ("options", "MIE_TELA_OPTIONS"),
+            ("previous", "LATENT"), ("history_frames", "INT"), ("original_audio", "AUDIO"),
+            ("continuation_model", "MIE_TELA_MODEL"), ("scheduler", "COMBO"), ("video_shift", "FLOAT"),
+            ("audio_shift", "FLOAT"), ("sigmas", "SIGMAS"), ("sampler_override", "SAMPLER"),
+            ("continuation_mode", "COMBO"), ("drift_control", "COMBO"), ("anchor_latent", "LATENT"),
+            ("anchor_strength", "FLOAT")]
+        self.assertEqual([(p.id, p.io_type) for p in schema.inputs][:len(released)], released)
+        self.assertEqual([p.id for p in schema.inputs if not p.get("optional")], [name for name, _ in required])
+        options = {p.id: p["options"] for p in schema.inputs if p.io_type == "COMBO"}
+        for name, choices in (("mode", {"Ref2VA", "FL2VA"}), ("start_from", {"empty latent", "input latent"}),
+                              ("sampler", {"pika_6", "euler", "lcm", "piflow"}),
+                              ("scheduler", {"default", "simple", "karras"}),
+                              ("continuation_mode", {"video_only", "audio_video", "audio_only"}),
+                              ("drift_control", {"off", "dynamic", "dynamic_anchor", "anchor"})):
+            self.assertLessEqual(choices, set(options[name]), name)
         self.assertFalse({"plan", "scene_id", "asset_collection", "scene_references"} &
                          {p["id"] for p in schema.inputs})
 
@@ -161,10 +183,27 @@ class SegmentTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 control.execute(*args)
 
+    def test_menu_appends_the_other_solvers_and_keeps_dynamic_history_on_euler(self):
+        menu = next(p for p in segment.TelaSegmentSamplerV1.define_schema().inputs if p["id"] == "sampler")
+        more = ["res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"]
+        self.assertEqual(menu["options"], ["pika_6", "euler", "lcm", "piflow", *more])
+        self.assertNotIn("default", menu)
+        history = dict(previous=latent(7), history_frames=22)
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "sample_h3", side_effect=self.fake) as sample):
+            for solver in more:
+                with self.subTest(solver=solver):
+                    self.run_node(sampler=solver)
+                    self.run_node(sampler=solver, continuation_mode="audio_video", **history)
+                    self.assertEqual({call.kwargs["sampler"] for call in sample.call_args_list}, {solver})
+                    sample.reset_mock()
+                    with self.assertRaisesRegex(ValueError, "Dynamic history requires Euler"):
+                        self.run_node(sampler=solver, drift_control="dynamic", **history)
+                    sample.assert_not_called()
+
     def test_drift_defaults_and_preflight(self):
-        controls = segment.TelaSegmentSamplerV1.define_schema().inputs
-        self.assertEqual([c["id"] for c in controls[-3:]], ["drift_control", "anchor_latent", "anchor_strength"])
-        self.assertEqual(controls[-3]["default"], "off")
+        controls = {p.id: p for p in segment.TelaSegmentSamplerV1.define_schema().inputs}
+        self.assertEqual(controls["drift_control"]["default"], "off")
         args = dict(previous=latent(2), history_frames=22, drift_control="dynamic")
         with patch.object(segment, "sample_h3") as sample:
             for bad in (dict(sampler="lcm"), dict(steps=1), dict(previous=None, history_frames=0),
@@ -381,11 +420,12 @@ class SegmentTest(unittest.TestCase):
               patch.object(sampler, "load_vae", return_value=decoder),
               patch.object(sampler, "refine_latent", side_effect=replay) as refine):
             for mode in ("audio_only", "audio_video", "video_only"):
-                for count in (1, 2, 3):
+                for count in (1, 2, 3, 16):
                     with self.subTest(mode=mode, count=count):
                         clips = [audio() for _ in range(count)]
                         refs = dict(reference_image=torch.ones(1, 32, 64, 3), reference_audio=clips[0],
-                                    additional_reference_audio={f"audio_{i}": x for i, x in enumerate(clips[1:])})
+                                    additional_reference_audio={
+                                        f"audio_{i}": x for i, x in reversed([*enumerate(clips[1:])])})
                         refine.reset_mock()
                         result = self.run_node(previous=latent(7), history_frames=22, continuation_mode=mode,
                                                references=refs)
@@ -437,6 +477,52 @@ class SegmentTest(unittest.TestCase):
                             self.assertEqual(list(clips), [f"ref_audio_{i}" for i in range(count)])
                             for i in range(count):
                                 self.assertIs(clips[f"ref_audio_{i}"], voices[i])
+
+    def test_every_segment_kind_sends_all_guides_with_their_sound(self):
+        def video(sound):
+            parts = SimpleNamespace(images=torch.zeros(5, 32, 64, 3), frame_rate=24, audio=sound)
+            return SimpleNamespace(get_components=lambda: parts)
+
+        tracks = audio(), audio()
+        clips = video(tracks[0]), video(None), video(tracks[1])
+        refs = dict(reference_video=clips[0], additional_reference_videos={"video_10": clips[2], "video_2": clips[1]},
+                    include_guide_audio=True, video_megapixels=.001)
+        conditioner = Mock()
+        conditioner.execute.return_value = SimpleNamespace(args=([], None))
+        decoder = SimpleNamespace(decode=lambda z: torch.ones(1, 32000, 2))
+        replayed = {"samples": torch.zeros(1, 24, 12, 2, 4), "generated_audio": torch.ones(1, 32, 2, 65)}
+        generated = {"samples": torch.zeros(1, 24, 12, 2, 4), "generated_audio": torch.ones(1, 32, 2, 65)}
+        with (patch.object(segment, "audio_continuation_path", return_value="replay"),
+              patch.object(segment, "silent_history", return_value=torch.zeros(1, 32, 2, 37)),
+              patch.object(sampler, "require_h3", return_value=(conditioner,)),
+              patch.object(sampler.comfy.sd, "load_clip", create=True),
+              patch.object(sampler, "load_vae", return_value=decoder),
+              patch.object(sampler, "generate_latent",
+                           side_effect=lambda *a, **k: (dict(generated), self.track, None)) as render,
+              patch.object(sampler, "refine_latent", side_effect=lambda *a, **k: dict(replayed))):
+            for mode in ("audio_only", "audio_video", "video_only"):
+                with self.subTest(mode=mode):
+                    self.run_node(previous=latent(7), history_frames=22, continuation_mode=mode, references=refs)
+                    sent = conditioner.execute.call_args.kwargs
+                    self.assertEqual({key: tuple(clip.shape) for key, clip in sent["ref_videos"].items()},
+                                     {f"ref_video_{i}": (5, 16, 48, 3) for i in range(3)})
+                    self.assertEqual(list(sent["ref_video_audios"]), ["ref_video_audio_0", "ref_video_audio_2"])
+                    for sound, track in zip(sent["ref_video_audios"].values(), tracks):
+                        self.assertIs(sound, track)
+            render.assert_not_called()
+            self.run_node(references=refs)
+            self.assertIs(render.call_args.args[9], clips[0])
+            self.assertEqual(render.call_args.kwargs["more_guides"], [clips[1], clips[2]])
+            self.assertEqual(render.call_args.kwargs["video_megapixels"], .001)
+            self.assertTrue(render.call_args.kwargs["include_guide_audio"])
+            # Without replay audio, the previous sound is a fixed track, which rules out the guides' own.
+            prior = dict(latent(7), _mie_tela_pcm=audio())
+            with patch.object(segment, "audio_continuation_path", return_value="window"):
+                self.run_node(previous=prior, history_frames=22, continuation_mode="audio_only", references=refs)
+            self.assertEqual(render.call_args.kwargs["more_guides"], [clips[1], clips[2]])
+            self.assertEqual(render.call_args.kwargs["video_megapixels"], .001)
+            self.assertFalse(render.call_args.kwargs["include_guide_audio"])
+            self.assertTrue(render.call_args.kwargs["audio_mode"].startswith("forced:0ms-"))
 
     def test_silent_history_uses_vae_and_the_h3_time_grid(self):
         def encode(vae, track):

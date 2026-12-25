@@ -154,6 +154,20 @@ class RuntimeNodeTest(unittest.TestCase):
             self.assertFalse(result["residency_available"])
             self.assertIn("memory hook unavailable", result["summary"])
 
+    def test_status_ends_with_the_plugin_version_with_and_without_a_runtime(self):
+        node = load_plugin_module("runtime_node")
+        project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        gpu = dict(name="GPU", library="tela.dll", version="0.5.25", abi_version=5)
+        for found in (dict(return_value=(pathlib.Path("tela.exe"), "PATH")), dict(side_effect=RuntimeError("Tela is missing."))):
+            with (self.subTest(found=found), patch.object(node, "resolve_runtime", **found),
+                  patch.object(node, "_verify_runtime_files"), patch.object(node, "probe_tela_runtime", return_value=gpu)):
+                status = node.check_runtime_status()["status"]
+            name, version = status.splitlines()[-1].split(" ")
+            self.assertEqual(name, "ComfyUI-Mie-Tela")
+            self.assertIn(f'version = "{version}"', project.splitlines())
+            # The page reads the state of older outputs from the first line.
+            self.assertTrue(status.startswith(("Runtime ready:", "Tela is missing.")))
+
     def test_imports_cleanly_when_prompt_server_instance_is_none(self):
         runtime_node = load_plugin_module("runtime_node")
         self.assertTrue(hasattr(runtime_node, "TelaCheckRuntime"))

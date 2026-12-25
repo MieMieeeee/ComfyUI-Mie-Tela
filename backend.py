@@ -24,6 +24,7 @@ from .install import approved_runtime_releases, load_runtime_release, managed_ru
 from .latent_worker import SUPPORTED_ABI_TEXT, SUPPORTED_H3_ABIS, encode_preview
 from .lora_modes import lora_arguments
 from .media_tools import media_env, media_status
+from .worker_job import attach_windows_job
 
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,8 @@ TELA_SUMMARY_PREFIXES = (
 
 def validate_guide_frames(frame_count: int) -> None:
     if frame_count < MIN_GUIDE_FRAMES:
-        raise ValueError(f"The Tela reference video needs at least {MIN_GUIDE_FRAMES} frames at {H3_FPS} fps.")
+        raise ValueError(f"Each Tela reference video needs at least {MIN_GUIDE_FRAMES} frames at {H3_FPS} fps, "
+                         f"got {frame_count}.")
 
 
 def reference_frame_indices(frame_count: int, source_fps: float) -> list[int]:
@@ -461,6 +463,17 @@ def executable_features(executable):
     return runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size))
 
 
+def metadata_arguments(executable):
+    """Follow ComfyUI's --disable-metadata: tela render otherwise writes prompt and model paths into its files."""
+    try:
+        from comfy.cli_args import args
+    except ImportError:
+        return []
+    if not getattr(args, "disable_metadata", False) or "metadata" not in executable_features(executable):
+        return []
+    return ["--metadata", "none"]
+
+
 def spectral_wire_options(options, executable):
     """Keep saved fixed schedules usable with both the old and new parsers."""
     value = (options or {}).get("spectral", "")
@@ -665,7 +678,7 @@ def render_command(
         raise ValueError("Forced audio requires a reference audio clip or a guide video with sound.")
 
     command = [
-        str(executable), "render",
+        str(executable), "render", *metadata_arguments(executable),
         "--checkpoint", str(weights.checkpoint),
         "--text-encoder", str(weights.text_encoder),
         "--video-vae", str(weights.video_vae),
@@ -771,7 +784,14 @@ def run_output_process(
             command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
             env=env, cwd=cwd, **popen_kwargs,
         )
+        job_close = None
         try:
+            try:
+                # Without the job a render keeps running, hidden, after ComfyUI is closed.
+                job_close = attach_windows_job(process)
+            except OSError as error:
+                # Windows also refuses a process that has already ended.
+                logger.debug("[Mie-Tela] Could not bind the Tela process to ComfyUI: %s", error)
             while process.poll() is None:
                 check_interrupted()
                 last_reported = _read_progress(progress_file, last_reported, on_progress)
@@ -783,8 +803,12 @@ def run_output_process(
             last_reported = _read_progress(progress_file, last_reported, on_progress)
             _read_live_preview(preview_file, last_sequence, last_reported, on_progress, on_media)
         finally:
-            if process.poll() is None:
-                _terminate_process_tree(process)
+            try:
+                if process.poll() is None:
+                    _terminate_process_tree(process)
+            finally:
+                if job_close:
+                    job_close()
 
     _emit_tela_summary(log_path)
     if process.returncode or not output.is_file() or not output.stat().st_size:
@@ -811,7 +835,8 @@ def _emit_tela_summary(log_path: Path) -> None:
                     if match:
                         evictions = int(match[1])
                     branch_lora |= "OFF(branch_lora)" in line
-                if line.startswith(("tela: warning:", "[tela:perf:warn]", "tela: context windowing enabled")):
+                if line.startswith(("tela: warning:", "[tela:perf:warn]", "tela: context windowing enabled",
+                                    "cudaStreamSynchronize failed")):
                     if line not in warnings_seen:
                         warnings_seen.add(line)
                         logger.warning("[Mie-Tela] %s", line)

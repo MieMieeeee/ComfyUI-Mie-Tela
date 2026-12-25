@@ -10,7 +10,7 @@ import folder_paths
 from comfy import model_management
 from comfy_api.latest import io
 
-from .backend import (find_executable, prepare_vram_for_subprocess,
+from .backend import (find_executable, metadata_arguments, prepare_vram_for_subprocess,
                       run_output_process, spectral_wire_options, tela_subprocess_env)
 from .latent_node import gate_reblock_reuse
 from .latent_worker import option_items
@@ -144,7 +144,7 @@ def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False):
     """
     executable = find_executable()
     output = task / name
-    command = [str(executable), "render", *build, "-o", name]
+    command = [str(executable), "render", *metadata_arguments(executable), *build, "-o", name]
     if "--spectral" in build:
         i = command.index("--spectral") + 1
         command[i] = spectral_wire_options({"spectral": command[i]}, executable)["spectral"]

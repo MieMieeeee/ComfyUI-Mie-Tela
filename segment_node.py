@@ -15,11 +15,11 @@ from .refine_request import (
 )
 from .sampler_node import load_vae, ordered_reference_audio, sample_h3
 from .sampler_v2 import (
-    CATEGORY, FL2VAReferences, Ref2VAReferences, TelaModel, TelaOptions, TelaPrepareContinuation,
+    CATEGORY, MORE_SAMPLERS, FL2VAReferences, Ref2VAReferences, TelaModel, TelaOptions, TelaPrepareContinuation,
 )
 
 logger = logging.getLogger(__name__)
-SEGMENT_SAMPLERS = ["pika_6", "euler", "lcm", "piflow"]
+SEGMENT_SAMPLERS = ["pika_6", "euler", "lcm", "piflow", *MORE_SAMPLERS]
 CONTINUATION_MODES = ["video_only", "audio_video", "audio_only"]
 DRIFT_MODES = ["off", "dynamic", "dynamic_anchor", "anchor"]
 
@@ -289,6 +289,10 @@ class TelaContinuationSettings(io.ComfyNode):
         return io.Schema(
             node_id="MieTelaContinuationSettings", display_name="Tela Continuation Settings 🐑",
             category=f"{CATEGORY}/Settings",
+            description="Share continuation and drift controls between H3 segments of equal length and calculate the "
+                        "matching trims. Connect the controls to the inputs of the same name on Tela Segment Sampler, "
+                        "latent_start and latent_count to LatentCut, and audio_start and audio_duration to "
+                        "Trim Audio Duration.",
             inputs=[
                 io.Latent.Input("samples", display_name="Segment Canvas"),
                 io.Combo.Input("continuation_mode", options=CONTINUATION_MODES, default="audio_video",

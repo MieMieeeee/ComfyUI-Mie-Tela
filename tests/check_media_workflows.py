@@ -129,7 +129,10 @@ def check(page, path, published):
             if viggle:
                 assert ("megapixels" in snapshot["visible"]) == (values["size_mode"] == "Megapixels"), label
                 assert "size" not in snapshot["visible"], label
+                assert "guide_megapixels" in snapshot["visible"], label
                 assert snapshot["pins"] == int("Edit" in path.name), label
+        if viggle:
+            assert values["guide_megapixels"] == 0, label
         if viggle and published and mode is None:
             assert f"{values['width']}x{values['height']}" == render["widgets_values_named"]["size"], label
     print("OK", path.name, len(modes) + 1, "round trips", flush=True)

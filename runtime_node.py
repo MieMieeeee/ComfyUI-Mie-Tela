@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -26,7 +27,7 @@ from .install import (
     format_cuda_driver_version,
     installed_runtimes, load_runtime_release, managed_runtime, previous_runtime, required_runtime_files,
     rollback_runtime, runtime_build, runtime_selection, update_runtime, verify_runtime,
-    discard_archive, windows_access_error,
+    ArchiveDownloadError, discard_archive, windows_access_error,
     MANUAL_RUNTIME, activate_runtime, archive_sha256, install_runtime, runtime_catalog, runtime_key, write_selection,
 )
 from .nodes import normalize_prompt_model_paths
@@ -87,6 +88,14 @@ def management_blocker(release):
     return external_notice(external_source(Path(__file__).resolve().parent, release))
 
 
+def plugin_version(root):
+    try:  # Python 3.10 has no TOML reader. A copied plugin folder may lack the file.
+        match = re.search(r'^version = "(.+)"', (root / "pyproject.toml").read_text(encoding="utf-8"), re.MULTILINE)
+    except OSError:
+        match = None
+    return match[1] if match else "unknown version"
+
+
 def check_runtime_status(on_progress=None):
     result = _check_engine(on_progress)
     root = Path(__file__).resolve().parent
@@ -96,6 +105,7 @@ def check_runtime_status(on_progress=None):
         path = media["paths"].get(name, "not found")
         error = media["errors"].get(name)
         result["status"] += f"\n{name}: {path}" + (f" ({error})" if error else "")
+    result["status"] += f"\nComfyUI-Mie-Tela {plugin_version(root)}"
     return result
 
 
@@ -386,6 +396,10 @@ class RuntimeJob:
         return self.event["event"] == "progress" and not self.task.done()
 
     def publish(self, event):
+        # A worker-thread progress callback may reach the loop after the task has finished.
+        # The terminal event also serves clients reconnecting to the completed job.
+        if self.event["event"] != "progress":
+            return
         self.event = event
         self.changed.set()
         self.changed = asyncio.Event()
@@ -395,6 +409,10 @@ class RuntimeJob:
         parsed = urlsplit(url)
         if parsed.scheme != "https" or not parsed.hostname:
             raise ValueError("Tela runtime downloads require an HTTPS URL.")
+        if self.event.get("phase") == "cancelling":
+            # Another error, such as a full disk, hid the cancellation of the previous attempt.
+            raise ChangeCancelled
+        logger.info("Downloading Tela from %s", parsed.hostname)
         self.transfer = asyncio.current_task()
         self.publish({"event": "progress", "phase": "connecting"})
         received = 0
@@ -413,7 +431,7 @@ class RuntimeJob:
                                      headers={"Accept-Encoding": "identity"}) as session:
                 async with session.get(url, raise_for_status=True) as response:
                     if response.url.scheme != "https":
-                        raise RuntimeError("Tela runtime downloads require HTTPS.")
+                        raise ArchiveDownloadError("Tela runtime downloads require HTTPS.")
                     total = response.content_length or 0
                     report_download()
                     with archive.open("wb") as target:
@@ -431,7 +449,11 @@ class RuntimeJob:
         except asyncio.CancelledError:
             raise ChangeCancelled from None
         except (ClientError, asyncio.TimeoutError) as error:
-            raise RuntimeError(f"Tela download failed: {str(error) or 'connection timed out'}") from error
+            raise ArchiveDownloadError(f"Tela download failed: {str(error) or 'connection timed out'}") from error
+        except OSError:
+            if self.event.get("phase") == "cancelling":
+                raise ChangeCancelled from None
+            raise
         finally:
             if progress_timer is not None:
                 progress_timer.cancel()

@@ -14,8 +14,8 @@ from comfy_api.latest import io
 from safetensors.torch import load_file, save_file
 
 from .backend import (
-    LoRA, allocate_comfy_task_directory, find_executable, find_h3_library, manual_runtime_identity, prepare_vram_for_subprocess, run_output_process,
-    spectral_wire_options, tela_subprocess_env,
+    LoRA, allocate_comfy_task_directory, find_executable, find_h3_library, make_comfy_progress_callback,
+    manual_runtime_identity, prepare_vram_for_subprocess, run_output_process, spectral_wire_options, tela_subprocess_env,
 )
 from .install import runtime_features
 from .latent_worker import UPGRADE_TELA_HINT, option_items
@@ -106,10 +106,18 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
     request = build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift,
                             video_mask=video_mask, audio_history_steps=audio_history_steps)
 
+    report = make_comfy_progress_callback()
+    calls = len(sigmas) - 1 if drift_steps else 1
+    finished = 0
+
     def run(data):
+        nonlocal finished
+        # Dynamic history replays one step per call. All calls share one progress bar.
+        done, finished = finished, finished + 1
+        on_progress = report and (lambda value, total: report(done * total + value, calls * total))
         return _replay_request(data, video, audio, checkpoint, loras, sampler, vram_budget,
                                spark, residency_policy, audio_history_steps, host_options=host_options,
-                               keep_comfy_models=keep_comfy_models)
+                               keep_comfy_models=keep_comfy_models, on_progress=on_progress)
 
     return _dynamic_euler(request, drift_steps, run) if drift_steps else run(request)
 
@@ -141,7 +149,8 @@ def _dynamic_euler(request, history, run):
 
 
 def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budget,
-                    spark, residency_policy, audio_history_steps, *, host_options=None, keep_comfy_models=False):
+                    spark, residency_policy, audio_history_steps, *, host_options=None, keep_comfy_models=False,
+                    on_progress=None):
     executable = find_executable()
     try:
         library = find_h3_library(executable)
@@ -163,6 +172,7 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
     request_path = work / "request.safetensors"
     output = work / "refined.safetensors"
     config = work / "replay.json"
+    progress_file = work / "progress.json"
     # Keep repeated LoRA keys in order. Both backends must reset the previous stack first.
     options = [
         ("checkpoint", str(checkpoint_path)), ("audio", "generate" if audio_history_steps else "none"),
@@ -188,6 +198,7 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
                 "library": str(library), "request": request_path.name,
                 "return_audio_steps": audio.shape[-1] if audio_history_steps else 0,
                 "latent_shape": list(video.shape[1:]), "options": [f"{key}={value}" for key, value in options],
+                "progress_file": str(progress_file),
             }), encoding="utf-8")
             worker = Path(__file__).with_name("latent_worker.py")
             command = [sys.executable, str(worker), str(config), str(output)]
@@ -197,11 +208,13 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
                 command.extend((f"--{key}", value))
         description = "a refined H3 latent"
         handoff = dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models)
+        progress = dict(progress_file=progress_file, on_progress=on_progress)
         if not native_replay or not try_resident_task(executable, library, config, output, model_management,
-                                                       description, residency_policy=residency_policy, **handoff):
+                                                       description, residency_policy=residency_policy, **handoff,
+                                                       **progress):
             prepare_vram_for_subprocess(model_management, **handoff)
             run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
-                               description, env=tela_subprocess_env(executable), cwd=work)
+                               description, env=tela_subprocess_env(executable), cwd=work, **progress)
         tensors = load_file(output)
         refined = tensors.pop("video").unsqueeze(0)
         if refined.shape != video.shape:
@@ -221,7 +234,7 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
         return result
     finally:
         # Keep refined.log and retry briefly if another Windows handle still holds a tensor file.
-        for path in (request_path, output, config):
+        for path in (request_path, output, config, progress_file):
             for delay in (0.05, 0.1, 0.2, None):
                 try:
                     path.unlink(missing_ok=True)

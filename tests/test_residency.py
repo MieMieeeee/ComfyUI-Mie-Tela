@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -212,6 +213,232 @@ class ResidentWorkerTest(unittest.TestCase):
             result = json.loads(response.read_text(encoding="utf-8"))
             self.assertFalse(result["ok"])
             self.assertIn("missing-h3.dll", result["message"])
+
+
+# Speaks the worker's protocol without Tela. The config file says how a render behaves.
+STAND_IN_WORKER = """
+import json, os, sys, time
+from pathlib import Path
+
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["operation"] == "stop":
+        break
+    behaviour = Path(message["config"]).read_text()
+    result = {"ok": True}
+    if behaviour == "stops when cancelled":
+        while not Path(message["cancel"]).exists():
+            time.sleep(0.01)
+        result = {"ok": False, "cancelled": True, "message": "render cancelled"}
+    elif behaviour == "fails when cancelled":
+        while not Path(message["cancel"]).exists():
+            time.sleep(0.01)
+        result = {"ok": False, "message": "CUDA out of memory"}
+    elif behaviour == "never answers":
+        time.sleep(60)
+    else:
+        Path(message["output"]).write_text("cancel" in message and Path(message["cancel"]).exists() and "stale" or "ok")
+    pending = Path(message["response"] + ".tmp")
+    pending.write_text(json.dumps(result))
+    os.replace(pending, message["response"])
+"""
+
+
+MODEL_KEY = residency.EngineKey("generation", ("steps=8",), ())
+
+
+class Interrupted(BaseException):
+    """ComfyUI's InterruptProcessingException derives from BaseException. Older versions used Exception."""
+
+
+class OldInterrupted(Exception):
+    pass
+
+
+class CancelRenderTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / "worker.py").write_text(STAND_IN_WORKER, encoding="utf-8")
+        self.worker = residency.ResidentWorker(SimpleNamespace(type="cuda", index=0))
+        self.addCleanup(self.worker.request_stop)
+
+    def render(self, behaviour, interrupt_at=(), error=Interrupted, prepare=lambda **_: None, **options):
+        """Run one job. ComfyUI's interrupt check raises on the given calls; the first one precedes the render."""
+        config, output = self.root / "config", self.root / "render.npz"
+        config.write_text(behaviour, encoding="utf-8")
+        output.unlink(missing_ok=True)
+        calls = iter(range(1, 10**6))
+
+        def check_interrupted():
+            if next(calls) in interrupt_at:
+                raise error
+
+        self.worker.run([sys.executable, str(self.root / "worker.py")], config, output, check_interrupted, "video",
+                        key="same", env=None, prepare=prepare, progress_file=None, preview_file=None,
+                        on_progress=None, on_media=None, **{"release": False, "cancellable": True, **options})
+        return output.read_text(encoding="utf-8")
+
+    def cancelled(self, *args, **kwargs):
+        with (patch.object(self.worker, "_close", wraps=self.worker._close) as close,
+              self.assertRaises(kwargs.get("error", Interrupted))):
+            self.render(*args, **kwargs)
+        if close.called and self.worker.stats["last_close"]["reason"] == "interrupted":
+            # A busy worker is not given time to react to "stop": it would only read it after the render.
+            close.assert_any_call("interrupted", grace=0)
+        self.assertFalse(self.worker.busy)
+        return self.worker.process
+
+    def test_a_cancelled_render_keeps_the_worker_for_the_next_job(self):
+        process = self.cancelled("stops when cancelled", [3], engine_key=MODEL_KEY)
+        other = residency.EngineKey("generation", ("steps=9",), ())
+        for error, key in ((Interrupted, MODEL_KEY), (OldInterrupted, other), (Interrupted, None)):
+            with self.subTest(error=error.__name__, key=key), self.assertLogs(residency.__name__, "INFO") as logs:
+                self.worker.released = True  # as after a park
+                self.assertIs(self.cancelled("stops when cancelled", [3], error=error, engine_key=key), process)
+                self.assertIn(f"Worker pid={process.pid} keeps its engine", logs.output[-1])
+                self.assertEqual(self.worker.stats["closes"], 0)
+                # Tela loads the weights of a job before it can be cancelled, so they count for the next one.
+                for loaded in (MODEL_KEY, other):
+                    self.assertIs(self.worker.is_warm(loaded), key is loaded)
+                # The request of the cancelled job must not reach the next one.
+                self.assertEqual(self.render("finishes", engine_key=MODEL_KEY), "ok")
+                self.assertIs(self.worker.process, process)
+
+    def test_a_render_that_finishes_anyway_keeps_the_worker(self):
+        self.render("finishes")
+        process = self.worker.process
+        with patch.object(self.worker, "_wait", side_effect=[Interrupted, None]):
+            self.assertIs(self.cancelled("finishes"), process)
+
+    def test_an_answer_that_windows_still_locks_is_read_again(self):
+        read, refused = Path.read_text, []
+
+        def read_text(path, *args, **kwargs):
+            if path.name == "response.json" and not refused:
+                refused.append(path)
+                raise PermissionError("the worker is still renaming the file")
+            return read(path, *args, **kwargs)
+
+        for job in (lambda: self.render("finishes"), lambda: self.cancelled("stops when cancelled", [3])):
+            refused.clear()
+            with patch.object(Path, "read_text", read_text):
+                job()
+            self.assertTrue(refused)
+            self.assertEqual(self.worker.stats["closes"], 0)
+
+    def test_the_worker_closes_when_tela_does_not_stop(self):
+        for name, behaviour, interrupts, reason in (
+                ("too slow", "never answers", [2], "Tela is still busy"),
+                ("another error", "fails when cancelled", [2], "CUDA out of memory")):
+            with (self.subTest(name), patch.object(residency, "CANCEL_TIMEOUT", 0.2 if name == "too slow" else 10),
+                  self.assertLogs(residency.__name__, "INFO") as logs):
+                self.assertIsNone(self.cancelled(behaviour, interrupts))
+                self.assertIn(reason, "".join(logs.output))
+                self.assertEqual(self.worker.stats["last_close"]["reason"], "interrupted")
+                self.assertEqual(self.render("finishes"), "ok")
+
+    def test_a_second_cancel_closes_the_worker_at_once(self):
+        for error in (Interrupted, OldInterrupted):
+            # Only the second Cancel can close the worker: the stand-in answers after 60 s and would be kept.
+            with self.subTest(error=error.__name__), patch.object(residency, "CANCEL_TIMEOUT", 90):
+                self.assertIsNone(self.cancelled("never answers", [2, 3], error=error))
+                self.assertEqual(self.worker.stats["last_close"]["reason"], "interrupted")
+
+    def test_unloading_the_models_during_a_cancel_closes_the_worker(self):
+        wait = self.worker._wait
+
+        def unload(*args):
+            if len(args) == 2:
+                # Only the wait for Tela's answer to Cancel has a deadline.
+                self.worker.request_stop("ComfyUI asked to unload all models")
+            return wait(*args)
+
+        with patch.object(self.worker, "_wait", unload):
+            self.assertIsNone(self.cancelled("stops when cancelled", [3]))
+        self.assertEqual(self.worker.stats["last_close"]["reason"], "ComfyUI asked to unload all models")
+        self.assertEqual(self.render("finishes"), "ok")
+
+    def test_release_after_run_and_older_runtimes_close_the_worker_without_asking_tela(self):
+        with patch.object(residency.ResidentWorker, "_stop_render") as stop:
+            self.assertIsNone(self.cancelled("never answers", [2], cancellable=False))
+            stop.assert_not_called()
+            # No cancel path is sent, so an old runtime never receives a cancel.
+            self.assertEqual(self.render("finishes", cancellable=False), "ok")
+
+    def test_an_interrupt_before_the_render_was_sent_keeps_an_idle_worker(self):
+        self.render("finishes", engine_key=MODEL_KEY)
+        process = self.worker.process
+        self.assertIs(self.cancelled("finishes", [1]), process)
+        self.assertIs(self.cancelled("finishes", prepare=Mock(side_effect=Interrupted)), process)
+        self.assertEqual(self.worker.engine_key, MODEL_KEY)
+
+
+    def test_a_model_file_replaced_under_its_name_restarts_the_worker(self):
+        base, lora, other = (self.root / name for name in ("base.safetensors", "my:lora.safetensors", "other.safetensors"))
+        if os.name == "nt":
+            lora = self.root / "my.safetensors.d" / "lora.SAFETENSORS"
+            lora.parent.mkdir()
+        for path in (base, lora, other):
+            path.write_bytes(b"first")
+
+        def key(*loras):
+            options = (f"checkpoint={base}", "lora=none", *(f"lora={path}:0.5:fold" for path in loras))
+            return residency.EngineKey("generation", options, ())
+
+        def job(engine_key, behaviour="finishes", *args):
+            run = self.cancelled if args else self.render
+            run(behaviour, *args, engine_key=engine_key)
+            return self.worker.process
+
+        process = job(key(lora))
+        self.assertIs(job(key(lora)), process)
+        self.assertIs(job(key(lora, other)), process)
+        self.assertIs(job(key()), process)
+        self.assertEqual(self.worker.stats["closes"], 0)
+
+        def replaced(path):
+            nonlocal process
+            old, process = process, job(key(lora))
+            self.assertIsNot(process, old, path)
+            self.assertEqual(self.worker.stats["last_close"]["reason"], "a model file was replaced")
+            self.assertIs(job(key(lora)), process)
+
+        lora.write_bytes(b"second")
+        replaced(lora)
+        os.utime(base, ns=(1, 1))
+        replaced(base)
+        # Only the first process has loaded this file.
+        other.write_bytes(b"second")
+        self.assertIs(job(key(lora, other)), process)
+        # A cancelled job may have loaded the file already.
+        lora.write_bytes(b"third!")
+        self.assertIsNot(job(key(lora), "stops when cancelled", [2]), process)
+        process = self.worker.process
+        lora.write_bytes(b"the fourth")
+        self.assertIsNot(job(key(lora)), process)
+        # Tela may have read the old file when it is replaced right after the job was sent.
+        send = self.worker._send
+        with patch.object(self.worker, "_send", lambda *a, **k: (send(*a, **k), lora.write_bytes(b"while Tela renders"))):
+            process = job(key(lora))
+        replaced(lora)
+        # Tela reports a missing file itself.
+        process = self.worker.process
+        other.unlink()
+        self.assertIs(job(key(other)), process)
+
+    def test_model_files_are_found_in_every_option_format(self):
+        for name in ("model.safetensors", "model.sft", "my.sft.safetensors"):
+            path = self.root / name
+            path.write_bytes(b"weights")
+            stat = path.stat()
+            for option in ("checkpoint={}", "lora={}:0.8:branch", "latent-upscaler={}:denoise=0.3:steps=2", "plato-key={}"):
+                with self.subTest(option.format(name)):
+                    self.assertEqual(residency.model_file_stamps((option.format(path),)),
+                                     {str(path): (stat.st_size, stat.st_mtime_ns)})
+        self.assertEqual(residency.model_file_stamps(
+            ("lora=none", f"tokenizer={self.root}", "knots=1,0.5,0", "live-preview", f"lora={self.root / 'gone.safetensors'}:1:fold")), {})
 
 
 def fake_process(pid):
@@ -656,7 +883,7 @@ class ResidencyPolicyTest(unittest.TestCase):
             workers = {}
             with (patch.object(residency, "_memory_hook_active", True),
                   patch.object(residency, "_workers", workers),
-                  patch.object(backend, "manual_runtime_identity", return_value=("0.5.25", 5)),
+                  patch.object(backend, "manual_runtime_identity", return_value=("0.5.25", 5)) as identity,
                   patch.object(backend, "tela_subprocess_env", return_value={}),
                   patch.object(residency.ResidentWorker, "run") as run):
                 self.assertFalse(residency.try_resident_task(executable, library, "config", "output", manager, "video",
@@ -666,9 +893,15 @@ class ResidencyPolicyTest(unittest.TestCase):
                 self.assertTrue(residency.try_resident_task(executable, library, "config", "output", manager, "video"))
                 self.assertIsInstance(workers[device], residency.ResidentWorker)
                 self.assertIs(run.call_args.kwargs["release"], False)
+                self.assertIs(run.call_args.kwargs["cancellable"], True)
                 # An existing worker still serves a Release After Run job, then closes.
                 self.assertTrue(residency.try_resident_task(executable, library, "config", "output", manager, "video",
                                                             residency_policy="Release After Run"))
                 self.assertIs(run.call_args.kwargs["release"], True)
+                self.assertIs(run.call_args.kwargs["cancellable"], False)
                 self.assertEqual(run.call_count, 2)
+                for version, cancellable in (("0.5.19", False), ("0.5.20", False), ("0.5.22", True), ("0.5.26", True)):
+                    identity.return_value = version, 5
+                    self.assertTrue(residency.try_resident_task(executable, library, "config", "output", manager, "video"))
+                    self.assertIs(run.call_args.kwargs["cancellable"], cancellable, version)
                 self.assertEqual(list(workers), [device])

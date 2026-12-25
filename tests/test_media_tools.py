@@ -5,6 +5,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 import zipfile
 
@@ -217,6 +218,33 @@ class MediaToolsTest(unittest.TestCase):
             media.install_tools(self.root, lambda e: None)
         probe.assert_not_called()
         self.assertFalse(list((self.root / ".runtime/ffmpeg").iterdir()))
+
+    def test_github_follows_a_mirror_without_the_original_archive(self):
+        with patch.object(media.sys, "platform", "win32"):
+            pkg = media.package()
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as archive:
+                for name in media.tool_files():
+                    archive.writestr(pkg["folder"] + "/" + name, name)
+            original = data.getvalue()
+            pkg.update(size=len(original), sha256=hashlib.sha256(original).hexdigest())
+            for case, answer in (("unreachable", None), ("web page", b"<!DOCTYPE html>"), ("other bytes", b"x" * len(original))):
+                fetched, events = [], []
+
+                def download(url, path, *args, **kwargs):
+                    fetched.append(url)
+                    if len(fetched) == 1 and answer is None:
+                        raise ConnectionError("unreachable")
+                    path.write_bytes(answer if len(fetched) == 1 else original)
+
+                with (self.subTest(mirror=case), redirect_stdout(io.StringIO()),
+                      patch.dict(os.environ, GITHUB_ENDPOINT="https://mirror.test/https://github.com"),
+                      patch.object(media, "package", return_value=pkg), patch.object(media, "probe_tool", return_value=None),
+                      patch.object(media, "download_archive", side_effect=download)):
+                    media.install_tools(self.root / case, events.append)
+                self.assertNotIn("GitHub", events[0]["message"])  # The mirror is asked first.
+                self.assertEqual(fetched, ["https://mirror.test/" + pkg["url"], pkg["url"]])
+                self.assertTrue((self.root / case / ".runtime/ffmpeg" / pkg["folder"] / media.MANIFEST).is_file())
 
     def test_download_cancelled_before_writing(self):
         def decline(event):

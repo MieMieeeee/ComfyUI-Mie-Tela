@@ -117,7 +117,7 @@ class TelaLatentTest(unittest.TestCase):
         single, first, second = (0, 1, 0., 1.), (0, 2, 0., .75), (1, 2, .75, 1.)
         band = [single]
         callbacks = []
-        pairs = []
+        pairs, waits = [], []
 
         def read_pass(engine, index, count, start, end):
             index._obj.value, count._obj.value, start._obj.value, end._obj.value = band[0]
@@ -163,6 +163,7 @@ class TelaLatentTest(unittest.TestCase):
         wrap = worker.PROGRESS_FN
         with (tempfile.TemporaryDirectory() as d, patch("sys.stderr", new_callable=StringIO),
               patch.object(worker, "PROGRESS_FN", side_effect=lambda fn: callbacks.append(fn) or wrap(fn)),
+              patch.object(worker, "step_waiter", return_value=lambda event: waits.append(len(pairs))),
               patch.object(worker, "write_progress", side_effect=lambda path, pair: pairs.append(pair) or True)):
             output = pathlib.Path(d) / "tela.npz"
             job = dict(library="tela.dll", checkpoint="h3", text_encoder="text", video_vae="video", audio_vae="audio",
@@ -172,6 +173,7 @@ class TelaLatentTest(unittest.TestCase):
                        native_upscale=dict(path="up", mode="denoise", scale=2., denoise=.2, refine_steps=8))
             worker.render(job, str(output), session)
             self.assertTrue(output.is_file())
+        self.assertEqual(waits[:2], [0, 1])
         values = [value for value, _ in pairs]
         # Encoding precedes both bands, so its single write keeps the raw pair of six steps (6 * 10 + 2 units);
         # ENCODE_DONE repeats it and is not written again.
@@ -287,6 +289,112 @@ class TelaLatentTest(unittest.TestCase):
         session.library.h3_open.assert_called_once()
         self.assertEqual(list(session.library.h3_set.call_args.args[1]), [b"reset", b"checkpoint=a"])
 
+    def test_replay_reports_the_steps_of_its_request(self):
+        worker = latent_worker
+        c = worker.c
+        latent = np.ones(24 * 2 * 2 * 4, dtype=np.float32)
+        result = worker.Outputs(latent=latent.ctypes.data_as(worker.PCM), latent_floats=latent.size)
+        registered, pairs, waits = [], [], []
+
+        def render(engine, inputs, ptr, steps=3, status=0):
+            def fire(stage, step=0, block=0):
+                event = worker.ProgressPrefix(stage=stage, step=step, steps=steps, block=block, blocks=4)
+                c.cast(registered[-1], worker.PROGRESS_FN)(None, c.pointer(event))
+
+            if registered and registered[-1]:
+                # A request is packed already. Tela sends no encode or decode events for it.
+                fire(2)
+                for step in range(steps):
+                    for block in range(4):
+                        fire(3, step, block)
+                    fire(4, step)
+                fire(7)
+            c.memmove(ptr, c.byref(result), c.sizeof(result))
+            return status
+
+        library = Mock()
+        library.h3_get_output_spec.return_value = 0
+        library.h3_error.return_value = b"render cancelled"
+        library.h3_set_progress.side_effect = lambda engine, callback, context: registered.append(callback)
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(worker, "step_waiter", return_value=lambda event: waits.append(len(pairs))),
+              patch.object(worker, "write_progress", side_effect=lambda path, pair: pairs.append((path, pair)) or True)):
+            output, report = pathlib.Path(directory) / "refined.safetensors", pathlib.Path(directory) / "progress.json"
+            job = {"library": "tela.dll", "latent_shape": [24, 2, 2, 4]}
+
+            def replay(progress=True, **options):
+                registered.clear()
+                pairs.clear()
+                waits.clear()
+                library.h3_render.side_effect = lambda *args: render(*args, **options)
+                worker.render_replay(library, "engine", 5, worker.InputsV5(),
+                                     dict(job, **({"progress_file": str(report)} if progress else {})), output)
+
+            for steps in (1, 3):
+                with self.subTest(steps=steps):
+                    replay(steps=steps)
+                    self.assertEqual({path for path, _ in pairs}, {report})
+                    values = [value for _, (value, total) in pairs if total == steps * 10 + 2]
+                    self.assertEqual(len(values), len(pairs))
+                    self.assertEqual((values[0], values[-1]), (1, steps * 10 + 2))
+                    self.assertEqual(values, sorted(set(values)))
+                    self.assertGreater(len(values), steps * 4)
+                    self.assertEqual(waits[:2], [0, 1])
+                    self.assertIsNone(registered[-1])
+            with self.assertRaisesRegex(RuntimeError, "render cancelled"):
+                replay(status=1)
+            self.assertEqual(len(registered), 2)
+            self.assertIsNone(registered[-1])
+            replay(progress=False)
+            self.assertFalse(registered or pairs or waits)
+
+    def test_step_wait_errors_are_logged_once_per_code_per_render(self):
+        worker = latent_worker
+        c = worker.c
+        library = Mock()
+        library.h3_progress_event_bytes.return_value = c.sizeof(worker.ProgressEvent)
+        event = worker.ProgressEvent(stage=4, step=1, resident_blocks=50, total_blocks=50)
+        pointer = c.cast(c.pointer(event), c.POINTER(worker.ProgressPrefix))
+        with patch.object(worker, "open_preview_cuda") as load, patch.object(worker.sys, "stderr") as stderr:
+            load.return_value.cudaStreamSynchronize.side_effect = [0, 700, 700, 719, 700]
+            wait = worker.step_waiter(library, 5, pathlib.Path("tela.dll"))
+            for _ in range(4):
+                wait(pointer)
+            worker.step_waiter(library, 5, pathlib.Path("tela.dll"))(pointer)
+            lines = [args[0] for args, _ in stderr.write.call_args_list if args[0].strip()]
+            self.assertEqual(lines, [f"cudaStreamSynchronize failed (CUDA error {code}, step 2)."
+                                     for code in (700, 719, 700)])
+
+    def test_a_step_counts_after_the_gpu_has_finished_it(self):
+        worker = latent_worker
+        c = worker.c
+        library = Mock()
+        measure = library.h3_progress_event_bytes
+        with patch.object(worker, "open_preview_cuda") as load:
+            load.return_value.cudaStreamSynchronize.return_value = 0
+
+            def waits(abi=5, size=c.sizeof(worker.ProgressEvent), **fields):
+                load.return_value.reset_mock()
+                measure.return_value = size
+                event = worker.ProgressEvent(cuda_stream=77, **{"stage": 4, "resident_blocks": 50, "total_blocks": 50, **fields})
+                wait = worker.step_waiter(library, abi, pathlib.Path("tela.dll"))
+                wait(c.cast(c.pointer(event), c.POINTER(worker.ProgressPrefix)))
+                calls = [call.args for call in load.return_value.cudaStreamSynchronize.call_args_list]
+                self.assertIn(calls, ([], [(77,)]))
+                return bool(calls)
+
+            self.assertTrue(waits())
+            self.assertFalse(waits(stage=3))
+            # Streamed blocks hold Tela back already. A wait would delay the uploads for the next step.
+            self.assertFalse(waits(resident_blocks=49))
+            # Without this layout the stream cannot be read. ABI 2 does not report its size.
+            self.assertFalse(waits(size=8))
+            measure.reset_mock()
+            self.assertFalse(waits(abi=2))
+            measure.assert_not_called()
+            load.side_effect = OSError
+            self.assertFalse(waits())
+
     def test_native_replay_starts_with_an_empty_input(self):
         inputs = latent_worker.replay_inputs(latent_worker.InputsV5, "request.safetensors")
         self.assertEqual(inputs.request, b"request.safetensors")
@@ -345,13 +453,51 @@ class TelaLatentTest(unittest.TestCase):
         self.assertEqual(worker.InputsV5.audio_ref_count.offset, 152)
         guide = np.zeros((5, 32, 64, 3), dtype=np.uint8)
         sound = np.ones((200, 2), dtype=np.float32)
-        refs = [(np.full((120, 1), value, dtype=np.float32), 32000) for value in (0.25, 0.5, 0.75)]
-        inputs = worker.InputsV5()
-        worker.populate_media(inputs, 5, guide, 24, sound, 44100, None, 0, refs)
-        self.assertEqual(inputs.guides[0].audio_rate, 44100)
-        self.assertEqual(inputs.guides[0].window_mask, 0)
-        self.assertEqual(inputs.audio_ref_count, 3)
-        self.assertEqual([inputs.audio_refs[i].pcm[0] for i in range(3)], [0.25, 0.5, 0.75])
+        values = [index / 16 for index in range(1, 17)]
+        refs = [(np.full((120, 1), value, dtype=np.float32), 32000) for value in values]
+        for count in (3, 16):
+            inputs = worker.InputsV5()
+            worker.populate_media(inputs, 5, guide, 24, sound, 44100, None, 0, refs[:count])
+            self.assertEqual(inputs.guides[0].audio_rate, 44100)
+            self.assertEqual(inputs.guides[0].window_mask, 0)
+            self.assertEqual(inputs.audio_ref_count, count)
+            self.assertEqual([inputs.audio_refs[i].pcm[0] for i in range(count)], values[:count])
+
+    def test_several_guides_keep_their_own_size_and_sound(self):
+        worker = latent_worker
+        guides = [np.full((5, 32, 64 + 16 * i, 3), i, dtype=np.uint8) for i in range(3)]
+        first, last, voice = (np.full((100 * i, 2), i / 4, dtype=np.float32) for i in (1, 2, 3))
+        more = [(guides[1], None, 0), (guides[2], last, 48000)]
+        for abi, input_type in ((4, worker.InputsV4), (5, worker.InputsV5)):
+            for sound in (None, voice):
+                with self.subTest(abi=abi, sound=sound is not None):
+                    inputs = input_type()
+                    worker.populate_media(inputs, abi, guides[0], 24, first, 44100, sound, 32000, more_guides=more)
+                    self.assertEqual(inputs.guide_count, 3)
+                    sent = [inputs.guides[i] for i in range(3)]
+                    self.assertEqual([(g.rgb[0], g.frames, g.width, g.height, g.fps) for g in sent],
+                                     [(i, 5, 64 + 16 * i, 32, 24) for i in range(3)])
+                    # As with one guide, a single external clip replaces the guide sound on ABI 5 only.
+                    muted = abi == 5 and sound is not None
+                    self.assertEqual([(g.audio[0], g.audio_samples, g.audio_rate) if g.audio else None for g in sent],
+                                     [None] * 3 if muted else [(.25, 100, 44100), None, (.5, 200, 48000)])
+                    self.assertEqual(inputs.audio_samples, 300 if sound is not None else 0)
+        with self.assertRaisesRegex(ValueError, "v0.5.1.*Update Tela"):
+            worker.populate_media(worker.Inputs(), 2, guides[0], 24, first, 44100, None, 0, more_guides=more)
+
+    def test_guide_area_reaches_every_guide(self):
+        worker = latent_worker
+        guide = np.zeros((5, 32, 64, 3), dtype=np.uint8)
+        for abi, input_type in ((4, worker.InputsV4), (5, worker.InputsV5)):
+            for more in ((), ((guide, None, 0), (guide, None, 0))):
+                for settings, expected in (({}, 0), ({"guide_megapixels": .46}, .46)):
+                    with self.subTest(abi=abi, guides=1 + len(more), settings=settings):
+                        inputs = input_type()
+                        worker.populate_media(inputs, abi, guide, 24, None, 0, None, 0, more_guides=more, **settings)
+                        self.assertEqual([inputs.guides[i].megapixels for i in range(inputs.guide_count)],
+                                         [expected] * (1 + len(more)))
+        with self.assertRaisesRegex(ValueError, "Video Megapixels.*v0.5.1.*Update Tela"):
+            worker.populate_media(worker.Inputs(), 2, guide, 24, None, 0, None, 0, guide_megapixels=.46)
 
     def test_preview_loads_cuda_runtime_bundled_with_tela(self):
         from unittest.mock import patch

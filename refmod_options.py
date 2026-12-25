@@ -88,7 +88,10 @@ def file_entries(refmod, strength, copies, extra_refmods):
 class TelaRefModOptions(io.ComfyNode):
     @classmethod
     def define_schema(cls):
-        return settings_schema("MieTelaRefModOptions", "Tela RefMod Options", [
+        return settings_schema("MieTelaRefModOptions", "Tela RefMod Options", description=(
+            "Select RefMod files and set a strength and copy count for each. "
+            "Connect options to Tela Ref2VA Sampler V2, or to Tela Segment Sampler in Ref2VA mode."
+        ), inputs=[
             io.Combo.Input("refmod", options=["none", *filenames()], default="none",
                            tooltip="Ref2VA generation, refinement or continuation. Select a file in models/refmods to add a row. Choose none to remove it."),
             io.Float.Input("strength", default=1.0, min=0.0, max=1.0, step=0.01,

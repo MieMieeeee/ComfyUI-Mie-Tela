@@ -15,10 +15,12 @@ from .viggle_node import TelaViggleRemake
 class MediaOptions(io.ComfyNode):
     """Share the same selectors and defaults as the original standalone nodes."""
 
+    description = ""
+
     @classmethod
     def define_schema(cls):
         inputs = [p for p in cls.source.define_schema().inputs if p.id in cls.fields]
-        return settings_schema(cls.node_id, cls.title, inputs)
+        return settings_schema(cls.node_id, cls.title, inputs, description=cls.description)
 
     @classmethod
     def execute(cls, options=None, **settings):
@@ -29,6 +31,8 @@ class MediaOptions(io.ComfyNode):
 class TelaIdeogramOptions(MediaOptions):
     node_id = "MieTelaIdeogramOptions"
     title = "Tela Ideogram Options"
+    description = ("Choose the Ideogram 4.6 model files, Snapback and LoRAs. "
+                   "Connect options to Tela Ideogram Image V2 or Tela Ideogram Canvas V2.")
     source = TelaIdeogramImage
     fields = {"checkpoint", "text_encoder", "vae", "snapback", "lora_stack"}
 
@@ -36,6 +40,8 @@ class TelaIdeogramOptions(MediaOptions):
 class TelaH3ImageOptions(MediaOptions):
     node_id = "MieTelaH3ImageOptions"
     title = "Tela H3 Image Options"
+    description = ("Choose the H3 Image model files, LoRAs and an optional Plato Key. "
+                   "Connect options to Tela H3 Image V2.")
     source = TelaImage
     fields = {"checkpoint", "text_encoder", "video_vae", "image_vae", "lora_stack", "plato_key"}
 
@@ -49,6 +55,8 @@ class TelaH3ImageOptions(MediaOptions):
 class TelaViggleOptions(MediaOptions):
     node_id = "MieTelaViggleOptions"
     title = "Tela Viggle Options"
+    description = ("Choose the Viggle Remake model files, Swap or Edit, picture pins and an optional schedule. "
+                   "Connect options to Tela Viggle Remake V2.")
     source = TelaViggleRemake
     fields = {"checkpoint", "text_encoder", "video_vae", "audio_vae", "task_type", "pins", "knots"}
 
@@ -57,7 +65,7 @@ class TelaViggleOptions(MediaOptions):
         inputs = [p for p in cls.source.define_schema().inputs if p.id in cls.fields - {"pins", "knots"}]
         # The pin rows serialize to the original API field. Old custom schedules
         # remain readable, while new workflows can omit both strings entirely.
-        return settings_schema(cls.node_id, cls.title, [
+        return settings_schema(cls.node_id, cls.title, description=cls.description, inputs=[
             *inputs,
             io.String.Input("pins", optional=True, default=""),
             io.String.Input("knots", optional=True, default="", advanced=True, display_name="Legacy Knots"),
@@ -89,10 +97,12 @@ class TelaUpscalerOptions(MediaOptions):
 
 class TelaUpscalerOptionsV2(TelaUpscalerOptions):
     node_id = "MieTelaUpscalerOptionsV2"
+    description = ("Choose a RelayVSR or SeedVR2 model and its settings. "
+                   "Connect options to Tela Image Upscaler V2 or Tela Video Upscaler V2.")
 
     @classmethod
     def define_schema(cls):
-        return settings_schema(cls.node_id, cls.title, settings_inputs(numeric=True))
+        return settings_schema(cls.node_id, cls.title, settings_inputs(numeric=True), description=cls.description)
 
     @classmethod
     def execute(cls, options=None, **settings):

@@ -24,6 +24,11 @@ def viggle_size_inputs():
                        display_name="Megapixels", tooltip="Fit the source aspect ratio. 按源视频比例计算尺寸。"),
         io.Int.Input("width", optional=True, socketless=True, default=960, min=32, max=8192, step=32, display_name="Width"),
         io.Int.Input("height", optional=True, socketless=True, default=544, min=32, max=8192, step=32, display_name="Height"),
+        io.Float.Input("guide_megapixels", optional=True, socketless=True, default=0.0, min=0.0, max=16.0, step=0.01,
+                       display_name="Guide Megapixels (0 = Output Size)", advanced=True,
+                       tooltip="Pixel area at which Tela reads the source video. The output size stays the same. "
+                               "Less area is less work, e.g. 0.28 for a 0.57 MP result. "
+                               "Tela 读取源视频时使用的像素面积，不改变输出尺寸。面积越小计算量越小，例如输出 0.57 MP 时填 0.28。"),
     ]
 
 
@@ -51,7 +56,7 @@ def viggle_size(video, size_mode):
 
 
 def viggle_args(checkpoint, text_encoder, video_vae, audio_vae, task_type, source, pictures,
-                prompt, size, frames, seed, pins, knots, vram_budget):
+                prompt, size, frames, seed, pins, knots, vram_budget, guide_megapixels=0.0):
     args = ["--preset", "viggle-remake", "--checkpoint", str(checkpoint),
             "--text-encoder", str(text_encoder), "--video-vae", str(video_vae),
             "--video-vae-decode", str(video_vae), "--audio-vae", str(audio_vae),
@@ -61,6 +66,8 @@ def viggle_args(checkpoint, text_encoder, video_vae, audio_vae, task_type, sourc
     args.extend(["--prompt", prompt, "--seed", str(seed)])
     if frames:
         args.extend(["--frames", str(frames)])
+    if guide_megapixels:
+        args.extend(["--guide-megapixels", f"{guide_megapixels:g}"])
     for key, value in (("--size", size), ("--pins", pins), ("--vram-budget", vram_budget)):
         if value.strip():
             args.extend([key, value.strip()])
@@ -88,7 +95,9 @@ class TelaViggleRemake(TelaRuntimeNode):
                                        "请同时选择对应的主模型，Edit 使用官方六步时间表。"),
                 io.String.Input("prompt", multiline=True),
                 io.String.Input("size", default="", display_name="Legacy Size"),
-                io.Int.Input("frames", default=0, min=0, max=1000000, display_name="Frames (0 = Default)"),
+                io.Int.Input("frames", default=0, min=0, max=1000000, display_name="Frames (0 = Default)",
+                             tooltip="0 uses the whole source video at 24 fps, shortened to 17 × n + 5 frames. "
+                                     "填 0 时使用整段源视频，按 24 fps 计，并缩短到 17 × n + 5 帧。"),
                 io.Int.Input("seed", default=42, min=0, max=0xFFFFFFFFFFFFFFFF, control_after_generate=True),
                 io.String.Input("pins", default="", tooltip="Picture order only, e.g. none,0. 按参考图片顺序指定帧号。"),
                 io.String.Input("knots", default="", tooltip="Override the task schedule with comma-separated sigmas.",
@@ -102,7 +111,7 @@ class TelaViggleRemake(TelaRuntimeNode):
     @classmethod
     def execute(cls, video, checkpoint, text_encoder, video_vae, audio_vae, task_type, prompt,
                 frames, seed, pins, knots, vram_budget, reference_images=None, runtime_options=None,
-                size="", size_mode=None, megapixels=0.5, width=960, height=544):
+                size="", size_mode=None, megapixels=0.5, width=960, height=544, guide_megapixels=0.0):
         # An externally wired size or an old API value must still reach Tela verbatim.
         if not size.strip() and size_mode is not None:
             if isinstance(size_mode, str):
@@ -114,7 +123,7 @@ class TelaViggleRemake(TelaRuntimeNode):
                 weight_path("diffusion_models", checkpoint), weight_path("text_encoders", text_encoder),
                 weight_path("vae", video_vae), weight_path("vae", audio_vae), task_type,
                 video_source(video, work), write_pictures(reference_images, work),
-                write_prompt(work, prompt), size, frames, seed, pins, knots, vram_budget,
+                write_prompt(work, prompt), size, frames, seed, pins, knots, vram_budget, guide_megapixels,
             )
             args.extend(runtime_args(runtime_options, h3=True, work=work, frames=frames))
             output = run_cli(task, args, "remake.mp4", vram_budget=vram_budget,

@@ -206,5 +206,44 @@ class TelaRefineRequestTest(unittest.TestCase):
             self.assertFalse(torch.allclose(req_aug["cond_video"][0], req_aug["cond_video"][1]))
             self.assertFalse(torch.allclose(req_aug["cond_video"][0], 0.1 * req_aug["noise_video"].reshape(-1)[:96]))
 
+    def test_step_noise_follows_the_solver_and_keeps_the_saved_lcm_draw(self):
+        import types
+
+        class Layout:
+            def __init__(self, text_rows, *_args, **_kwargs):
+                self.segments = [(0, text_rows, "text"), (text_rows, text_rows + 1, "video")]
+                self.position_ids = torch.zeros((text_rows + 1, 3), dtype=torch.int32)
+
+        minimax = types.ModuleType("comfy.ldm.minimax.model")
+        minimax.VISUAL_COND_TIMESTEP = minimax.AUDIO_COND_TIMESTEP = 1.0
+        minimax.PackedLayout = Layout
+        minimax.patchify_video = minimax.pack_audio = lambda x: x
+        video, sound = torch.ones((1, 24, 2, 4, 4)), torch.ones((1, 32, 2, 8))
+        # The draw behind every LCM refinement saved so far: seed + 2, all picture steps, then all sound steps.
+        rng = torch.Generator("cpu").manual_seed(11)
+        saved = torch.randn((2, 24, 2, 4, 4), generator=rng), torch.randn((2, 32, 2, 8), generator=rng)
+        with patch.dict(sys.modules, {
+            "comfy": types.ModuleType("comfy"),
+            "comfy.ldm": types.ModuleType("comfy.ldm"),
+            "comfy.ldm.minimax": types.ModuleType("comfy.ldm.minimax"),
+            "comfy.ldm.minimax.model": minimax,
+        }):
+            def step_noise(solver, sigmas=(.6, .4, .2, 0.), audio=sound):
+                request = build_request(video, audio, [(torch.zeros((1, 2, 5120)), {})], torch.tensor(sigmas), 9, solver)
+                self.assertEqual(bytes(request["sampler"].tolist()).decode("ascii"), solver)
+                return request["step_noise_video"], request["step_noise_audio"]
+
+            for solver in ("lcm", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"):
+                with self.subTest(solver=solver):
+                    for noise, expected in zip(step_noise(solver), saved, strict=True):
+                        self.assertTrue(torch.equal(noise, expected))
+                    # Tela counts the sound noise of a video-only latent too. The last step down to 0 takes none.
+                    self.assertEqual([tuple(x.shape) for x in step_noise(solver, audio=None)],
+                                     [(2, 24, 2, 4, 4), (2, 32, 2, 0)])
+                    self.assertEqual([len(x) for x in step_noise(solver, (.2, 0.))], [0, 0])
+            for solver in ("euler", "piflow", "res_multistep", "dpmpp_2m", "res_2s"):
+                with self.subTest(solver=solver):
+                    self.assertEqual([tuple(x.shape) for x in step_noise(solver)], [(0, 24, 2, 4, 4), (0, 32, 2, 8)])
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 """A shared ComfyUI interface for Tela H3 generation and refinement."""
 
+from collections.abc import Mapping
 from fractions import Fraction
 import logging
 from numbers import Integral
@@ -18,7 +19,7 @@ from .backend import (
     validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_node import generate_latent, video_at_h3_fps
+from .latent_node import decode_guide, generate_latent, guide_soundtrack, video_at_h3_fps
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
     ordered_reference_numbers, ordered_reference_pictures, ref2va_inputs, resolve_weight,
@@ -95,7 +96,7 @@ def host_memory_options(preload_codecs, ram_budget, strict_fastpath="default"):
 
 
 def ordered_reference_audio(original, additional):
-    clips = (original, *((additional or {}).get(f"audio_{i}") for i in range(2)))
+    clips = (original, *ordered_reference_pictures(additional))
     return tuple(clip for clip in clips if clip is not None)
 
 
@@ -167,9 +168,54 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
     return {**latent, "samples": samples}
 
 
+class ReplayVideos(Mapping):
+    """ComfyUI iterates ref_videos.items() once, encoding each clip before reading the next."""
+
+    def __init__(self, sources, frames, megapixels):
+        self.sources = sources
+        self.frames = frames
+        self.megapixels = megapixels
+
+    def __len__(self):
+        return len(self.sources)
+
+    def __iter__(self):
+        return iter(self.sources)
+
+    def __getitem__(self, key):
+        source = self.sources[key]
+        if isinstance(source, torch.Tensor):
+            return source
+        components = decode_guide(source, self.frames, sound=False)
+        return video_at_h3_fps(components, self.frames, self.megapixels)
+
+
+def replay_guides(guides, frames, megapixels, include_audio):
+    videos, sounds = {}, {}
+    lazy = False
+    for i, video in enumerate(guides):
+        name = f"ref_video_{i}"
+        if (len(guides) > 1 and type(video) is InputImpl.VideoFromFile
+                and (not include_audio or hasattr(video, "as_cropped"))):
+            # A 24 fps slice keeps its entire decoded buffer alive. Defer file-backed
+            # frames until the conditioner needs them. Audio must be available up front
+            # to select the audio VAE, including when only the last guide has sound.
+            videos[name] = video
+            lazy = True
+            audio = guide_soundtrack(video) if include_audio else None
+        else:
+            components = decode_guide(video, frames, sound=include_audio, whole_sound=True)
+            videos[name] = video_at_h3_fps(components, frames, megapixels)
+            audio = components.audio if include_audio else None
+            del components
+        if audio is not None:
+            sounds[f"ref_video_audio_{i}"] = audio
+    return (ReplayVideos(videos, frames, megapixels) if lazy else videos), sounds
+
+
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
                       text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=(),
-                      include_guide_audio=None, plato_key=None):
+                      include_guide_audio=None, plato_key=None, more_guides=(), video_megapixels=0.0):
     (conditioner,) = require_h3("comfy_extras.nodes_minimax_h3",
                                 "MiniMaxH3ImageToVideo" if mode == "FL2VA" else "MiniMaxH3ReferenceToVideo")
     if not hasattr(comfy.sd.CLIPType, "MINIMAX"):
@@ -189,18 +235,17 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
         conditions = conditioner.execute(clip, vae, prompt, width, height, frames, first, last).args[0]
         return conditions, clip
 
-    components = guide.get_components() if guide is not None else None
     sounds = audio_references or ((sound,) if sound is not None else ())
     if include_guide_audio is None:
         include_guide_audio = len(sounds) != 1
-    soundtrack = components.audio if components is not None and include_guide_audio else None
-    vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or components is not None else None
-    reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtrack is not None else None
+    videos, soundtracks = replay_guides((guide, *more_guides) if guide is not None else (),
+                                        frames, video_megapixels, include_guide_audio)
+    vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or videos else None
+    reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtracks else None
     conditions = conditioner.execute(
         clip, prompt, width, height, frames, vae=vae, audio_vae=reference_vae,
         ref_images={f"ref_image_{i}": img for i, img in enumerate(pictures)},
-        ref_videos={"ref_video_0": video_at_h3_fps(components)} if components is not None else None,
-        ref_video_audios={"ref_video_audio_0": soundtrack} if soundtrack is not None else None,
+        ref_videos=videos or None, ref_video_audios=soundtracks or None,
         ref_audios={f"ref_audio_{i}": clip_audio for i, clip_audio in enumerate(sounds)} or None,
     ).args[0]
     return conditions, clip
@@ -226,11 +271,11 @@ def model_weight_inputs(*, show_model_types=False):
     ]
 
 
-def additional_reference_audio_input():
+def additional_reference_audio_input(maximum=2):
     return io.Autogrow.Input(
         "additional_reference_audio", optional=True,
-        template=io.Autogrow.TemplatePrefix(input=io.Audio.Input("reference_audio"), prefix="audio_", min=0, max=2),
-        tooltip="Adds up to two independent reference clips on Tela v0.5.8.",
+        template=io.Autogrow.TemplatePrefix(input=io.Audio.Input("reference_audio"), prefix="audio_", min=0, max=maximum),
+        tooltip=f"Adds up to {maximum} independent reference clips on Tela v0.5.8 or newer.",
     )
 
 
@@ -540,6 +585,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               text_encoder=None, video_vae=None, audio_vae=None, *, allow_auto_vae=False, vae_tileshare=False,
               force_single_pass=False, sigmas=None, sampler_override=None, attention_mode="default", scheduler="default",
               audio_shift=AUDIO_SHIFT, custom_vram_budget="", live_preview=False, additional_reference_audio=None,
+              additional_reference_videos=None, video_megapixels=0.0,
               preview_interval=PREVIEW_DEFAULTS["interval"], preview_size=PREVIEW_DEFAULTS["size"],
               preview_frames=PREVIEW_DEFAULTS["frames"], preview_fps=PREVIEW_DEFAULTS["fps"],
               preview_decoder=PREVIEW_DEFAULTS["decoder"], window_settings=None, strict_runtime_options=False,
@@ -656,27 +702,26 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     elif host_options:
         logger.info("[Mie-Tela] Runtime options: %s", " ".join(f"{k}={v}" for k, v in option_items(host_options)))
     audio_references = ordered_reference_audio(reference_audio, additional_reference_audio)
-    if len(audio_references) > 1:
-        if start_from != "empty latent" and video_mask is None and not audio_history_steps:
-            raise ValueError("Multiple standalone reference audios require generation or masked continuation.")
-        if source_audio is not None and start_from == "empty latent":
-            raise ValueError("Keep Audio uses one fixed soundtrack. Disconnect it to generate audio from multiple reference clips.")
+    if len(audio_references) > 1 and source_audio is not None and start_from == "empty latent":
+        raise ValueError("Keep Audio uses one fixed soundtrack. Disconnect it to generate audio from multiple reference clips.")
     reference_audio = audio_references[0] if len(audio_references) == 1 else None
     extra = ordered_reference_pictures(reference_images)
+    guides = [clip for clip in (reference_video, *ordered_reference_pictures(additional_reference_videos))
+              if clip is not None]
     lock_first, lock_last = frame_locks or (None, None)
     locked = model_type == "Ref2VA" and (lock_first is not None or lock_last is not None)
     validate_reference_inputs(model_type, primary_picture=reference_image is not None,
-                              extra_picture_count=len(extra), guide=reference_video is not None,
+                              extra_picture_count=len(extra), guide=bool(guides),
                               audio=bool(audio_references), has_frame_lock=locked or bool(frame_pins),
                               has_refmod=bool(refmod_entries), has_canvas=canvas is not None)
     if last_frame is not None and model_type != "FL2VA":
         raise ValueError("The last frame socket is for FL2VA. Use Reference Pictures in Ref2VA.")
-    if isinstance(reference_video, torch.Tensor):
+    if guides and all(isinstance(clip, torch.Tensor) for clip in guides):
         # IMAGE batches never have a soundtrack, even with Include selected.
         include_guide_audio = False
-        reference_video = InputImpl.VideoFromComponents(Types.VideoComponents(
-            images=reference_video, frame_rate=Fraction(H3_FPS),
-        ))
+    reference_video, *more_guides = [InputImpl.VideoFromComponents(Types.VideoComponents(
+        images=clip, frame_rate=Fraction(H3_FPS),
+    )) if isinstance(clip, torch.Tensor) else clip for clip in guides] or [None]
 
     first = reference_image if model_type == "FL2VA" else None
     pictures = [image for image in (reference_image, *extra) if image is not None] if model_type == "Ref2VA" else []
@@ -751,6 +796,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             explicit_schedule=explicit_schedule, audio_shift=audio_shift, live_preview=live_preview,
             preview_settings={"interval": preview_interval, "size": preview_size, "frames": preview_frames,
                               "fps": preview_fps, "decoder": preview_decoder} if live_preview else None,
+            more_guides=more_guides, video_megapixels=video_megapixels,
             audio_refs=audio_references if separate_clips else (),
             # Legacy graphs leave soundtrack selection to the original ABI-specific worker.
             include_guide_audio=include_guide_audio is None or (include_guide_audio and audio_input is None),
@@ -779,7 +825,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     positive, clip = encode_conditions(model_type, geometry, prompt, first, last_frame, pictures,
                                        reference_video, reference_audio,
                                        text_encoder=text_encoder, video_vae=video_vae, audio_vae=audio_vae,
-                                       vae_cache=vae_cache, audio_references=audio_references,
+                                       vae_cache=vae_cache, audio_references=audio_references, more_guides=more_guides,
+                                       video_megapixels=video_megapixels,
                                        include_guide_audio=include_guide_audio, plato_key=plato_key)
     if prompt_refs:
         # As in Tela, only the text encoder sees these pictures. ComfyUI writes one block per picture, pictures first.

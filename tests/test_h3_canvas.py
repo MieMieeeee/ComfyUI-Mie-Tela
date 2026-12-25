@@ -145,11 +145,13 @@ class CanvasTests(unittest.TestCase):
     def test_legacy_reference_contract(self):
         self.assertNotIn("canvas", v2.TelaFL2VAReferences.execute().args[0])
         self.assertNotIn("canvas", [p.id for p in v2.TelaRef2VAReferences.define_schema().inputs])
-        for cls in (v2.TelaRef2VAReferencesV2, v2.TelaFL2VAReferences):
+        for cls, later in ((v2.TelaRef2VAReferencesV2, ["additional_reference_videos", "video_megapixels"]),
+                           (v2.TelaFL2VAReferences, [])):
             c = make()
             self.assertIs(cls.execute(canvas=c).args[0]["canvas"], c)
             ids = [p.id for p in cls.define_schema().inputs]
             self.assertEqual(ids[ids.index("canvas") + 1], "lock_start_s")
+            self.assertEqual(ids[len(ids) - len(later):], later)
 
     def test_canvas_without_auxiliary_picture_accepts_audio(self):
         backend = load_plugin_module("backend")

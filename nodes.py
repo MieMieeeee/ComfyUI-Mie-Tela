@@ -134,7 +134,9 @@ def save_reference(tensor, path: Path) -> Path | None:
 def reference_audio_samples(audio):
     waveform = audio["waveform"]
     if waveform.shape[0] != 1 or waveform.shape[1] not in (1, 2) or waveform.shape[2] == 0:
-        raise ValueError("Tela takes one non-empty mono or stereo reference audio clip.")
+        batch, channels, samples = waveform.shape
+        raise ValueError("Each audio clip or video soundtrack for Tela must be one non-empty mono or stereo track, "
+                         f"got a batch of {batch} with {channels} channels and {samples} samples.")
     return waveform[0].detach().cpu().transpose(0, 1).float().clamp(-1, 1).contiguous()
 
 

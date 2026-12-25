@@ -1,6 +1,6 @@
 """Run Tela's H3 ABI in a separate process and transfer its native video latent or a rendered still."""
 
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from base64 import b64encode
 import ctypes as c
 from io import BytesIO
@@ -12,7 +12,7 @@ from queue import Queue
 import re
 import signal
 import sys
-from threading import Thread
+from threading import Event, Lock, Thread
 import traceback
 from time import monotonic
 
@@ -137,6 +137,41 @@ def open_preview_cuda(library_path: Path):
     cuda.cudaStreamSynchronize.argtypes = [c.c_void_p]
     cuda.cudaStreamSynchronize.restype = c.c_int
     return cuda
+
+
+def has_full_events(library, abi):
+    if abi < 4:
+        return False
+    measure = library.h3_progress_event_bytes
+    measure.restype = c.c_size_t
+    return measure() == c.sizeof(ProgressEvent)
+
+
+def step_waiter(library, abi, library_path):
+    """Return a function that waits in Tela's step callback until the GPU has finished that step.
+
+    With the whole model in VRAM Tela queues many steps at once. The progress would run ahead of the GPU, and Tela
+    would not look for a cancel again before the render ends.
+    """
+    try:
+        cuda = open_preview_cuda(library_path) if has_full_events(library, abi) else None
+    except OSError:
+        cuda = None
+    reported = set()
+
+    def wait(event_ptr):
+        if cuda is not None and event_ptr.contents.stage == 4:
+            event = c.cast(event_ptr, c.POINTER(ProgressEvent)).contents
+            if event.resident_blocks >= event.total_blocks:
+                error = cuda.cudaStreamSynchronize(event.cuda_stream)
+                # Exceptions cannot propagate through a ctypes callback. Keep Tela's render
+                # result authoritative and surface each CUDA status once per render.
+                if error and error not in reported:
+                    reported.add(error)
+                    print(f"cudaStreamSynchronize failed (CUDA error {error}, step {event.step + 1}).",
+                          file=sys.stderr, flush=True)
+
+    return wait
 
 
 def copy_preview_latent(event, cuda=None, indices=None):
@@ -748,6 +783,38 @@ def generated_audio_latent(library, engine, steps):
     return None
 
 
+@contextmanager
+def replay_progress(library, engine, abi, job, output):
+    """Report the blocks and steps of a request. Its first event, SAMPLE_START, names the step count."""
+    if not job.get("progress_file"):
+        yield
+        return
+    path, log_path = Path(job["progress_file"]), Path(output).with_suffix(".log")
+    wait_for_step = step_waiter(library, abi, Path(job["library"]))
+    progress = last_pair = None
+
+    def _on_progress(_ctx, event_ptr):
+        nonlocal progress, last_pair
+        if not event_ptr:
+            return
+        wait_for_step(event_ptr)
+        ev = event_ptr.contents
+        if ev.stage == 2:
+            progress = RenderProgress(ev.steps or 1, log_path, abi)
+        if progress is None:
+            return
+        pair = progress.update(ev.stage, ev.step, ev.steps, ev.block, ev.blocks)
+        if pair != last_pair and write_progress(path, pair):
+            last_pair = pair
+
+    callback_ref = PROGRESS_FN(_on_progress)
+    library.h3_set_progress(engine, c.cast(callback_ref, c.c_void_p), None)
+    try:
+        yield
+    finally:
+        library.h3_set_progress(engine, None, None)
+
+
 def render_replay(library, engine, abi, inputs, job, output):
     import numpy as np
     from safetensors.numpy import save_file
@@ -757,8 +824,9 @@ def render_replay(library, engine, abi, inputs, job, output):
     if steps and reader is None:
         raise RuntimeError("This Tela runtime cannot return replay audio. Select video_only.")
     result = Outputs()
-    if library.h3_render(engine, c.byref(inputs), c.byref(result)):
-        raise RuntimeError(native_error(library.h3_error(engine)))
+    with replay_progress(library, engine, abi, job, output):
+        if library.h3_render(engine, c.byref(inputs), c.byref(result)):
+            raise RuntimeError(native_error(library.h3_error(engine)))
     shape = tuple(job["latent_shape"])
     spec = OutputSpec()
     if abi >= 4:
@@ -792,6 +860,8 @@ class EngineSession:
         self.engine = None
         self.options = None
         self.stack = ExitStack()
+        # cancel() runs on another thread. It must never see a handle that is being closed.
+        self.lock = Lock()
 
     def __enter__(self):
         return self
@@ -842,11 +912,45 @@ class EngineSession:
             if free(self.engine):
                 raise RuntimeError(native_error(self.library.h3_error(self.engine)))
 
+    def cancel(self):
+        with self.lock:
+            if self.engine:
+                cancel = self.library.h3_cancel
+                cancel.argtypes = [c.c_void_p]
+                cancel.restype = None
+                cancel(self.engine)
+
     def close_engine(self):
-        if self.engine:
-            self.library.h3_close(self.engine)
-            self.engine = None
-            self.options = None
+        with self.lock:
+            if self.engine:
+                self.library.h3_close(self.engine)
+                self.engine = None
+                self.options = None
+
+
+@contextmanager
+def relay_cancel(session, request):
+    """Call tela_cancel() while the file at request exists, until the current render returns.
+
+    Tela clears its cancel flag when a render or tela_set() starts, so a single early call could be lost.
+    """
+    if request is None:
+        yield
+        return
+    finished = Event()
+
+    def relay():
+        while not finished.wait(0.05):
+            if request.exists():
+                session.cancel()
+
+    thread = Thread(target=relay, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        thread.join()
 
 
 def replay(job, output, session=None):
@@ -889,22 +993,34 @@ def write_progress(path, pair):
         return False
 
 
-def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, sound_rate, audio_refs=()):
+def guide_video(video_type, fps, megapixels, guide, sound, sound_rate):
+    frames, height, width = guide.shape[:3]
+    video = video_type(guide.ctypes.data_as(RGB), frames, width, height, fps, megapixels)
+    if sound is not None:
+        video.audio = sound.ctypes.data_as(PCM)
+        video.audio_samples, video.audio_channels = sound.shape
+        video.audio_rate = sound_rate
+    return video
+
+
+def populate_media(inputs, abi, guide, fps, guide_sound, guide_rate, sound, sound_rate, audio_refs=(), more_guides=(),
+                   guide_megapixels=0.0):
     if guide is not None:
+        guides = [(guide, guide_sound, guide_rate), *more_guides]
         if abi == 5 and sound is not None and not audio_refs:
             # Keep one external clip on the original guide-audio slot across ABI 5 releases.
-            guide_sound = None
-        frames, height, width = guide.shape[:3]
+            guides = [(clip, None, 0) for clip, _, _ in guides]
         if abi >= 4:
             video_type = GuideVideoV5 if abi == 5 else GuideVideo
-            video = video_type(guide.ctypes.data_as(RGB), frames, width, height, fps)
-            if guide_sound is not None:
-                video.audio = guide_sound.ctypes.data_as(PCM)
-                video.audio_samples, video.audio_channels = guide_sound.shape
-                video.audio_rate = guide_rate
-            inputs.guides = (video_type * 1)(video)
-            inputs.guide_count = 1
+            inputs.guides = (video_type * len(guides))(*(
+                guide_video(video_type, fps, guide_megapixels, *clip) for clip in guides))
+            inputs.guide_count = len(guides)
+        elif more_guides:
+            raise ValueError(f"More than one reference video requires Tela v0.5.1 (H3 ABI 4) or newer. {UPGRADE_TELA_HINT}")
+        elif guide_megapixels:
+            raise ValueError(f"Video Megapixels requires Tela v0.5.1 (H3 ABI 4) or newer. {UPGRADE_TELA_HINT}")
         else:
+            frames, height, width = guide.shape[:3]
             inputs.guide = guide.ctypes.data_as(RGB)
             inputs.guide_frames, inputs.guide_height, inputs.guide_width = frames, height, width
             inputs.guide_fps = fps
@@ -972,7 +1088,10 @@ def render(job, output, session=None):
         sound, sound_rate = load_pcm(job, "sound", resources)
         audio_refs = [(mapped_input(item["path"], resources), item["rate"])
                       for item in job.get("audio_refs", ())]
-        populate_media(inputs, abi, guide, job.get("guide_fps", 24), guide_sound, guide_rate, sound, sound_rate, audio_refs)
+        more_guides = [(mapped_input(item["guide"], resources), *load_pcm(item, "guide_sound", resources))
+                       for item in job.get("more_guides", ())]
+        populate_media(inputs, abi, guide, job.get("guide_fps", 24), guide_sound, guide_rate, sound, sound_rate,
+                       audio_refs, more_guides, job.get("guide_megapixels", 0.0))
         engine = active.configure(device_options(job, options))
         callback_ref = None
         progress_path = Path(job["progress_file"]) if job.get("progress_file") else None
@@ -985,12 +1104,10 @@ def render(job, output, session=None):
             # Tela v0.5.26 reports which weighted pass (first sampling, latent upscale refine) is running.
             read_band = progress_pass_reader(library, engine)
             bands = ProgressBands()
+            wait_for_step = step_waiter(library, abi, path)
             if job.get("live_preview"):
-                if abi >= 4:
-                    measure = library.h3_progress_event_bytes
-                    measure.restype = c.c_size_t
-                    if measure() == c.sizeof(ProgressEvent):
-                        live_preview = LivePreview(job["live_preview"], path, library, engine)
+                if has_full_events(library, abi):
+                    live_preview = LivePreview(job["live_preview"], path, library, engine)
                 if live_preview is None:
                     if job["live_preview"].get("native_path"):
                         raise RuntimeError("Incompatible Tela preview event layout.")
@@ -1000,6 +1117,7 @@ def render(job, output, session=None):
                 nonlocal last_pair, progress
                 if not event_ptr:
                     return
+                wait_for_step(event_ptr)
                 ev = event_ptr.contents
                 band = bands.follow(read_band() if read_band is not None else None)
                 if bands.take_restart(ev.stage):
@@ -1098,6 +1216,7 @@ def serve_worker():
             if operation == "stop":
                 return
             response = Path(message["response"])
+            cancel = Path(message["cancel"]) if message.get("cancel") else None
             result = {"ok": True}
             try:
                 if operation == "park":
@@ -1110,19 +1229,27 @@ def serve_worker():
                     for key in ("first_frame", "last_frame"):
                         if job.get(key):
                             job[key] = str(Path(job[key]).resolve())
-                    (replay if "request" in job else render)(job, message["output"], session)
+                    with relay_cancel(session, cancel):
+                        (replay if "request" in job else render)(job, message["output"], session)
                 else:
                     raise ValueError(f"Invalid Tela worker command: {operation}")
             except Exception as error:
-                traceback.print_exc()
-                session.close_engine()
-                result = {"ok": False, "message": str(error)}
+                # Tela reports "render cancelled" or "cancelled" and keeps the engine usable. Any other failure
+                # closes it, even when a cancel was requested at the same time.
+                cancelled = (cancel is not None and cancel.exists() and session.engine is not None
+                             and str(error).endswith("cancelled"))
+                if cancelled:
+                    print(f"tela_worker render=cancelled pid={os.getpid()}", file=sys.stderr, flush=True)
+                else:
+                    traceback.print_exc()
+                    session.close_engine()
+                result = {"ok": False, "message": str(error), **({"cancelled": True} if cancelled else {})}
             finally:
                 os.chdir(home)
             pending = response.with_suffix(".tmp")
             pending.write_text(json.dumps(result), encoding="utf-8")
             pending.replace(response)
-            if not result["ok"]:
+            if not result["ok"] and not result.get("cancelled"):
                 return
 
 

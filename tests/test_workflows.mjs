@@ -36,6 +36,9 @@ const app = { registerExtension(ext) { extension = ext; } };
     render("checksum");
     assert.equal(panel.transfer.hidden, true);
     assert.equal(panel.stopDownload.onclick, null);
+    render("connecting", "job-2"); // GitHub follows a mirror that delivered another file.
+    assert.equal(panel.transfer.hidden, false);
+    assert.equal(panel.stopDownload.disabled, false);
 }
 {
     const name = "MieTelaLoadLatentFromOutput";
@@ -85,6 +88,55 @@ const app = { registerExtension(ext) { extension = ext; } };
         node.inputs[0].link = null;
         node.onConnectionsChange();
         assert.equal(node.inputs[2].label, prefix + 1);
+        // Connected sockets count by their number, whatever the order of the list.
+        node.inputs = [10, 0, 2].map((i, link) => ({ name: `additional_reference_audio.audio_${i}`, link }));
+        node.onConfigure();
+        assert.deepEqual(node.inputs.map(i => i.label), [prefix + 3, prefix + 1, prefix + 2]);
+        // Without a video, the further video sockets carry the hidden flag, like those for audio. ComfyUI's front end
+        // (1.62) ignores the flag on sockets and shows one of them. A node saved by an older version has none.
+        node.inputs = [
+            { name: "additional_reference_videos", type: "COMFY_AUTOGROW_V3", link: null },
+            ...[10, 0, 2].map(i => ({ name: `additional_reference_videos.video_${i}`, link: null })),
+            { name: "reference_video", link: null },
+        ];
+        const empty = "Add Reference Video";
+        for (const [links, labels] of [
+            [[null, null, null, null], [empty, empty, empty, empty]],
+            [[null, null, null, 1], [empty, empty, empty, "Video 1"]],
+            [[4, null, 3, 1], ["Video 3", empty, "Video 2", "Video 1"]],
+            [[4, null, 3, null], ["Video 2", empty, "Video 1", empty]],
+        ]) {
+            links.forEach((link, i) => { node.inputs[i + 1].link = link; });
+            node.onConnectionsChange();
+            const hidden = links.every(link => link === null);
+            assert.deepEqual(node.inputs.map(i => !!i.hidden), [true, hidden, hidden, hidden, false]);
+            assert.deepEqual(node.inputs.slice(1).map(i => i.label), labels);
+        }
+        node.inputs = [{ name: "reference_video", link: 1 }];
+        node.onConfigure();
+        assert.equal(node.inputs[0].label, "Video 1");
+        // Video Megapixels shows with any connected video. Its value and its place in the saved workflow stay.
+        const area = { name: "video_megapixels", value: .46 };
+        node.widgets = [{ name: "video_audio", value: "Ignore" }, { name: "persona_pack", value: "" }, area];
+        node.size = [345, 300];
+        node.computeSize = () => [200, area.hidden ? 300 : 324];
+        node.setSize = size => { node.size = size; };
+        node.inputs = [{ name: "reference_video", link: null }, { name: "additional_reference_videos.video_0", link: null }];
+        for (const [links, height] of [[[null, null], 300], [[1, null], 324], [[null, 2], 324], [[null, null], 324]]) {
+            links.forEach((link, i) => { node.inputs[i].link = link; });
+            node.onConnectionsChange();
+            assert.equal(area.hidden, links.every(link => link === null));
+            assert.deepEqual([...node.size], [345, height]);
+            assert.deepEqual(node.widgets.map(w => [w.name, w.value]),
+                [["video_audio", "Ignore"], ["persona_pack", ""], ["video_megapixels", .46]]);
+            assert(!node.widgets[0].hidden && !node.widgets[1].hidden);
+        }
+        // A subgraph can take the whole group of sockets. Its videos are not known here, so the control shows.
+        node.inputs = [{ name: "reference_video", link: null },
+                       { name: "additional_reference_videos", type: "COMFY_AUTOGROW_V3", link: 9 }];
+        node.onConnectionsChange();
+        assert.equal(area.hidden, false);
+        delete node.widgets;
     }
     // The per-picture controls follow the picture sockets on References V2; Megapixels only for custom.
     class SlotNode {
@@ -222,6 +274,43 @@ for (const [type, old, expected] of [
         assert.deepEqual(Object.values(node.widgets_values_named), expected);
     }
 }
+// 0.26.0 saved 9 (V2) and 17 (V1) values. Guide Megapixels is one more at the end. Both load as they are.
+for (const guide of [[], [0], [0.28]]) {
+    const size = ["Custom", .5, 960, 544, ...guide];
+    for (const [type, widgets_values] of [
+        ["ViggleRemakeV2", ["p", "", 22, 42, "fixed", ...size]],
+        ["ViggleRemake", ["m", "te", "v", "a", "swap", "p", "", 22, 42, "fixed", "", "", "auto", ...size]],
+    ]) {
+        const node = { type: "MieTela" + type, widgets_values };
+        const saved = JSON.stringify(node);
+        migration.beforeConfigureGraph({ nodes: [node] });
+        assert.equal(JSON.stringify(node), saved);
+    }
+}
+for (const name of ["MieTelaViggleRemake", "MieTelaViggleRemakeV2"]) {
+    class ViggleNode {
+        size = [460, 470];
+        widgets = [["size", ""], ["size_mode", "Megapixels"], ["megapixels", .5], ["width", 960], ["height", 544],
+                   ["guide_megapixels", 0]].map(([name, value]) => ({ name, value }));
+        computeSize() { return this.size; }
+        setSize(size) { this.size = size; }
+        setDirtyCanvas() {}
+    }
+    migration.beforeRegisterNodeDef(ViggleNode, { name });
+    const node = new ViggleNode();
+    node.onNodeCreated();
+    const [size, mode] = node.widgets;
+    const visible = () => node.widgets.filter(w => !w.hidden).map(w => w.name);
+    for (const [value, shown] of [["Megapixels", ["megapixels"]], ["Match Source", []],
+                                  ["Custom", ["width", "height"]], ["Tela Default", []]]) {
+        mode.value = value;
+        mode.callback(value);
+        assert.deepEqual(visible(), ["size_mode", ...shown, "guide_megapixels"]);
+    }
+    size.value = "320x192";
+    size.callback(size.value);
+    assert.deepEqual(visible(), ["size", "guide_megapixels"]);
+}
 const externalSize = {type: "MieTelaViggleRemakeV2", inputs: [{name: "size", link: 9}],
     widgets_values: ["edit", "320x192", 22, 42, "fixed"]};
 migration.beforeConfigureGraph({definitions: {subgraphs: [{nodes: [externalSize]}]}});
@@ -323,6 +412,25 @@ for (const mode of ["on", "fixed", "off", "speed", "speed fixed", "on"]) {
     assert.deepEqual(spectral.widgets.map(w => !!w.hidden),
         [false, ...Array(2).fill(!["on", "speed"].includes(mode)), !mode.endsWith("fixed")]);
 }
+// Only pika_6 has a fixed schedule. Every other sampler leaves Steps and Denoise as the workflow saved them.
+for (const name of ["MieTelaFL2VASamplerV2", "MieTelaRef2VASamplerV2", "MieTelaSegmentSamplerV1"]) {
+    class SamplerNode extends SettingsNode {}
+    extension.beforeRegisterNodeDef(SamplerNode, { name });
+    const node = new SamplerNode();
+    const [sampler, steps, denoise] = node.widgets = [
+        { name: "sampler", value: "euler" }, { name: "steps", value: 9 }, { name: "denoise", value: 0.3 },
+    ];
+    node.onNodeCreated();
+    for (const value of ["res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"]) {
+        for (const [picked, state] of [[value, [9, 0.3, false, false]], ["pika_6", [6, 1, true, true]]]) {
+            sampler.value = picked;
+            sampler.callback(picked);
+            node.onConfigure();
+            assert.deepEqual([steps.value, denoise.value, steps.disabled, denoise.disabled], state, `${name} ${picked}`);
+        }
+        [steps.value, denoise.value] = [9, 0.3];
+    }
+}
 class ImageNode {}
 extension.beforeRegisterNodeDef(ImageNode, { name: "MieTelaImage" });
 const imageNode = new ImageNode();
@@ -373,6 +481,35 @@ for (const file of graphs) {
         assert.equal(socket("source_audio").link, null);
         assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0], /<Audio 1>/);
         assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+Include[\s\S]+English[\s\S]+Include/.test(n.widgets_values[0])));
+    }
+    if (file === "Tela Ref2VA Four Voices V2.json") {
+        const refs = graph.nodes.find(n => n.type === "MieTelaRef2VAReferencesV2");
+        const source = key => nodes.get(graph.links.find(l => l[0] === refs.inputs.find(p => p.name === key).link)[1]);
+        const sockets = ["reference_audio", ...[0, 1, 2].map(i => `additional_reference_audio.audio_${i}`)];
+        assert.deepEqual(sockets.map(key => source(key).widgets_values_named.audio), [1, 2, 3, 4].map(i => `voice-${i}.wav`));
+        assert.deepEqual(refs.widgets_values, Object.values(refs.widgets_values_named));
+        assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0],
+            /<Audio 1>, <Audio 2>, <Audio 3> and <Audio 4>/);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+16[\s\S]+English[\s\S]+16/.test(n.widgets_values[0])));
+    }
+    if (file === "Tela Ref2VA Two Reference Videos V2.json") {
+        const refs = graph.nodes.find(n => n.type === "MieTelaRef2VAReferencesV2");
+        const source = key => nodes.get(graph.links.find(l => l[0] === refs.inputs.find(p => p.name === key).link)[1]);
+        const videos = ["reference_video", "additional_reference_videos.video_0"].map(source);
+        assert.deepEqual(videos.map(n => n.type), ["LoadVideo", "LoadVideo"]);
+        assert.match(videos[0].title, /Person/);
+        assert.match(videos[1].title, /Place/);
+        assert.equal(refs.widgets_values_named.video_megapixels, 0.23);
+        assert.deepEqual(Object.keys(refs.widgets_values_named), [
+            "video_audio", "persona_pack", "lock_start_s", "lock_end_s",
+            ...Array.from({ length: 9 }, (_, i) => [`size_mode_${i}`, `megapixels_${i}`, `prompt_only_${i}`]).flat(),
+            "video_megapixels",
+        ]);
+        assert.equal(refs.widgets_values.at(-1), 0.23);
+        assert.deepEqual(refs.widgets_values, Object.values(refs.widgets_values_named));
+        assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0],
+            /<Video 1> only for the woman[\s\S]+<Video 2> only for the street[\s\S]+Do not use the background of <Video 1>/);
+        assert.ok(graph.nodes.some(n => n.type === "MarkdownNote" && /中文[\s\S]+<Video 2>[\s\S]+English[\s\S]+<Video 2>/.test(n.widgets_values[0])));
     }
     if (file === "Tela Create RefMod.json") {
         const find = type => graph.nodes.find(n => n.type === type);
@@ -680,8 +817,9 @@ for (const file of graphs) {
             assert.ok(values.checkpoint.includes("_" + values.task_type + "_"), file);
             const named = node.widgets_values_named;
             assert.equal(named.size_mode, "Megapixels", file);
-            assert.deepEqual(node.widgets_values, [named.prompt, "", 22, 42, "fixed", "Megapixels", 0.5, 960, 544], file);
+            assert.deepEqual(node.widgets_values, [named.prompt, "", 22, 42, "fixed", "Megapixels", 0.5, 960, 544, 0], file);
             assert.deepEqual(node.widgets_values, Object.values(named));
+            assert.equal(Object.keys(named).at(-1), "guide_megapixels", file);
         }
     }
     const canvas = graph.nodes.find(n => n.type === "EmptyMiniMaxH3LatentAV");

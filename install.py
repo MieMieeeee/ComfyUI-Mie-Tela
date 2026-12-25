@@ -5,6 +5,9 @@ from contextlib import contextmanager
 from functools import lru_cache
 import ctypes
 import hashlib
+from http.client import HTTPException
+from socket import gaierror
+from ssl import SSLError
 import json
 import os
 import platform
@@ -18,6 +21,7 @@ import sys
 import tarfile
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import sleep
+from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 import zipfile
@@ -40,6 +44,7 @@ REQUIRED_LINUX_FILES = ("bin/tela", "lib/libh3.so", *REQUIRED_COMMON_FILES)
 
 CHUNK_SIZE = 4 * 1024 * 1024
 PROGRESS_INTERVAL = 64 * 1024 * 1024
+GITHUB = "https://github.com/"
 INSTALLED_RELEASE = "mie-tela-release.json"
 ACTIVE_RELEASE = "mie-tela-active.json"
 MANUAL_RUNTIME = "mie-tela-manual.json"
@@ -55,7 +60,7 @@ COPY_PENDING = ".mie-copy-pending"
 _FEATURES_0520 = frozenset({"resident", "native_replay", "replay_audio", "native_upscale", "unified_library",
                             "ram_budget", "gpu_limit", "audio_lock", "spark_reblock_reuse", "prompt_refs", "controlnet"})
 # extend: --extend first shipped in v0.5.21, which is not an approved release.
-_FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_preview", "extend"}
+_FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_preview", "extend", "cancel", "metadata"}
 _FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
 _FEATURES_0525 = _FEATURES_0524 | {"strict_fastpath", "hf_cache"}
 _FEATURES_0526 = _FEATURES_0525 | {"latent_refine_modifiers", "progress_pass"}
@@ -415,7 +420,11 @@ def download_archive(url, path, on_progress=None, *, chunk_size=CHUNK_SIZE):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or not parsed.hostname:
         raise ValueError("Tela runtime downloads require an HTTPS URL.")
-    print(f"[Mie-Tela] Downloading {url}", flush=True)
+    if parsed.username is not None:
+        # urllib would pass user:password@host to the DNS server or proxy as the host name.
+        raise ValueError("This download does not support a user name in the mirror address.")
+    # The path of a mirror address can contain an access token.
+    print(f"[Mie-Tela] Downloading {url if url.startswith(GITHUB) else 'from ' + parsed.hostname}", flush=True)
     with urlopen(url, timeout=60) as response, path.open("wb") as target:
         received = 0
         next_progress = PROGRESS_INTERVAL
@@ -428,6 +437,27 @@ def download_archive(url, path, on_progress=None, *, chunk_size=CHUNK_SIZE):
             if received >= next_progress:
                 print(f"[Mie-Tela] Downloaded {received // (1024 * 1024)} MiB", flush=True)
                 next_progress += PROGRESS_INTERVAL
+
+
+class ArchiveDownloadError(RuntimeError):
+    """The server or the received archive failed, so a different source may help."""
+
+
+def fetch_verified(url, fetch, verify):
+    """Try the mirror that GITHUB_ENDPOINT names for ComfyUI-Manager. GitHub follows if the mirror fails."""
+    endpoint = os.environ.get("GITHUB_ENDPOINT", "").strip().rstrip("/") + "/"
+    if endpoint not in ("/", GITHUB) and url.startswith(GITHUB):
+        try:
+            fetch(endpoint + url.removeprefix(GITHUB))
+            verify()
+            return
+        # Do not retry local open/write/stat errors (e.g. ENOSPC), or an interrupted transfer.
+        except (URLError, ConnectionError, TimeoutError, gaierror, SSLError, HTTPException,
+                ArchiveDownloadError, ValueError) as error:
+            reason = re.sub(r"\S*[/@]\S*", "<address>", str(error))
+            print(f"[Mie-Tela] The GITHUB_ENDPOINT mirror failed. Trying GitHub. {reason}", flush=True)
+    fetch(url)
+    verify()
 
 
 def validate_archive_path(name):
@@ -642,9 +672,13 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
             if offline_only:
                 return None
             archive = work / release["name"]
-            (downloader or download_archive)(release["url"], archive, on_progress)
-            if not matches_checksum(archive, release["sha256"]):
-                raise RuntimeError("Tela archive SHA-256 does not match the official release.")
+
+            def check_archive():
+                if not matches_checksum(archive, release["sha256"]):
+                    raise ArchiveDownloadError("Tela archive SHA-256 does not match the official release.")
+
+            fetch_verified(release["url"], lambda url: (downloader or download_archive)(url, archive, on_progress),
+                           check_archive)
         else:
             print(f"[Mie-Tela] Using verified archive: {archive}", flush=True)
 

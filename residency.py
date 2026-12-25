@@ -8,6 +8,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,9 @@ POLICIES = [AUTOMATIC, RELEASE_AFTER_RUN]
 # so a slow host or a large INT4 checkpoint can take longer than this. A reply after the deadline is
 # treated as a stuck engine and the worker is closed; the next job starts a fresh one.
 PARK_TIMEOUT = 15
+# Tela stops within the current step. Loading the models, encoding and decoding finish first. A worker that
+# needs longer than this many seconds is closed, and the next job loads the weights again.
+CANCEL_TIMEOUT = 10
 # Engine options whose values are per-render files, frame indices or picture numbers. They change the engine
 # configuration (tela_set) but not which weights are loaded, so they stay out of the warm-worker key.
 # control= is the per-render control clip; controlnet= names a model file, so it stays in the key.
@@ -64,6 +68,18 @@ class EngineKey(NamedTuple):
     weights: tuple
 
 
+def model_file_stamps(options):
+    """Size and modification time of the model files in options such as lora=D:/a.safetensors:1:fold."""
+    stamps = {}
+    for option in options:
+        path = re.search(r"=(.+?\.(?:safetensors|sft))(?=:|$)", option, re.IGNORECASE)
+        if path:
+            with suppress(OSError):
+                stat = os.stat(path[1])
+                stamps[path[1]] = stat.st_size, stat.st_mtime_ns
+    return stamps
+
+
 def weights_key(options):
     scalars, loras = [], []
     for option in options:
@@ -89,6 +105,10 @@ class WorkerUnavailable(RuntimeError):
     """The worker could not start, before any render was submitted."""
 
 
+class RenderCancelled(RuntimeError):
+    """Tela stopped the render as requested. The worker still holds its engine."""
+
+
 def _gib(count):
     return f"{count / 2**30:.1f} GiB"
 
@@ -106,6 +126,7 @@ class ResidentWorker:
         # next render may ask ComfyUI for the headroom only instead of the whole budget.
         self.released = False
         self.engine_key = None
+        self.model_files = {}
         # Read by Check Runtime. "last_yield" is the latest reaction to a ComfyUI memory request.
         self.stats = {"parks": 0, "closes": 0, "last_yield": None, "last_close": None}
 
@@ -121,11 +142,13 @@ class ResidentWorker:
         self.key = key
         self.released = False
         self.engine_key = None
+        self.model_files = {}
         flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
         try:
             self.directory = tempfile.TemporaryDirectory(prefix="mie-tela-worker-")
             path = Path(self.directory.name)
             self.response = path / "response.json"
+            self.cancel_request = path / "cancel"
             self.log_path = path / "worker.log"
             self.log_offset = 0
             with self.log_path.open("wb") as log:
@@ -152,15 +175,42 @@ class ResidentWorker:
         while True:
             tick()
             if self.response.is_file():
-                result = json.loads(self.response.read_text(encoding="utf-8"))
+                try:
+                    answer = self.response.read_text(encoding="utf-8")
+                except PermissionError:
+                    # Windows cannot open the file until the worker has finished renaming it.
+                    sleep(0.05)
+                    answer = self.response.read_text(encoding="utf-8")
+                result = json.loads(answer)
                 if not result["ok"]:
-                    raise RuntimeError(result["message"])
+                    raise (RenderCancelled if result.get("cancelled") else RuntimeError)(result["message"])
                 return
             if self.process.poll() is not None:
                 raise RuntimeError(f"Tela worker exited with status {self.process.returncode}.")
             if deadline is not None and monotonic() >= deadline:
                 raise TimeoutError("Tela did not acknowledge VRAM release.")
             sleep(0.10)
+
+    def _stop_render(self, check_interrupted, engine_key):
+        """Cancel the submitted render. False when the worker has to be closed instead.
+
+        A second Cancel raises from check_interrupted. It ends the wait, and run() closes the worker.
+        """
+        started = monotonic()
+        try:
+            self.cancel_request.touch()
+            self._wait(check_interrupted, started + CANCEL_TIMEOUT)
+        except RenderCancelled:
+            pass
+        except Exception as error:
+            reason = "Tela is still busy" if isinstance(error, TimeoutError) else error
+            logger.info("[Mie-Tela] Closing the worker %.1f s after Cancel: %s", monotonic() - started, reason)
+            return False
+        # Tela applied the options of this job and loaded its weights before it stopped.
+        self.released, self.engine_key = False, engine_key
+        logger.info("[Mie-Tela] Cancelled the render in %.1f s. Worker pid=%s keeps its engine.",
+                    monotonic() - started, self.process.pid)
+        return True
 
     def _copy_log(self, target):
         with self.log_path.open("rb") as source:
@@ -170,7 +220,7 @@ class ResidentWorker:
         target.write(chunk)
         target.flush()
 
-    def _close(self, reason="worker reset"):
+    def _close(self, reason="worker reset", grace=3):
         from .backend import _terminate_process_tree
 
         if self.process is None:
@@ -180,7 +230,7 @@ class ResidentWorker:
             if process.poll() is None:
                 try:
                     self._send("stop")
-                    process.wait(timeout=3)
+                    process.wait(timeout=grace)
                 except (OSError, subprocess.TimeoutExpired):
                     if self.job_close is None:
                         _terminate_process_tree(process)
@@ -312,18 +362,23 @@ class ResidentWorker:
         return engine_key.kind == "replay" and engine_key.weights == self.engine_key.weights
 
     def run(self, command, config, output, check_interrupted, description, *, key, env,
-            prepare, release, progress_file, preview_file, on_progress, on_media, engine_key=None):
+            prepare, release, progress_file, preview_file, on_progress, on_media, engine_key=None, cancellable=False):
         from .backend import _emit_tela_summary, _read_live_preview, _read_progress
 
         self._claim(wait=True)
         log_path = output.with_suffix(".log")
+        idle = True
         try:
             check_interrupted()
+            files = model_file_stamps(engine_key.full) if engine_key is not None else {}
             if self.process is not None:
                 if self.process.poll() is not None:
                     self._close("worker exited")
                 elif self.key != key:
                     self._close("runtime or media tools changed")
+                elif any(self.model_files.get(path, stamp) != stamp for path, stamp in files.items()):
+                    # Tela compares paths, not contents. The open engine would keep the old weights.
+                    self._close("a model file was replaced")
             # The previous call may have handed the GPU back to a ComfyUI encoder.
             # Hold the busy claim so our own pressure hook cannot evict this worker.
             # A warm worker already holds its weights, which cudaMemGetInfo() does not count as
@@ -343,13 +398,22 @@ class ResidentWorker:
                     last_progress = _read_progress(progress_file, last_progress, on_progress)
                     sequence = _read_live_preview(preview_file, sequence, last_progress, on_progress, on_media)
 
-                self._send("render", config=str(config), output=str(output), device=self.device.index or 0)
+                message = dict(config=str(config), output=str(output), device=self.device.index or 0)
+                if cancellable:
+                    self.cancel_request.unlink(missing_ok=True)
+                    message["cancel"] = str(self.cancel_request)
+                self.model_files.update(files)
+                self._send("render", **message)
+                idle = False
                 try:
                     self._wait(update)
-                    self._copy_log(log)
-                except BaseException:
-                    self._copy_log(log)
+                except (RuntimeError, OSError):
                     raise
+                except BaseException:
+                    idle = cancellable and self._stop_render(check_interrupted, engine_key)
+                    raise
+                finally:
+                    self._copy_log(log)
             if not output.is_file() or not output.stat().st_size:
                 raise RuntimeError(f"Tela did not produce {description}.")
             # The engine now holds this configuration's weights until the next park or close.
@@ -362,7 +426,10 @@ class ResidentWorker:
                 self._close("render failed")
             raise RuntimeError(f"Tela failed to produce {description}. Log: {log_path}\n{error}") from error
         except BaseException:
-            self._close("interrupted")
+            # An idle worker keeps its engine: the render was not sent yet, or Tela has stopped it.
+            # A busy one reads "stop" only after its render, so there is nothing to wait for.
+            if not idle:
+                self._close("interrupted", grace=0)
             raise
         finally:
             _emit_tela_summary(log_path)
@@ -568,7 +635,9 @@ def try_resident_task(executable, library, config, output, model_management, des
                                  key=(library, library.stat().st_mtime_ns, media_key), env=env, prepare=prepare,
                                  release=residency_policy == RELEASE_AFTER_RUN, progress_file=progress_file,
                                  preview_file=preview_file, on_progress=on_progress, on_media=on_media,
-                                 engine_key=engine_configuration_key(config, identity[1]))
+                                 engine_key=engine_configuration_key(config, identity[1]),
+                                 cancellable="cancel" in runtime_features(*identity)
+                                 and residency_policy == AUTOMATIC)
                 except WorkerUnavailable as error:
                     logger.warning("[Mie-Tela] Could not start a persistent worker; using one-shot execution: %s", error)
                 else:
