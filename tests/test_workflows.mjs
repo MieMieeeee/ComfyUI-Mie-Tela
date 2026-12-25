@@ -499,6 +499,13 @@ for (const file of graphs) {
         assert.deepEqual(videos.map(n => n.type), ["LoadVideo", "LoadVideo"]);
         assert.match(videos[0].title, /Person/);
         assert.match(videos[1].title, /Place/);
+        assert.equal(refs.widgets_values_named.video_megapixels, 0.23);
+        assert.deepEqual(Object.keys(refs.widgets_values_named), [
+            "video_audio", "persona_pack", "lock_start_s", "lock_end_s",
+            ...Array.from({ length: 9 }, (_, i) => [`size_mode_${i}`, `megapixels_${i}`, `prompt_only_${i}`]).flat(),
+            "video_megapixels",
+        ]);
+        assert.equal(refs.widgets_values.at(-1), 0.23);
         assert.deepEqual(refs.widgets_values, Object.values(refs.widgets_values_named));
         assert.match(graph.nodes.find(n => n.type === "PrimitiveStringMultiline").widgets_values[0],
             /<Video 1> only for the woman[\s\S]+<Video 2> only for the street[\s\S]+Do not use the background of <Video 1>/);

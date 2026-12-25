@@ -608,7 +608,7 @@
       ],
       "size": [
         412,
-        548
+        670
       ],
       "flags": {},
       "order": 9,
@@ -618,10 +618,10 @@
       "inputs": [],
       "outputs": [],
       "widgets_values": [
-        "**中文**　选择两段视频。第一段参考人物和动作，第二段参考场景。提示词用 `<Video 1>` 和 `<Video 2>` 指代它们，编号与参考节点插口上的标签一致。请把提示词里的人物（the woman）和场景（the street with the tram）换成自己素材里的内容，并保留“不要第一段的背景”这一句。只写编号、不描述内容时，成片可能只重复第一段。\n\n需要更多视频时，继续接 **Add Reference Video**，最多 16 段。接两段及以上需要 Tela v0.5.1 或更新版本。\n\n**Video Audio** 默认 **Ignore**，只参考画面。改成 **Include** 时，每段带音轨的视频按顺序各占一个 `<Audio N>`，独立声样接在后面。\n\n**English**　Choose two videos. The first gives the person and the movement, the second gives the place. The prompt calls them `<Video 1>` and `<Video 2>`, like the socket labels on the references node. Replace the woman and the street with the tram in the prompt with what your videos show, and keep the sentence that excludes the background of the first. With the numbers alone, the result may only repeat the first video.\n\nFor more videos, keep connecting **Add Reference Video**, up to 16. Two or more need Tela v0.5.1 or newer.\n\n**Video Audio** is **Ignore** by default and uses the frames only. With **Include**, each video that has a soundtrack takes the next `<Audio N>` in order, and voice clips follow."
+        "**中文**　选择两段视频。第一段参考人物和动作，第二段参考场景。提示词用 `<Video 1>` 和 `<Video 2>` 指代它们，编号与参考节点插口上的标签一致。请把提示词里的人物（the woman）和场景（the street with the tram）换成自己素材里的内容，并保留“不要第一段的背景”这一句。只写编号、不描述内容时，成片可能只重复第一段。\n\n需要更多视频时，继续接 **Add Reference Video**，最多 16 段。接入两段及以上需 Tela v0.5.1+。高级选项 **Video Megapixels** 为每段 0.23 MP。多段高清素材占用较多内存。\n\n**Video Audio** 默认 **Ignore**，只参考画面。改成 **Include** 时，每段带音轨的视频按顺序各占一个 `<Audio N>`，独立声样接在后面。\n\n**English**　Choose two videos. The first gives the person and the movement, the second gives the place. The prompt calls them `<Video 1>` and `<Video 2>`, like the socket labels on the references node. Replace the woman and the street with the tram in the prompt with what your videos show, and keep the sentence that excludes the background of the first. With the numbers alone, the result may only repeat the first video.\n\nFor more videos, keep connecting **Add Reference Video**, up to 16. Two or more require Tela v0.5.1+. **Video Megapixels** under Advanced sets 0.23 MP per guide. Multiple HD clips can use substantial RAM.\n\n**Video Audio** is **Ignore** by default and uses the frames only. With **Include**, each video that has a soundtrack takes the next `<Audio N>` in order, and voice clips follow."
       ],
       "widgets_values_named": {
-        "text": "**中文**　选择两段视频。第一段参考人物和动作，第二段参考场景。提示词用 `<Video 1>` 和 `<Video 2>` 指代它们，编号与参考节点插口上的标签一致。请把提示词里的人物（the woman）和场景（the street with the tram）换成自己素材里的内容，并保留“不要第一段的背景”这一句。只写编号、不描述内容时，成片可能只重复第一段。\n\n需要更多视频时，继续接 **Add Reference Video**，最多 16 段。接两段及以上需要 Tela v0.5.1 或更新版本。\n\n**Video Audio** 默认 **Ignore**，只参考画面。改成 **Include** 时，每段带音轨的视频按顺序各占一个 `<Audio N>`，独立声样接在后面。\n\n**English**　Choose two videos. The first gives the person and the movement, the second gives the place. The prompt calls them `<Video 1>` and `<Video 2>`, like the socket labels on the references node. Replace the woman and the street with the tram in the prompt with what your videos show, and keep the sentence that excludes the background of the first. With the numbers alone, the result may only repeat the first video.\n\nFor more videos, keep connecting **Add Reference Video**, up to 16. Two or more need Tela v0.5.1 or newer.\n\n**Video Audio** is **Ignore** by default and uses the frames only. With **Include**, each video that has a soundtrack takes the next `<Audio N>` in order, and voice clips follow."
+        "text": "**中文**　选择两段视频。第一段参考人物和动作，第二段参考场景。提示词用 `<Video 1>` 和 `<Video 2>` 指代它们，编号与参考节点插口上的标签一致。请把提示词里的人物（the woman）和场景（the street with the tram）换成自己素材里的内容，并保留“不要第一段的背景”这一句。只写编号、不描述内容时，成片可能只重复第一段。\n\n需要更多视频时，继续接 **Add Reference Video**，最多 16 段。接入两段及以上需 Tela v0.5.1+。高级选项 **Video Megapixels** 为每段 0.23 MP。多段高清素材占用较多内存。\n\n**Video Audio** 默认 **Ignore**，只参考画面。改成 **Include** 时，每段带音轨的视频按顺序各占一个 `<Audio N>`，独立声样接在后面。\n\n**English**　Choose two videos. The first gives the person and the movement, the second gives the place. The prompt calls them `<Video 1>` and `<Video 2>`, like the socket labels on the references node. Replace the woman and the street with the tram in the prompt with what your videos show, and keep the sentence that excludes the background of the first. With the numbers alone, the result may only repeat the first video.\n\nFor more videos, keep connecting **Add Reference Video**, up to 16. Two or more require Tela v0.5.1+. **Video Megapixels** under Advanced sets 0.23 MP per guide. Multiple HD clips can use substantial RAM.\n\n**Video Audio** is **Ignore** by default and uses the frames only. With **Include**, each video that has a soundtrack takes the next `<Audio N>` in order, and voice clips follow."
       },
       "color": "#432",
       "bgcolor": "#653",
@@ -1415,11 +1415,71 @@
       ],
       "widgets_values": [
         "Ignore",
-        ""
+        "",
+        0,
+        0,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        "auto",
+        1,
+        false,
+        0.23
       ],
       "widgets_values_named": {
         "video_audio": "Ignore",
-        "persona_pack": ""
+        "persona_pack": "",
+        "lock_start_s": 0,
+        "lock_end_s": 0,
+        "size_mode_0": "auto",
+        "megapixels_0": 1,
+        "prompt_only_0": false,
+        "size_mode_1": "auto",
+        "megapixels_1": 1,
+        "prompt_only_1": false,
+        "size_mode_2": "auto",
+        "megapixels_2": 1,
+        "prompt_only_2": false,
+        "size_mode_3": "auto",
+        "megapixels_3": 1,
+        "prompt_only_3": false,
+        "size_mode_4": "auto",
+        "megapixels_4": 1,
+        "prompt_only_4": false,
+        "size_mode_5": "auto",
+        "megapixels_5": 1,
+        "prompt_only_5": false,
+        "size_mode_6": "auto",
+        "megapixels_6": 1,
+        "prompt_only_6": false,
+        "size_mode_7": "auto",
+        "megapixels_7": 1,
+        "prompt_only_7": false,
+        "size_mode_8": "auto",
+        "megapixels_8": 1,
+        "prompt_only_8": false,
+        "video_megapixels": 0.23
       }
     },
     {

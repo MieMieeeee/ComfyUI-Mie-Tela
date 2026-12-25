@@ -91,6 +91,14 @@ def has_sound(video):
         return bool(container.streams.audio)
 
 
+def guide_soundtrack(video):
+    """Read the entire active audio range without retaining full-sized video frames."""
+    model_management.throw_exception_if_processing_interrupted()
+    if has_sound(video):
+        return video.as_cropped(0, 0, 32, 32).get_components().audio
+    return None
+
+
 def decode_guide(video, frames, *, sound=True, whole_sound=False):
     """Decode a reference video only as far as H3 reads it. One second of 1080p takes over 0.5 GB.
 

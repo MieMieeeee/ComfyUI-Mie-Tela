@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+import weakref
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -122,6 +123,36 @@ class GuideVideoTest(unittest.TestCase):
         self.assertIs(sound, parts.audio)
         video.as_trimmed.assert_not_called()
         self.assertEqual(sampler_node.video_at_h3_fps(parts, 22).data_ptr(), parts.images.data_ptr())
+
+    def test_multi_file_replay_decodes_on_demand_with_paired_whole_audio(self):
+        for include in (True, False):
+            guides = [constant(9, 24, sound=()), constant(9, 30), constant(9, 24)]
+            videos, tracks = sampler_node.replay_guides(guides, 39, 0, include)
+            self.assertEqual(list(videos), ["ref_video_0", "ref_video_1", "ref_video_2"])
+            self.assertEqual(list(tracks), ["ref_video_audio_1", "ref_video_audio_2"] if include else [])
+            for track in tracks.values():
+                self.assertEqual(track["waveform"].shape[-1], 9000)
+            self.assertEqual([v.log for v in guides], [[], [(270, (1, 1))], [(216, (1, 1))]] if include else [[], [], []])
+            refs = []
+            for i, (key, images) in enumerate(videos.items()):
+                self.assertTrue(all(ref() is None for ref in refs))
+                self.assertEqual(key, f"ref_video_{i}")
+                indices = [int(j * float(guides[i].fps) / 24) for j in range(39)]
+                self.assertEqual((images[:, 0, 0, 0] * 255).round().int().tolist(), indices)
+                refs.append(weakref.ref(images))
+                del images
+            self.assertTrue(all(ref() is None for ref in refs))
+            self.assertEqual([v.log[-1][0] for v in guides], [63, 79, 63])
+
+    def test_multi_file_replay_accepts_batches_and_checks_cancel_between_files(self):
+        batch = constant(1, 24).get_components()
+        videos, tracks = sampler_node.replay_guides(
+            [constant(9, 24), SimpleNamespace(get_components=lambda: batch), constant(9, 30)], 22, 0, False)
+        self.assertFalse(tracks)
+        self.assertEqual(videos["ref_video_1"].data_ptr(), batch.images.data_ptr())
+        with patch.object(latent_node.model_management, "throw_exception_if_processing_interrupted", side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                videos["ref_video_2"]
 
     def test_the_second_pass_keeps_the_whole_sound(self):
         conditioner = Mock()

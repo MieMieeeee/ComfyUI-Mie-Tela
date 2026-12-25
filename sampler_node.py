@@ -1,5 +1,6 @@
 """A shared ComfyUI interface for Tela H3 generation and refinement."""
 
+from collections.abc import Mapping
 from fractions import Fraction
 import logging
 from numbers import Integral
@@ -18,7 +19,7 @@ from .backend import (
     validate_reference_inputs,
 )
 from .install import runtime_features
-from .latent_node import decode_guide, generate_latent, video_at_h3_fps
+from .latent_node import decode_guide, generate_latent, guide_soundtrack, video_at_h3_fps
 from .nodes import (
     AUDIO_VAE, ENCODER, MISSING_CHECKPOINT, TelaLoRAStack, TelaRuntimeNode, checkpoint_names,
     ordered_reference_numbers, ordered_reference_pictures, ref2va_inputs, resolve_weight,
@@ -167,6 +168,51 @@ def make_av_latent(latent, audio, audio_vae, audio_latent, vae_cache):
     return {**latent, "samples": samples}
 
 
+class ReplayVideos(Mapping):
+    """ComfyUI iterates ref_videos.items() once, encoding each clip before reading the next."""
+
+    def __init__(self, sources, frames, megapixels):
+        self.sources = sources
+        self.frames = frames
+        self.megapixels = megapixels
+
+    def __len__(self):
+        return len(self.sources)
+
+    def __iter__(self):
+        return iter(self.sources)
+
+    def __getitem__(self, key):
+        source = self.sources[key]
+        if isinstance(source, torch.Tensor):
+            return source
+        components = decode_guide(source, self.frames, sound=False)
+        return video_at_h3_fps(components, self.frames, self.megapixels)
+
+
+def replay_guides(guides, frames, megapixels, include_audio):
+    videos, sounds = {}, {}
+    lazy = False
+    for i, video in enumerate(guides):
+        name = f"ref_video_{i}"
+        if (len(guides) > 1 and type(video) is InputImpl.VideoFromFile
+                and (not include_audio or hasattr(video, "as_cropped"))):
+            # A 24 fps slice keeps its entire decoded buffer alive. Defer file-backed
+            # frames until the conditioner needs them. Audio must be available up front
+            # to select the audio VAE, including when only the last guide has sound.
+            videos[name] = video
+            lazy = True
+            audio = guide_soundtrack(video) if include_audio else None
+        else:
+            components = decode_guide(video, frames, sound=include_audio, whole_sound=True)
+            videos[name] = video_at_h3_fps(components, frames, megapixels)
+            audio = components.audio if include_audio else None
+            del components
+        if audio is not None:
+            sounds[f"ref_video_audio_{i}"] = audio
+    return (ReplayVideos(videos, frames, megapixels) if lazy else videos), sounds
+
+
 def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, sound, *,
                       text_encoder, video_vae, audio_vae, vae_cache=None, audio_references=(),
                       include_guide_audio=None, plato_key=None, more_guides=(), video_megapixels=0.0):
@@ -192,13 +238,8 @@ def encode_conditions(mode, geometry, prompt, first, last, pictures, guide, soun
     sounds = audio_references or ((sound,) if sound is not None else ())
     if include_guide_audio is None:
         include_guide_audio = len(sounds) != 1
-    videos, soundtracks = {}, {}
-    for i, video in enumerate((guide, *more_guides) if guide is not None else ()):
-        components = decode_guide(video, frames, sound=include_guide_audio, whole_sound=True)
-        videos[f"ref_video_{i}"] = video_at_h3_fps(components, frames, video_megapixels)
-        if include_guide_audio and components.audio is not None:
-            soundtracks[f"ref_video_audio_{i}"] = components.audio
-        del components  # Frees the source frames of a shrunk guide before the next one is decoded.
+    videos, soundtracks = replay_guides((guide, *more_guides) if guide is not None else (),
+                                        frames, video_megapixels, include_guide_audio)
     vae = load_vae(video_vae, CONDITION_VIDEO_VAE, cache=vae_cache) if pictures or videos else None
     reference_vae = load_vae(audio_vae, AUDIO_VAE, cache=vae_cache) if sounds or soundtracks else None
     conditions = conditioner.execute(
