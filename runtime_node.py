@@ -396,6 +396,10 @@ class RuntimeJob:
         return self.event["event"] == "progress" and not self.task.done()
 
     def publish(self, event):
+        # A worker-thread progress callback may reach the loop after the task has finished.
+        # The terminal event also serves clients reconnecting to the completed job.
+        if self.event["event"] != "progress":
+            return
         self.event = event
         self.changed.set()
         self.changed = asyncio.Event()

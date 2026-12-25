@@ -352,6 +352,25 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("Downloading Tela from mirror.test", log.output[1])
                 self.assertNotIn("secret", output.getvalue() + "".join(log.output))
 
+    async def test_late_checksum_cannot_overwrite_terminal_events(self):
+        for terminal in ("result", "error", "cancelled"):
+            def operation(report, terminal=terminal):
+                if terminal == "error":
+                    raise RuntimeError("test archive error")
+                if terminal == "cancelled":
+                    raise self.node.ChangeCancelled
+                return {"runtime_ready": True}
+
+            job = self.node.RuntimeJob("archive", operation)
+            await job.task
+            self.assertEqual(job.event["event"], terminal)
+            changed = job.changed
+            asyncio.get_running_loop().call_soon(job.publish, {"event": "progress", "phase": "checksum"})
+            await asyncio.sleep(0)
+            self.assertEqual(job.event["event"], terminal)
+            self.assertIs(job.changed, changed)
+            self.assertFalse(changed.is_set())
+
     async def test_verified_offline_import_and_bad_upload_keep_current_runtime(self):
         with patch.object(sys, "platform", "win32"):
             catalog = self.install.runtime_catalog(ROOT)
@@ -382,7 +401,8 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         self.assertFalse(self.install.runtime_selection(self.runtime))
                         ack = await client.post("/runtime?action=confirm", headers={"X-Mie-Tela-Token": preview["token"]})
                         self.assertEqual(ack.status, 200)
-                    self.assertEqual(json.loads((await r.text()).splitlines()[-1])["event"], expected)
+                    body_text = await asyncio.wait_for(r.text(), timeout=5)
+                    self.assertEqual(json.loads(body_text.splitlines()[-1])["event"], expected)
                     self.assertFalse(list(self.runtime.glob("upload-*")))
                     self.assertEqual(self.install.runtime_selection(self.runtime)["active"], release["version"])
             verify.assert_called_once()
