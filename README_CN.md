@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**插件版本 0.26.1** · 2026-12-24
+**插件版本 0.27.0** · 2026-12-25
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -18,7 +18,9 @@
 
 在 ComfyUI 中使用 Tela 官方运行时生成有声视频、编辑图片、替换视频角色，或放大已有图片和视频。
 
-**Windows 和 Linux 的新安装与普通更新继续推荐 Tela v0.5.25**（默认 cu128，可选 cu134）。[Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) 仅供手动选择。更新插件会保留当前运行时。[运行时清单](runtime_release.json)
+**Windows 和 Linux 继续推荐 [Tela v0.5.25](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)**（默认 cu128，可选 cu134）。新安装和 **Update Tela** 均使用这个推荐版本。更新插件会保留已安装的运行时。
+
+[Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) 可手动选择。在部分 32 GB 内存的机器上，它的[系统内存检查](https://github.com/sfumato-ai/tela/issues/497)可能在采样结束后阻止解码。等包含[上游修复](https://github.com/sfumato-ai/tela/pull/542)的正式包通过验证后，我们再调整推荐版本。[运行时清单](runtime_release.json)
 
 ## 视频教程
 
@@ -31,23 +33,24 @@
 
 ## 更新历史
 
-### 未发布
+### 0.27.0 更新 · 多视频参考、独立声样与模型常驻
 
-- **取消后保留常驻进程。** **Model Residency** 为 Automatic 且 Tela 为 v0.5.22 或更新版本时，点取消会让 Tela 停止渲染，不再关闭常驻进程，下次采样不用重新加载模型。模型能全部放进显存时，进度条和 Live Preview 现在每一步都会更新。见[模型驻留](#模型驻留)。
-- **替换同名模型文件后会生效。** 用同名新文件覆盖所选的 checkpoint、LoRA、VAE 或文本编码器后，常驻进程会在下一次任务前重启。以前可能继续使用旧权重。GPU 上只替换过 LoRA。
-- **Windows 上，Tela 任务随 ComfyUI 一起结束。** Tela 任务运行中关闭 ComfyUI，或 ComfyUI 崩溃时，后台的 Tela 进程现在会一起退出。以前它会在没有窗口的情况下继续渲染。适用于 Ideogram、Viggle、RefVSR、放大节点、Create RefMod，以及所有单独启动进程的渲染。常驻进程原本就是如此。Linux 上没有变化。GPU 上只用 Tela Render 实跑过。
-- **二次采样和续接显示进度。** 使用 `input latent` 的采样器和续接的分段现在会在进度条上显示 Tela 的采样进度，以前渲染期间进度条一直为空。需要 Tela v0.5.19 或更新版本。
-- **菜单里可选 Tela 的全部采样器。** V2 采样器和 **Tela Segment Sampler** 新增 `res_multistep`、`dpmpp_2m`、`res_2s`、`er_sde`、`euler_ancestral`、`dpmpp_2m_sde` 和 `dpmpp_3m_sde`，一采和二采都能用。在这些节点上选 `res_multistep` 不用再接 **KSamplerSelect**。见[采样设置](#采样设置)。
-- **`--disable-metadata` 对 Tela 的视频也生效。** 用这个参数启动 ComfyUI 后，Tela Render、Viggle、RefVSR Video 和视频放大节点输出的视频不再包含提示词、设置和模型文件的路径。不加该参数时没有变化。GPU 上只用 Tela Render 实跑过。见[视频文件中的提示词与路径](#更多模型与独立超分)。
-- **较长的参考视频占用更少内存。** 参考视频来自文件时，采样器现在只保留与成片等长的部分，外加一秒，不再把整个文件放进内存。二采使用视频伴音时仍会把文件读到结尾。生成结果不变。
-- **下载支持 GitHub 镜像。** 设置环境变量 `GITHUB_ENDPOINT` 后（ComfyUI-Manager 也读取它），Tela 和 FFmpeg 先从该镜像下载，失败时改从 GitHub 下载。SHA-256 校验不变。见[自动下载太慢或失败](#自动下载太慢或失败)。
-- **Check Runtime 显示插件版本。** 版本号在 **Details** 的最后一行，复制出来的报告同时带有 Tela 和插件的版本。
-- **模式菜单下的控件显示名称。** 在 **Tela Upscaler Options**、**Tela Tuning Settings**、**Tela Runtime Settings** 或 **Tela Ref2VA Frame Pins** 中选择 `Custom` 等模式后，新出现的控件现在显示 **Scale**、**Tile Overlap**、**Limit (%)** 等名称，不再是 `value` 或 `percent`。界面使用任何语言时，名称都是英文。已保存的工作流和 API 请求无需改动。
-- **21 个节点新增说明。** **Tela Runtime Settings** 等设置节点、参考素材节点和 V2 采样器现在有简短说明，写明用途以及输出接到哪里。鼠标停在节点标题上即可查看，也可以选中节点后点击上方工具栏的「节点信息」。说明为英文。**Tela Guidance Settings** 中 **Guidance** 的提示现在列出全部阶段：`linear`、`zero-star`、`apg`、`tcfg` 和 `norm`。
-- **最多 16 份独立声样。** 在 **Tela Ref2VA References V2** 上，每接一份声样就显示下一个 **Add Reference Audio** 插口，最多接 16 份，提示词按接线顺序用 `<Audio N>` 指代。接多份时，模型不会稳定地按编号把声样分给对应角色。普通的独立二采现在也能接多份声样。V1 节点仍最多 3 份。一采接两份及以上时需要 Tela v0.5.8 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)和示例[四份声样 V2](example_workflows/Tela%20Ref2VA%20Four%20Voices%20V2.json)。
-- **最多 16 段参考视频。** **Tela Ref2VA References V2** 可以在一次渲染里接多段参考视频，例如一段提供人物，一段提供场景。每接一段就显示下一个 **Add Reference Video** 插口，插口标签 **Video 1**、**Video 2** 等对应提示词里的 `<Video N>`。每段视频保留各自的宽高比，**Video Audio** 选 **Include** 时也保留各自的伴音。二采和 **Tela Segment Sampler** 同样使用全部参考视频。一采接两段及以上时需要 Tela v0.5.1 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)和示例[两段参考视频 V2](example_workflows/Tela%20Ref2VA%20Two%20Reference%20Videos%20V2.json)。
-- **设置参考视频的像素面积。** **Tela Ref2VA References V2** 新增 **Video Megapixels**，设定模型读取全部参考视频时的像素面积。面积越大，模型读取的像素越多，计算量也越大。默认为 0，与以前一致，一采按 0.23 读取。设为其他值时，二采也会把较大的参考视频缩小到同样的面积。接入参考视频后，它显示在高级选项里。用于一采时需要 Tela v0.5.1 或更新版本。见[连接多个 LoRA 和参考素材](#连接多个-lora-和参考素材)。
-- **Viggle 新增 Guide Megapixels。** 两个 Tela Viggle Remake 节点的高级选项新增一个控件，设置 Tela 读取源视频时的像素面积，输出尺寸不变。默认为 0，与以前一致。此控件尚未在 GPU 上实测。见[Viggle 源视频](#更多模型与独立超分)。
+更新插件并重启 ComfyUI 即可，已有工作流无需改线。使用 Tela v0.5.25 的用户可以继续使用当前运行时。
+
+| 你想做什么 | 从这里开始 |
+|---|---|
+| 从一段视频取人物和动作，从另一段取场景 | [双视频参考 V2](example_workflows/Tela%20Ref2VA%20Two%20Reference%20Videos%20V2.json)。在提示词里写清每段提供什么。示例将 **Video Megapixels** 设为每路 0.23 MP，所有视频共用这个设置。节点默认值仍为 0。 |
+| 给多个角色提供声样 | [四份声样 V2](example_workflows/Tela%20Ref2VA%20Four%20Voices%20V2.json)。**Video Audio** 选 Include 时，带音轨的视频先占用音频编号。模型有时会把声样分给其他角色。 |
+
+- **Ref2VA References V2** 最多接 16 段参考视频和 16 份独立声样。独立二采和 Segment Sampler 也能使用多路参考。V1 的接口保持不变。[参考素材与编号](#连接多个-lora-和参考素材)
+- **减少参考视频的内存占用**。长视频优先读取生成所需的片段。多路文件视频在二采和续接回放时按需解码，选择 Include 时会先读取伴音。Viggle 新增 **Guide Megapixels**，可单独调整引导视频的读取面积，成片尺寸不变。
+- **取消后继续使用已加载的模型**。使用 Automatic 和 Tela v0.5.22 及以上版本时，首次取消会尝试保留常驻进程，再次取消或超时会关闭它。同名模型文件大小或修改时间变化后，下次实际采样会重载权重。Windows 关闭 ComfyUI 时也会清理命令行渲染进程。[模型驻留](#模型驻留)
+- **采样与进度**。V2 和 Segment Sampler 新增七种采样器，包括 `res_multistep` 和 `dpmpp_2m`。独立二采和续接回放可显示采样进度。模型完全驻留显存时，进度和预览跟随实际完成的步数更新。[采样设置](#采样设置)
+- **安装与诊断**。Tela 和 FFmpeg 下载支持 `GITHUB_ENDPOINT` 镜像。磁盘空间或写入权限不足时会直接报错。修复了导入无效压缩包后界面可能一直等待的问题。Check Runtime 详情会同时显示插件及运行时版本。
+- **其他变化**。补充 21 个节点的说明和动态控件名称。启用 ComfyUI 的 `--disable-metadata` 后，支持该选项的 Tela 命令行视频输出不再写入提示词、参数和模型路径。
+
+<details>
+<summary>历史更新记录 · 0.26.1 至 0.18.0</summary>
 
 ### 0.26.1 更新 · 自动修脸与人物参考
 
@@ -56,9 +59,6 @@
 - **Tela H3 Canvas** 新增 **FaceFix Megapixels**，控制局部推理面积。旧工作流保持自动（0），新示例使用 1.25 MP。
 
 更新插件后重启 ComfyUI 即可，推荐运行时仍为 Tela v0.5.25。只有使用自动检测或跟踪示例时才需另备相应模型。已在 Windows V9、RTX 5080、Tela v0.5.25 cu128 实测。
-
-<details>
-<summary>历史更新记录 · 0.26.0 至 0.18.0</summary>
 
 ### 0.26.0 更新 · ControlNet、视频续接与参考素材控制
 

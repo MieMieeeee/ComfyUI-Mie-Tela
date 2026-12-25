@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.5.25 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)
 
-**Plugin version 0.26.1** · 2026-12-24
+**Plugin version 0.27.0** · 2026-12-25
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -18,7 +18,9 @@
 
 Use the official Tela runtime in ComfyUI to generate videos with audio, edit images, replace a subject in a clip, or upscale existing images and videos.
 
-**New installs and regular updates on Windows and Linux still use Tela v0.5.25** (cu128 by default, cu134 available). [Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) is opt-in. Updating the plugin keeps your selected runtime. [Runtime builds](runtime_release.json)
+**Recommended runtime for Windows and Linux: [Tela v0.5.25](https://github.com/sfumato-ai/tela/releases/tag/v0.5.25)** (cu128 by default, cu134 optional). Fresh installs and **Update Tela** use this recommendation. Updating the plugin keeps your installed runtime.
+
+[Tela v0.5.26](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26) is available manually. On some 32 GB systems, its [system RAM check](https://github.com/sfumato-ai/tela/issues/497) can stop decoding after sampling finishes. We’ll keep recommending v0.5.25 until we verify an official build with the [upstream fix](https://github.com/sfumato-ai/tela/pull/542). [Runtime catalog](runtime_release.json)
 
 ## Video tutorials
 
@@ -31,23 +33,24 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
-### Unreleased
+### Changes in 0.27.0 · Multiple reference videos, voices and model residency
 
-- **Cancel keeps the resident worker.** With **Model Residency** at Automatic and Tela v0.5.22 or newer, Cancel now asks Tela to stop instead of closing the worker, so the next sample does not load the models again. When the whole model fits in VRAM, the progress bar and Live Preview now follow every step. See [Model residency](#model-residency).
-- **A replaced model file takes effect.** If you overwrite the selected checkpoint, LoRA, VAE or text encoder with a new file of the same name, the resident worker restarts before the next job. Until now it could keep using the old weights. On a GPU only a LoRA has been replaced.
-- **Tela jobs end with ComfyUI on Windows.** If ComfyUI is closed or crashes during a Tela job, the Tela process in the background now ends too. Before, it kept rendering without a window. This covers Ideogram, Viggle, RefVSR, the upscalers, Create RefMod and every render that starts its own process. The resident worker already worked this way. Nothing changes on Linux. On a GPU it has run only with Tela Render.
-- **Progress for second passes and continued segments.** Samplers with `input latent` and continued segments now show Tela's steps in the progress bar. Until now the bar stayed empty during these renders. Requires Tela v0.5.19 or newer.
-- **Every Tela sampler in the menu.** The V2 samplers and **Tela Segment Sampler** now also list `res_multistep`, `dpmpp_2m`, `res_2s`, `er_sde`, `euler_ancestral`, `dpmpp_2m_sde` and `dpmpp_3m_sde`, for the first pass and for refinement. `res_multistep` no longer needs **KSamplerSelect** there. See [Sampling settings](#sampling-settings).
-- **`--disable-metadata` now covers Tela's videos.** When ComfyUI runs with this option, videos from Tela Render, Viggle, RefVSR Video and the video upscaler no longer contain the prompt, the settings and the paths of your model files. Without the option nothing changes. On a GPU it has run only with Tela Render. See [Prompts and paths in video files](#more-models-and-standalone-upscaling).
-- **Long reference videos need less RAM.** From a video file, the samplers now keep only the part that fits the output length, plus one second. Until now they held the whole file in RAM. A second pass that uses the video's sound still reads the file to its end. Results stay the same.
-- **GitHub mirror for downloads.** With the environment variable `GITHUB_ENDPOINT`, which ComfyUI-Manager reads too, Tela and FFmpeg downloads try that mirror first and GitHub second. The SHA-256 check stays the same. See [slow downloads](#if-the-automatic-download-is-slow-or-fails).
-- **Check Runtime names the plugin version.** It is the last line of **Details**, so a copied report carries the versions of both Tela and the plugin.
-- **Names on the rows below a mode menu.** When you choose a mode such as `Custom` in **Tela Upscaler Options**, **Tela Tuning Settings**, **Tela Runtime Settings** or **Tela Ref2VA Frame Pins**, the new rows are now labelled **Scale**, **Tile Overlap** or **Limit (%)** instead of `value` or `percent`. The names are in English in every interface language. Saved workflows and API requests need no changes.
-- **Descriptions on 21 more nodes.** Settings, reference and V2 sampler nodes such as **Tela Runtime Settings** now have a short description that says what they are for and where to connect their output. Hold the pointer over the node title, or select the node and click **Node Info** in the toolbar above it. The tooltip of **Guidance** in **Tela Guidance Settings** now names all stages: `linear`, `zero-star`, `apg`, `tcfg` and `norm`.
-- **Up to 16 reference voices.** On **Tela Ref2VA References V2**, each voice clip you connect reveals the next **Add Reference Audio** socket, up to 16. The prompt calls them `<Audio N>` in wiring order. With several clips, the model does not reliably give each character the voice you name. An ordinary second pass now takes several clips too. The V1 nodes keep three. In the first pass, two or more clips need Tela v0.5.8 or newer. See [Connect references and LoRAs](#connect-references-and-loras) and the example [Four Voices V2](example_workflows/Tela%20Ref2VA%20Four%20Voices%20V2.json).
-- **Up to 16 reference videos.** **Tela Ref2VA References V2** takes several guide videos in one render, for example one for the person and one for the place. Each video you connect reveals the next **Add Reference Video** socket. The labels **Video 1**, **Video 2** and so on match `<Video N>` in the prompt. Every video keeps its own aspect ratio and, with **Video Audio** set to **Include**, its own soundtrack. The second pass and **Tela Segment Sampler** use all of them too. In the first pass, two or more videos need Tela v0.5.1 or newer. See [Connect references and LoRAs](#connect-references-and-loras) and the example [Two Reference Videos V2](example_workflows/Tela%20Ref2VA%20Two%20Reference%20Videos%20V2.json).
-- **Set the size of reference videos.** **Video Megapixels** on **Tela Ref2VA References V2** sets the pixel area at which the model reads all reference videos. A larger area gives the model more pixels to read and more to compute. 0, the default, changes nothing and means 0.23 in the first pass. With any other value, the second pass shrinks larger videos to the same area. It appears under Advanced once a reference video is connected. In the first pass it needs Tela v0.5.1 or newer. See [Connect references and LoRAs](#connect-references-and-loras).
-- **Guide Megapixels for Viggle.** Both Tela Viggle Remake nodes have a new control under Advanced for the size at which Tela reads the source video. The output size stays the same. At 0, the default, nothing changes. This control has not been run on a GPU yet. See [Viggle source video](#more-models-and-standalone-upscaling).
+Update the plugin and restart ComfyUI. Existing workflows keep their connections. If you already use Tela v0.5.25, keep that runtime.
+
+| Goal | Start here |
+|---|---|
+| Take a person and motion from one video and the setting from another | [Two reference videos V2](example_workflows/Tela%20Ref2VA%20Two%20Reference%20Videos%20V2.json). Describe what each clip contributes. The example sets **Video Megapixels** to 0.23 MP per clip. All clips share this setting. The node default remains 0. |
+| Supply voice samples for several characters | [Four voices V2](example_workflows/Tela%20Ref2VA%20Four%20Voices%20V2.json). With **Video Audio** set to Include, video soundtracks take the first audio numbers. The model can still assign a voice to the wrong character. |
+
+- **Ref2VA References V2** accepts up to 16 guide videos and 16 standalone audio clips. Independent refinement and Segment Sampler can also use multiple references. V1 sockets are unchanged. [Reference numbering](#connect-references-and-loras)
+- **Lower memory use for video references.** Long files are read up to the requested duration with a short margin when possible. Refinement and continuation replay read frames from multiple file-backed guides on demand. Include reads their soundtracks first. Viggle's new **Guide Megapixels** setting controls input processing size without changing output dimensions.
+- **Keep models loaded after cancellation.** With Automatic residency and Tela v0.5.22 or later, the first cancellation tries to retain the worker. A second cancellation or timeout closes it. Changing a model file's size or modification time reloads the weights on the next actual render. On Windows, command-line renders also exit with ComfyUI. [Model residency](#model-residency)
+- **Sampling and progress.** V2 and Segment Sampler add seven samplers, including `res_multistep` and `dpmpp_2m`. Refinement and continuation replay show sampling progress. When all blocks fit in VRAM, progress and previews follow completed GPU steps. [Sampling settings](#sampling-settings)
+- **Installation and diagnostics.** Tela and FFmpeg downloads support a `GITHUB_ENDPOINT` mirror. Disk space and write permission errors stop the download. Invalid archive imports now report the failure even if a delayed progress update arrives. Check Runtime shows both plugin and runtime versions.
+- **Other changes.** Added descriptions for 21 nodes and clearer labels for dynamic controls. With ComfyUI's `--disable-metadata`, supported Tela CLI video outputs omit prompts, settings and model paths.
+
+<details>
+<summary>Earlier releases · 0.26.1 through 0.18.0</summary>
 
 ### Changes in 0.26.1 · FaceFix with automatic masks and portrait guidance
 
@@ -56,9 +59,6 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **FaceFix Megapixels** in Tela H3 Canvas sets the crop’s processing area. Existing workflows keep Auto (0). The new examples use 1.25 MP.
 
 Update the plugin and restart ComfyUI. Tela v0.5.25 remains recommended. Only the new detection and tracking examples need extra models. Tested on Windows V9 with an RTX 5080 and Tela v0.5.25 cu128.
-
-<details>
-<summary>Earlier releases · 0.26.0 through 0.18.0</summary>
 
 ### Changes in 0.26.0 · ControlNet, video extension and reference controls
 
