@@ -1,3 +1,4 @@
+import errno
 import hashlib
 import io
 import json
@@ -642,6 +643,26 @@ class RuntimeInstallTest(unittest.TestCase):
                 install.install_runtime(path, self.release(data))
             self.assertEqual(list(path.iterdir()), [])
 
+    def test_local_archive_errors_and_interrupts_never_retry_github(self):
+        for failure in (OSError(errno.ENOSPC, "disk full"), PermissionError(errno.EACCES, "denied"), InterruptedError()):
+            for phase in ("fetch", "verify"):
+                calls = []
+
+                def download(url):
+                    calls.append(url)
+                    if phase == "fetch":
+                        raise failure
+
+                def verify():
+                    raise failure
+
+                with (self.subTest(failure=failure, phase=phase),
+                      patch.dict(install.os.environ, GITHUB_ENDPOINT="https://mirror.test"),
+                      self.assertRaises(OSError) as caught):
+                    install.fetch_verified("https://github.com/pkg", download, verify)
+                self.assertIs(caught.exception, failure)
+                self.assertEqual(calls, ["https://mirror.test/pkg"])
+
     def test_mirror_comes_first_and_github_follows_when_it_fails(self):
         data = self.bundle()
         page = b"<!DOCTYPE html>"
@@ -655,7 +676,7 @@ class RuntimeInstallTest(unittest.TestCase):
             (mirror, github, [data], [f"{mirror}/{name}"]),
             (f" {mirror}/ ", github, [data], [f"{mirror}/{name}"]),
             (mirror, "https://example.test/tela.zip", [data], ["https://example.test/tela.zip"]),
-            (mirror, github, [OSError("unreachable"), data], [f"{mirror}/{name}", github]),
+            (mirror, github, [install.URLError("unreachable"), data], [f"{mirror}/{name}", github]),
             (mirror, github, [BadStatusLine("?"), data], [f"{mirror}/{name}", github]),
             (mirror, github, [page, data], [f"{mirror}/{name}", github]),
             # Neither address starts with https://, so only GitHub is opened.
@@ -676,7 +697,7 @@ class RuntimeInstallTest(unittest.TestCase):
     def test_failed_mirror_and_github_report_the_error_of_github(self):
         release = dict(self.release(self.bundle()), url="https://github.com/sfumato-ai/tela.zip")
         for endpoint, answers, error, message in (
-            ("https://mirror.test", [OSError("mirror"), OSError("github")], OSError, "github"),
+            ("https://mirror.test", [ConnectionError("mirror"), OSError("github")], OSError, "github"),
             ("https://mirror.test", [io.BytesIO(b"page"), io.BytesIO(b"page")], RuntimeError, "SHA-256"),
             ("https://github.com", [OSError("github")], OSError, "github"),
         ):

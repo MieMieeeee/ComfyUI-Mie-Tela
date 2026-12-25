@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 from .install import (
-    COPY_PENDING, archive_sha256, download_archive, fetch_verified, publish_directory, windows_access_error,
+    COPY_PENDING, ArchiveDownloadError, archive_sha256, download_archive, fetch_verified, publish_directory, windows_access_error,
 )
 
 TOOLS = ("ffmpeg", "ffprobe")
@@ -260,9 +260,9 @@ def check_archive(archive, pkg, on_progress):
     received = archive.stat().st_size
     if received != pkg["size"]:
         reason = "Incomplete FFmpeg archive" if received < pkg["size"] else "Unexpected FFmpeg archive size"
-        raise RuntimeError(f"{reason} ({received} of {pkg['size']} bytes). Retry or import the original {pkg['name']}.")
+        raise ArchiveDownloadError(f"{reason} ({received} of {pkg['size']} bytes). Retry or import the original {pkg['name']}.")
     if archive_sha256(archive) != pkg["sha256"]:
-        raise RuntimeError(f"FFmpeg SHA-256 verification failed. Use the original {pkg['name']}.")
+        raise ArchiveDownloadError(f"FFmpeg SHA-256 verification failed. Use the original {pkg['name']}.")
 
 
 def _install_tools(root, on_progress, *, archive=None):

@@ -348,7 +348,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(job.event, {"event": "cancelled"})
                 self.assertEqual(requests, expected)
                 self.assertEqual(list(self.runtime.iterdir()), [])
-                self.assertEqual("Trying GitHub" in output.getvalue(), mirror != "slow")
+                self.assertEqual("Trying GitHub" in output.getvalue(), mirror == "down")
                 self.assertIn("Downloading Tela from mirror.test", log.output[1])
                 self.assertNotIn("secret", output.getvalue() + "".join(log.output))
 

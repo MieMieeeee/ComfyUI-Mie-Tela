@@ -27,7 +27,7 @@ from .install import (
     format_cuda_driver_version,
     installed_runtimes, load_runtime_release, managed_runtime, previous_runtime, required_runtime_files,
     rollback_runtime, runtime_build, runtime_selection, update_runtime, verify_runtime,
-    discard_archive, windows_access_error,
+    ArchiveDownloadError, discard_archive, windows_access_error,
     MANUAL_RUNTIME, activate_runtime, archive_sha256, install_runtime, runtime_catalog, runtime_key, write_selection,
 )
 from .nodes import normalize_prompt_model_paths
@@ -427,7 +427,7 @@ class RuntimeJob:
                                      headers={"Accept-Encoding": "identity"}) as session:
                 async with session.get(url, raise_for_status=True) as response:
                     if response.url.scheme != "https":
-                        raise RuntimeError("Tela runtime downloads require HTTPS.")
+                        raise ArchiveDownloadError("Tela runtime downloads require HTTPS.")
                     total = response.content_length or 0
                     report_download()
                     with archive.open("wb") as target:
@@ -445,7 +445,11 @@ class RuntimeJob:
         except asyncio.CancelledError:
             raise ChangeCancelled from None
         except (ClientError, asyncio.TimeoutError) as error:
-            raise RuntimeError(f"Tela download failed: {str(error) or 'connection timed out'}") from error
+            raise ArchiveDownloadError(f"Tela download failed: {str(error) or 'connection timed out'}") from error
+        except OSError:
+            if self.event.get("phase") == "cancelling":
+                raise ChangeCancelled from None
+            raise
         finally:
             if progress_timer is not None:
                 progress_timer.cancel()

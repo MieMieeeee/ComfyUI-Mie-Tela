@@ -6,6 +6,8 @@ from functools import lru_cache
 import ctypes
 import hashlib
 from http.client import HTTPException
+from socket import gaierror
+from ssl import SSLError
 import json
 import os
 import platform
@@ -19,6 +21,7 @@ import sys
 import tarfile
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import sleep
+from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 import zipfile
@@ -436,6 +439,10 @@ def download_archive(url, path, on_progress=None, *, chunk_size=CHUNK_SIZE):
                 next_progress += PROGRESS_INTERVAL
 
 
+class ArchiveDownloadError(RuntimeError):
+    """The server or the received archive failed, so a different source may help."""
+
+
 def fetch_verified(url, fetch, verify):
     """Try the mirror that GITHUB_ENDPOINT names for ComfyUI-Manager. GitHub follows if the mirror fails."""
     endpoint = os.environ.get("GITHUB_ENDPOINT", "").strip().rstrip("/") + "/"
@@ -444,7 +451,9 @@ def fetch_verified(url, fetch, verify):
             fetch(endpoint + url.removeprefix(GITHUB))
             verify()
             return
-        except (OSError, RuntimeError, ValueError, HTTPException) as error:
+        # Do not retry local open/write/stat errors (e.g. ENOSPC), or an interrupted transfer.
+        except (URLError, ConnectionError, TimeoutError, gaierror, SSLError, HTTPException,
+                ArchiveDownloadError, ValueError) as error:
             reason = re.sub(r"\S*[/@]\S*", "<address>", str(error))
             print(f"[Mie-Tela] The GITHUB_ENDPOINT mirror failed. Trying GitHub. {reason}", flush=True)
     fetch(url)
@@ -666,7 +675,7 @@ def install_runtime(runtime_root, release, *, offline_archive=None, offline_only
 
             def check_archive():
                 if not matches_checksum(archive, release["sha256"]):
-                    raise RuntimeError("Tela archive SHA-256 does not match the official release.")
+                    raise ArchiveDownloadError("Tela archive SHA-256 does not match the official release.")
 
             fetch_verified(release["url"], lambda url: (downloader or download_archive)(url, archive, on_progress),
                            check_archive)

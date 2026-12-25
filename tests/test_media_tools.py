@@ -234,7 +234,7 @@ class MediaToolsTest(unittest.TestCase):
                 def download(url, path, *args, **kwargs):
                     fetched.append(url)
                     if len(fetched) == 1 and answer is None:
-                        raise OSError("unreachable")
+                        raise ConnectionError("unreachable")
                     path.write_bytes(answer if len(fetched) == 1 else original)
 
                 with (self.subTest(mirror=case), redirect_stdout(io.StringIO()),
