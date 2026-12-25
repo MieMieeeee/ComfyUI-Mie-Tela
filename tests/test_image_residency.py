@@ -126,7 +126,10 @@ class StillWorkerTest(unittest.TestCase):
         callbacks = []
         wrap = latent_worker.PROGRESS_FN
         with (tempfile.TemporaryDirectory() as tmp, patch("sys.stderr", new_callable=StringIO),
+              patch.object(latent_worker, "open_preview_cuda") as load_cuda,
               patch.object(latent_worker, "PROGRESS_FN", side_effect=lambda fn: callbacks.append(fn) or wrap(fn))):
+            sync = load_cuda.return_value.cudaStreamSynchronize
+            sync.return_value = 0
             root = pathlib.Path(tmp)
             output = root / "still.png"
             job = still_job(0, root)
@@ -137,8 +140,11 @@ class StillWorkerTest(unittest.TestCase):
             with Image.open(output) as image:
                 np.testing.assert_array_equal(np.asarray(image), rgb)
             on_progress, = callbacks
-            on_progress(None, c.pointer(latent_worker.ProgressPrefix(stage=2, step=0, steps=4, block=0, blocks=1)))
-            on_progress(None, c.pointer(latent_worker.ProgressPrefix(stage=4, step=1, steps=4, block=0, blocks=1)))
+            for stage, step in ((2, 0), (4, 1)):
+                event = latent_worker.ProgressEvent(stage=stage, step=step, steps=4, block=0, blocks=1,
+                                                    resident_blocks=1, total_blocks=1, cuda_stream=77)
+                on_progress(None, c.cast(c.pointer(event), c.POINTER(latent_worker.ProgressPrefix)))
+            sync.assert_called_once_with(77)
             self.assertEqual(json.loads(pathlib.Path(job["progress_file"]).read_text()), {"value": 21, "max": 42})
 
     def test_still_accepts_the_output_spec_of_image_and_video_checkpoints(self):
