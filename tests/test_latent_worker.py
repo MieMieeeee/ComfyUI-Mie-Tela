@@ -348,12 +348,30 @@ class TelaLatentTest(unittest.TestCase):
             replay(progress=False)
             self.assertFalse(registered or pairs or waits)
 
+    def test_step_wait_errors_are_logged_once_per_code_per_render(self):
+        worker = latent_worker
+        c = worker.c
+        library = Mock()
+        library.h3_progress_event_bytes.return_value = c.sizeof(worker.ProgressEvent)
+        event = worker.ProgressEvent(stage=4, step=1, resident_blocks=50, total_blocks=50)
+        pointer = c.cast(c.pointer(event), c.POINTER(worker.ProgressPrefix))
+        with patch.object(worker, "open_preview_cuda") as load, patch.object(worker.sys, "stderr") as stderr:
+            load.return_value.cudaStreamSynchronize.side_effect = [0, 700, 700, 719, 700]
+            wait = worker.step_waiter(library, 5, pathlib.Path("tela.dll"))
+            for _ in range(4):
+                wait(pointer)
+            worker.step_waiter(library, 5, pathlib.Path("tela.dll"))(pointer)
+            lines = [args[0] for args, _ in stderr.write.call_args_list if args[0].strip()]
+            self.assertEqual(lines, [f"cudaStreamSynchronize failed (CUDA error {code}, step 2)."
+                                     for code in (700, 719, 700)])
+
     def test_a_step_counts_after_the_gpu_has_finished_it(self):
         worker = latent_worker
         c = worker.c
         library = Mock()
         measure = library.h3_progress_event_bytes
         with patch.object(worker, "open_preview_cuda") as load:
+            load.return_value.cudaStreamSynchronize.return_value = 0
 
             def waits(abi=5, size=c.sizeof(worker.ProgressEvent), **fields):
                 load.return_value.reset_mock()

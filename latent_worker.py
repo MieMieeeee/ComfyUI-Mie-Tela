@@ -157,12 +157,19 @@ def step_waiter(library, abi, library_path):
         cuda = open_preview_cuda(library_path) if has_full_events(library, abi) else None
     except OSError:
         cuda = None
+    reported = set()
 
     def wait(event_ptr):
         if cuda is not None and event_ptr.contents.stage == 4:
             event = c.cast(event_ptr, c.POINTER(ProgressEvent)).contents
             if event.resident_blocks >= event.total_blocks:
-                cuda.cudaStreamSynchronize(event.cuda_stream)
+                error = cuda.cudaStreamSynchronize(event.cuda_stream)
+                # Exceptions cannot propagate through a ctypes callback. Keep Tela's render
+                # result authoritative and surface each CUDA status once per render.
+                if error and error not in reported:
+                    reported.add(error)
+                    print(f"cudaStreamSynchronize failed (CUDA error {error}, step {event.step + 1}).",
+                          file=sys.stderr, flush=True)
 
     return wait
 

@@ -835,7 +835,8 @@ def _emit_tela_summary(log_path: Path) -> None:
                     if match:
                         evictions = int(match[1])
                     branch_lora |= "OFF(branch_lora)" in line
-                if line.startswith(("tela: warning:", "[tela:perf:warn]", "tela: context windowing enabled")):
+                if line.startswith(("tela: warning:", "[tela:perf:warn]", "tela: context windowing enabled",
+                                    "cudaStreamSynchronize failed")):
                     if line not in warnings_seen:
                         warnings_seen.add(line)
                         logger.warning("[Mie-Tela] %s", line)
