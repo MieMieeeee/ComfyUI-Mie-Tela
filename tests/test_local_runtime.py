@@ -339,8 +339,40 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         self.assertFalse(self.install.runtime_selection(self.runtime))
                         ack = await client.post("/runtime?action=confirm", headers={"X-Mie-Tela-Token": preview["token"]})
                         self.assertEqual(ack.status, 200)
-                    self.assertEqual(json.loads((await r.text()).splitlines()[-1])["event"], expected)
+                    self.assertEqual(json.loads((await asyncio.wait_for(r.text(), 3)).splitlines()[-1])["event"], expected)
                     self.assertFalse(list(self.runtime.glob("upload-*")))
                     self.assertEqual(self.install.runtime_selection(self.runtime)["active"], release["version"])
             verify.assert_called_once()
             download.assert_not_called()
+
+    async def test_delayed_progress_cannot_overwrite_terminal_status(self):
+        for terminal in (
+            {"event": "result", "runtime_ready": True},
+            {"event": "error", "status": "SHA-256 mismatch."},
+            {"event": "cancelled"},
+        ):
+            def operation(on_progress, terminal=terminal):
+                on_progress({"event": "progress", "phase": "checksum"})
+                if terminal["event"] == "error":
+                    raise RuntimeError(terminal["status"])
+                if terminal["event"] == "cancelled":
+                    raise self.node.ChangeCancelled
+                return {"runtime_ready": True}
+
+            job = self.node.RuntimeJob("archive", operation)
+            await asyncio.wait_for(job.task, 3)
+            self.assertEqual(job.event["event"], terminal["event"])
+            self.assertFalse(job.running)
+            # A late progress callback arriving after completion must be ignored.
+            job.publish({"event": "progress", "phase": "checksum"})
+            self.assertEqual(job.event, terminal)
+            # Reconnecting clients still receive the completed job's final status.
+            async def stream_status(req, job=job):
+                return await job.stream(req)
+
+            app = web.Application()
+            app.router.add_post("/status", stream_status)
+            async with TestClient(TestServer(app)) as client:
+                resp = await client.post("/status")
+                payload = json.loads((await asyncio.wait_for(resp.text(), 3)).splitlines()[-1])
+                self.assertEqual(payload, terminal)

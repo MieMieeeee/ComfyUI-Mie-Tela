@@ -368,6 +368,9 @@ class ChangeCancelled(Exception):
     pass
 
 
+TERMINAL_EVENTS = frozenset({"result", "error", "cancelled"})
+
+
 class RuntimeJob:
     def __init__(self, action, operation, build=None):
         self.action = action
@@ -386,6 +389,8 @@ class RuntimeJob:
         return self.event["event"] == "progress" and not self.task.done()
 
     def publish(self, event):
+        if self.event["event"] in TERMINAL_EVENTS:
+            return
         self.event = event
         self.changed.set()
         self.changed = asyncio.Event()
