@@ -2,7 +2,7 @@
 from comfy_api.latest import io
 
 from .backend import allocate_comfy_task_directory, executable_features, find_executable, temporary_inputs
-from .cli_media import (keep_comfy_models, pictures_input, run_cli, runtime_args, video_output, video_source,
+from .cli_media import (keep_comfy_models, pictures_input, run_cli, runtime_args, upright_video_source, video_output,
                         weight_input, weight_path, write_pictures, write_prompt)
 from .latent_worker import latent_upscaler_argument, uses_refine_modifiers
 from .lora_modes import lora_arguments
@@ -91,7 +91,7 @@ class TelaRefVSRVideo(TelaRuntimeNode):
                     "--text-encoder", str(weight_path("text_encoders", model["text_encoder"])),
                     "--video-vae", str(vae), "--video-vae-decode", str(vae),
                     "--audio-vae", str(weight_path("vae", model["audio_vae"])),
-                    "--canvas", str(video_source(video, work)), "--prompt", write_prompt(work, prompt),
+                    "--canvas", str(upright_video_source(video, work)), "--prompt", write_prompt(work, prompt),
                     "--seed", str(seed), "--vram-budget", budget, "--latent-upscaler", latent_upscaler_argument(spec)]
             for item in lora_arguments(checkpoint, model.get("lora_stack") or ()):
                 args.extend(["--lora", item])

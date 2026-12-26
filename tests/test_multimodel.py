@@ -118,7 +118,7 @@ class FamilyTests(unittest.TestCase):
         with (patch.object(up, "resolve_upscaler", side_effect=lambda x,*args: x),
               patch.object(up, "run_cli", return_value=self.task / "test.png") as call,
               patch.object(up, "load_still", return_value=torch.zeros((1,2,2,3))),
-              patch.object(up, "video_source", return_value="src.mp4"),
+              patch.object(up, "upright_video_source", return_value="src.mp4"),
               patch.object(up, "video_output"),
               patch.object(up, "allocate_comfy_task_directory", return_value=self.task)):
             v2.TelaVideoUpscalerV2.execute(opts, video=None)
@@ -282,15 +282,19 @@ class FamilyTests(unittest.TestCase):
             options = v2.TelaViggleOptions.execute(checkpoint="c", text_encoder="te", video_vae="v",
                                                    audio_vae="a", task_type=task, pins="", knots="").args[0]
             for mode, expected in [("Megapixels", "0.5mp"), ("Match Source", "1088x1920"),
-                                   ("Custom", "960x544"), ("Tela Default", None), (None, "320x192")]:
-                with (self.subTest(task=task, mode=mode),
+                                   ("Custom", "960x544"), ("Tela Default", None), (None, "320x192"),
+                                   ("Match Source", "320x192")]:
+                with (self.subTest(task=task, mode=mode, expected=expected),
                       patch.object(viggle, "allocate_comfy_task_directory", return_value=self.task),
-                      patch.object(viggle, "video_source", return_value="source.mp4"),
+                      patch.object(viggle, "upright_video_source", return_value="source.mp4"),
+                      patch.object(InputImpl, "VideoFromFile",
+                                   return_value=SimpleNamespace(get_dimensions=lambda: (1080, 1920))),
                       patch.object(viggle, "video_output"), patch.object(viggle, "run_cli") as run):
                     # A client may leave inactive fields in the request after changing mode.
-                    size = dict(size_mode=mode, megapixels=.5, width=960, height=544) if mode else {"size": "320x192"}
-                    video = SimpleNamespace(get_dimensions=lambda: (1080, 1920))
-                    v2.TelaViggleRemakeV2.execute(options, video=video, **size, frames=22,
+                    size = dict(size_mode=mode, megapixels=.5, width=960, height=544) if mode else {}
+                    if expected == "320x192":  # A wired size counts, whatever the mode says.
+                        size["size"] = expected
+                    v2.TelaViggleRemakeV2.execute(options, video=None, **size, frames=22,
                                                  prompt="edit", seed=42)
                     args = run.call_args.args[1]
                     if expected is None:
@@ -353,7 +357,7 @@ class FamilyTests(unittest.TestCase):
             for new, sent in (({}, []), ({"guide_megapixels": 0}, []), ({"guide_megapixels": 0.28}, ["0.28"])):
                 with (self.subTest(node=name, new=new),
                       patch.object(viggle, "allocate_comfy_task_directory", return_value=self.task),
-                      patch.object(viggle, "video_source", return_value="source.mp4"),
+                      patch.object(viggle, "upright_video_source", return_value="source.mp4"),
                       patch.object(viggle, "video_output"), patch.object(viggle, "run_cli") as run):
                     run_node(**new)
                     args = run.call_args.args[1]
@@ -390,7 +394,7 @@ class FamilyTests(unittest.TestCase):
                       patch.object(module, "allocate_comfy_task_directory", return_value=self.task),
                       patch.object(module, "load_still", return_value=torch.zeros((1, 2, 2, 3)), create=True),
                       patch.object(module, "resolve_upscaler", side_effect=lambda x, *args: x, create=True),
-                      patch.object(module, "video_source", return_value="source.mp4", create=True),
+                      patch.object(module, "upright_video_source", return_value="source.mp4", create=True),
                       patch.object(module, "video_output", create=True)):
                     render(settings)
                     run.assert_called_once()

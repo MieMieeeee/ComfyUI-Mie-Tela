@@ -67,7 +67,7 @@ class TestCreateRefMod(unittest.TestCase):
 
     def test_video_only_and_batch_video(self):
         for source in (object(), self.image):
-            with patch.object(create, "video_source", return_value=self.root / "film.mp4"), \
+            with patch.object(create, "upright_video_source", return_value=self.root / "film.mp4"), \
                     patch.object(load_plugin_module("cli_media"), "_components_to_file") as export:
                 node.execute(filename="motion", reference_video=source, video_vae="video", max_frames=22)
                 cmd = self.run_cli.call_args.args[0]

@@ -385,7 +385,7 @@ class TuningOnCliNodesTest(unittest.TestCase):
             options = media_v2.TelaViggleOptions.execute(checkpoint="c", text_encoder="te", video_vae="v", audio_vae="a",
                                                          task_type="swap", pins="", knots="", options=runtime).args[0]
             with (patch.object(viggle, "allocate_comfy_task_directory", return_value=task),
-                  patch.object(viggle, "video_source", return_value="source.mp4"),
+                  patch.object(viggle, "upright_video_source", return_value="source.mp4"),
                   patch.object(viggle, "video_output"), patch.object(viggle, "run_cli") as run):
                 media_v2.TelaViggleRemakeV2.execute(options, video=object(), size="320x192", frames=22, prompt="swap",
                                                     seed=42)
@@ -397,7 +397,7 @@ class TuningOnCliNodesTest(unittest.TestCase):
             with (patch.object(ref, "find_executable", return_value=pathlib.Path(__file__)),
                   patch.object(ref, "executable_features", return_value=install.runtime_features("0.5.26", 5)),
                   patch.object(ref, "allocate_comfy_task_directory", return_value=task),
-                  patch.object(ref, "video_source", return_value=task / "source.mp4"),
+                  patch.object(ref, "upright_video_source", return_value=task / "source.mp4"),
                   patch.object(ref, "video_output", side_effect=lambda path: path),
                   patch.object(ref, "run_cli", return_value=task / "refvsr.mp4") as run):
                 ref.TelaRefVSRVideo.execute(model, settings, object(), "prompt", 7)

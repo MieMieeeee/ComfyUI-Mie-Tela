@@ -14,7 +14,7 @@ from comfy_api.latest import io, ui
 
 from .backend import (allocate_comfy_task_directory, find_executable, prepare_vram_for_subprocess,
                       run_output_process, tela_subprocess_env, temporary_inputs)
-from .cli_media import pictures_input, video_source, write_pictures
+from .cli_media import pictures_input, upright_video_source, write_pictures
 from .nodes import TelaRuntimeNode, ordered_reference_pictures, save_audio_reference
 from .refmod_options import RefMod
 from .sampler_node import SELECT_VAE
@@ -127,7 +127,7 @@ class TelaCreateRefMod(TelaRuntimeNode):
                     path = work / "video.mkv"
                     _components_to_file(SimpleNamespace(images=reference_video, frame_rate=24, audio=None), path)
                 else:
-                    path = video_source(reference_video, work)
+                    path = upright_video_source(reference_video, work)
                 args.extend(["--ref", f"{path}:{megapixels:g}mp"])
             if reference_audio is not None:
                 args.extend(["--ref", str(save_audio_reference(reference_audio, work / "audio.wav"))])

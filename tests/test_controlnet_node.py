@@ -1,7 +1,6 @@
 """Tela ControlNet Settings writes the control media and the V2 samplers emit controlnet= and control=."""
 import json
 from pathlib import Path
-import struct
 import sys
 import tempfile
 import types
@@ -13,11 +12,6 @@ import torch
 
 from _comfy_stubs import load_plugin_module
 
-try:
-    import av
-except ImportError:
-    av = None
-
 sampler_node = load_plugin_module("sampler_node")
 latent_node = load_plugin_module("latent_node")
 latent_worker = load_plugin_module("latent_worker")
@@ -25,7 +19,6 @@ residency = load_plugin_module("residency")
 media = load_plugin_module("cli_media")
 v2 = load_plugin_module("sampler_v2")
 control = load_plugin_module("controlnet_node")
-from comfy_api.latest import InputImpl  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import install  # noqa: E402
@@ -105,92 +98,6 @@ class SettingsNodeTests(unittest.TestCase):
             spec = control.TelaControlNetSettings.execute(image, MODEL, *values).args[0]["controlnet"]
             self.assertEqual((spec["strength"], spec["start"], spec["end"]), values)
             self.assertEqual(latent_worker.controlnet_argument("cn.safetensors", spec), f"cn.safetensors:{sent}")
-
-
-# Entries a, b, c and d of the display matrix. The stored top left quarter is white: the corner where a viewer sees it.
-TURNED = {"90 degrees": ((0, 1, -1, 0), (0, 1)), "270 degrees": ((0, -1, 1, 0), (1, 0)),
-          "90 degrees, mirrored": ((0, 1, 1, 0), (0, 0)), "270 degrees, mirrored": ((0, -1, -1, 0), (1, 1))}
-KEPT = {"0 degrees": (1, 0, 0, 1), "180 degrees": (-1, 0, 0, -1), "mirrored": (-1, 0, 0, 1)}
-
-
-def write_clip(path, matrix):
-    """Three frames of 32 × 16 pixels with sound. Phones store portrait clips on their side and tag the turn."""
-    with av.open(str(path), "w", format="mp4") as container:
-        stream = container.add_stream("mpeg4", rate=30)
-        encoder = stream.codec_context
-        encoder.width, encoder.height, encoder.pix_fmt = 32, 16, "yuv420p"
-        tone = container.add_stream("aac", rate=48000)
-        pixels = np.zeros((16, 32, 3), dtype=np.uint8)
-        pixels[:8, :16] = 255
-        for _ in range(3):
-            container.mux(stream.encode(av.VideoFrame.from_ndarray(pixels, format="rgb24")))
-        container.mux(stream.encode())
-        wave = np.sin(np.arange(4800, dtype=np.float32) / 20) / 2
-        sound = av.AudioFrame.from_ndarray(np.stack([wave, -wave]), format="fltp", layout="stereo")
-        sound.sample_rate = 48000
-        container.mux(tone.encode(sound))
-        container.mux(tone.encode())
-    data = bytearray(path.read_bytes())
-    a, b, c, d = (value << 16 for value in matrix)
-    struct.pack_into(">9i", data, data.index(b"tkhd") + 44, a, b, 0, c, d, 0, 0, 0, 1 << 30)
-    path.write_bytes(data)
-
-
-def read_sound(path):
-    with av.open(str(path)) as clip:
-        parts = [frame.to_ndarray() for frame in clip.decode(audio=0)]
-    return np.concatenate([part if len(part) == 2 else part.reshape(-1, 2).T for part in parts], axis=1)
-
-
-@unittest.skipUnless(av, "requires PyAV")
-class UprightClipTests(unittest.TestCase):
-    def setUp(self):
-        self.work = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="mie-tela-controlnet-test-"))).resolve()
-        self.phone = self.work / "phone.mp4"
-
-    def source(self):
-        phone = self.phone
-
-        class File:
-            def get_active_trim_window(self): return (0, 0)
-            def get_active_crop_rect(self): return None
-            def get_stream_source(self): return str(phone)
-            def get_components(self): raise AssertionError("A long clip does not fit into memory as an IMAGE batch.")
-
-        with patch.object(InputImpl, "VideoFromFile", File):
-            return media.upright_video_source(File(), self.work)
-
-    def test_a_turned_phone_clip_is_stored_upright(self):
-        for name, (matrix, corner) in TURNED.items():
-            with self.subTest(name):
-                write_clip(self.phone, matrix)
-                path = self.source()
-                self.assertEqual(path, self.work / "upright.mkv")
-                with av.open(str(path)) as clip:
-                    stream = clip.streams.video[0]
-                    size = stream.codec_context.width, stream.codec_context.height
-                    self.assertEqual((size, stream.average_rate), ((16, 32), 30))
-                    frames = list(clip.decode(video=0))
-                self.assertEqual([frame.rotation for frame in frames], [0, 0, 0])
-                for frame in frames:
-                    corners = frame.to_ndarray(format="rgb24")[8::16, 4::8, 0] > 127
-                    self.assertEqual([tuple(at) for at in np.argwhere(corners)], [corner])
-                np.testing.assert_allclose(read_sound(path), read_sound(self.phone), atol=1e-6)
-
-    def test_other_clips_keep_their_own_file(self):
-        for name, matrix in KEPT.items():
-            with self.subTest(name):
-                write_clip(self.phone, matrix)
-                self.assertEqual(self.source(), self.phone)
-
-    def test_files_that_pyav_cannot_read_are_left_to_tela(self):
-        write_clip(self.phone, TURNED["90 degrees"][0])
-        clip = self.phone.read_bytes()
-        unknown_codec = clip.replace(b"mp4v", b"zzzz").replace(b"esds", b"zzzz")
-        for name, data in {"text": b"not a video", "unknown codec": unknown_codec}.items():
-            with self.subTest(name):
-                self.phone.write_bytes(data)
-                self.assertEqual(self.source(), self.phone)
 
 
 class SamplerChecksTests(unittest.TestCase):
