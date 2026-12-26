@@ -100,11 +100,12 @@ def audio_continuation_path():
 
 def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, seed, vram_budget,
                   video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT, residency_policy=AUTOMATIC,
-                  video_mask=None, audio_history_steps=0, drift_steps=0, host_options=None, keep_comfy_models=False):
+                  video_mask=None, audio_history_steps=0, drift_steps=0, host_options=None, keep_comfy_models=False,
+                  prefix_noise_aug=0.):
     if drift_steps and (sampler != "euler" or video_mask is None or audio_history_steps):
         raise ValueError("Dynamic history requires masked Euler replay with fixed audio.")
     request = build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift,
-                            video_mask=video_mask, audio_history_steps=audio_history_steps)
+                            video_mask=video_mask, audio_history_steps=audio_history_steps, prefix_noise_aug=prefix_noise_aug)
 
     report = make_comfy_progress_callback()
     calls = len(sigmas) - 1 if drift_steps else 1

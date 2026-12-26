@@ -11,7 +11,7 @@ import folder_paths
 from comfy import model_management
 from comfy_api.latest import io
 
-from .backend import (find_executable, metadata_arguments, prepare_vram_for_subprocess,
+from .backend import (find_executable, metadata_arguments, prepare_vram_for_subprocess, require_prefix_noise,
                       run_output_process, spectral_wire_options, tela_subprocess_env)
 from .latent_node import gate_reblock_reuse
 from .latent_worker import option_items
@@ -48,7 +48,7 @@ def runtime_values(settings, *, h3=False, frames=None):
         raise ValueError("Tela ControlNet Settings needs Tela FL2VA Sampler V2 or Tela Ref2VA Sampler V2 "
                          "(video generation from empty latent).")
     opts = host_memory_options(settings.get("preload_codecs", "default"), settings.get("ram_budget", "auto"),
-                               settings.get("strict_fastpath", "default"))
+                               settings.get("strict_fastpath", "default"), settings.get("one_shot", "default"))
     if "spectral" in settings:
         opts["spectral"] = settings["spectral"]
     if "step_cache" in settings:
@@ -60,6 +60,11 @@ def runtime_values(settings, *, h3=False, frames=None):
     limit = parse_gpu_limit(settings.get("gpu_limit", ""))
     if limit is not None:
         opts["gpu-limit"] = str(limit)
+    if settings.get("prefix_noise_aug"):
+        if not h3:
+            raise ValueError("Tela Prefix Noise Options requires an H3 render.")
+        require_prefix_noise(find_executable())
+        opts["prefix-noise-aug"] = f"{settings['prefix_noise_aug']:.9g}"
     if "cfg" in settings:
         if not h3:
             raise ValueError("Tela Guidance Settings requires an H3 render.")

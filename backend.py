@@ -463,6 +463,19 @@ def executable_features(executable):
     return runtime_features(*manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size))
 
 
+def require_stage2_warmup(spec, features):
+    if spec.get("stage2_spark_warmup") is not None and "stage2_spark_warmup" not in features:
+        raise ValueError("Custom Stage 2 Spark Warmup needs Tela v0.6.1 or newer. "
+                         "Select a compatible runtime in Update Tela or use default.")
+
+
+def require_prefix_noise(executable):
+    # Old Replay readers silently skip unknown safetensors fields.
+    if "prefix_noise_aug" not in executable_features(executable):
+        raise ValueError("Prefix Noise needs Tela v0.6.1 or newer. "
+                         "Select a compatible runtime in Update Tela or set Prefix Noise to 0.")
+
+
 def metadata_arguments(executable):
     """Follow ComfyUI's --disable-metadata: tela render otherwise writes prompt and model paths into its files."""
     try:

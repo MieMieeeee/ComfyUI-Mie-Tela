@@ -90,14 +90,14 @@ class RuntimeInstallTest(unittest.TestCase):
         # --spark-reblock-reuse (upstream #286) first shipped in v0.5.20.
         self.assertIn("spark_reblock_reuse", install.runtime_features("0.5.20", 5))
         self.assertNotIn("spark_reblock_reuse", install.runtime_features("0.5.19", 5))
-        # --extend is available on the recommended v0.5.25, not only on the opt-in v0.5.26.
+        # --extend is available on v0.5.25, not only on the opt-in v0.5.26.
         self.assertIn("extend", install.runtime_features("0.5.22", 5))
         self.assertNotIn("extend", install.runtime_features("0.5.20", 5))
         # --ref :prompt first shipped in v0.5.20.
         self.assertIn("prompt_refs", install.runtime_features("0.5.20", 5))
         self.assertNotIn("prompt_refs", install.runtime_features("0.5.19", 5))
         self.assertIn("prompt_refs", install.runtime_features("0.5.26", 5))
-        # --controlnet shipped in v0.5.20 as well, so the recommended v0.5.25 has it.
+        # --controlnet shipped in v0.5.20 as well, so v0.5.25 has it.
         self.assertIn("controlnet", install.runtime_features("0.5.20", 5))
         self.assertNotIn("controlnet", install.runtime_features("0.5.19", 5))
         previous = install.runtime_features("0.5.22", 5)
@@ -186,12 +186,12 @@ class RuntimeInstallTest(unittest.TestCase):
         with patch.object(sys, "platform", "win32"), patch("platform.machine", return_value="AMD64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.25", 5, "tela-windows-x86_64.zip"))
+                         ("v0.6.1", 5, "tela-windows-x86_64.zip"))
         self.assertEqual([(item["version"], item["abi"]) for item in install.automatic_releases(release) if item["name"] == release["name"]],
-                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.6.1", 5), ("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.16", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.25", 5, "tela-windows-x86_64-cu134.zip"))
+                         ("v0.6.1", 5, "tela-windows-x86_64-cu134.zip"))
 
     def test_unified_library_layout_does_not_weaken_legacy_checks(self):
         for platform, old, new in (("linux", "lib/libh3.so", "lib/libtela.so"),
@@ -335,12 +335,12 @@ class RuntimeInstallTest(unittest.TestCase):
         with patch.object(sys, "platform", "linux"), patch("platform.machine", return_value="x86_64"):
             release = install.load_runtime_release(pathlib.Path(install.__file__).parent)
         self.assertEqual((release["version"], release["abi"], release["name"]),
-                         ("v0.5.25", 5, "tela-linux-x86_64.tar.gz"))
+                         ("v0.6.1", 5, "tela-linux-x86_64.tar.gz"))
         self.assertEqual([(item["version"], item["abi"]) for item in install.automatic_releases(release) if item["name"] == release["name"]],
-                         [("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
+                         [("v0.6.1", 5), ("v0.5.25", 5), ("v0.5.24", 5), ("v0.5.23", 5), ("v0.5.22", 5), ("v0.5.20", 5), ("v0.5.19", 5), ("v0.5.18", 5), ("v0.5.8", 5), ("v0.5.1", 4), ("v0.4.8", 2)])
         alternative, = [item for item in release["older"] if item.get("cuda") == "cu134" and item["version"] == release["version"]]
         self.assertEqual((alternative["version"], alternative["abi"], alternative["name"]),
-                         ("v0.5.25", 5, "tela-linux-x86_64-cu134.tar.gz"))
+                         ("v0.6.1", 5, "tela-linux-x86_64-cu134.tar.gz"))
         self.assertNotEqual(release["directory"], alternative["directory"])
 
     def test_update_fetches_only_the_approved_archive_url(self):

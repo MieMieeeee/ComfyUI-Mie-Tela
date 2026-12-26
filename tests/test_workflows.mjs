@@ -356,6 +356,33 @@ const controls = ["upscale_model", "mode", "scale", "refine_denoise", "low_res_s
 const nativeExample = JSON.parse(read("../example_workflows/Tela Native Upscale V2.json"))
     .nodes.find(n => n.type === "MieTelaNativeUpscaleSettings");
 assert.deepEqual(controls, Object.keys(nativeExample.widgets_values_named));
+for (const type of ["MieTelaNativeUpscaleSettings", "MieTelaRefVSRSettings"]) {
+    class Stage2 extends SettingsNode {}
+    extension.beforeRegisterNodeDef(Stage2, { name: type });
+    const node = new Stage2();
+    const refvsr = type === "MieTelaRefVSRSettings";
+    const mode = {name: "mode", value: "M+N"};
+    const policy = {name: "stage2_spark_warmup_mode", value: "default"};
+    const ratio = {name: "stage2_spark_warmup", value: 0};
+    node.widgets = refvsr ? [policy, ratio] : [mode, policy, ratio];
+    node.onNodeCreated();
+    assert.equal(policy.hidden, false);
+    assert.equal(ratio.hidden, true);
+    policy.value = "Custom";
+    policy.callback();
+    assert.equal(ratio.hidden, false);
+    if (!refvsr) {
+        for (mode.value of ["off", "upscale_only", "same_size", "M+N", "denoise"]) {
+            mode.callback();
+            assert.equal(policy.hidden, ["off", "upscale_only"].includes(mode.value));
+            assert.equal(ratio.hidden, policy.hidden);
+        }
+    }
+    policy.value = "default";
+    node.onConfigure();
+    assert.equal(ratio.hidden, true);
+    assert.equal(ratio.value, 0);
+}
 up.widgets = controls.map(name => ({name}));
 up.onNodeCreated();
 for (const mode of ["M+N", "off", "denoise", "upscale_only", "same_size", "M+N"]) {

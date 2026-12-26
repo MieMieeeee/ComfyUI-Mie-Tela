@@ -15,7 +15,7 @@ from comfy_api.latest import InputImpl, Types, io
 from comfy_execution.graph_utils import ExecutionBlocker
 
 from .backend import (
-    H3_FPS, executable_features, find_executable, lock_audio, manual_runtime_identity, sampler_generation_audio,
+    H3_FPS, executable_features, find_executable, lock_audio, manual_runtime_identity, require_prefix_noise, sampler_generation_audio,
     validate_reference_inputs,
 )
 from .install import runtime_features
@@ -73,7 +73,7 @@ def parse_gpu_limit(value):
     raise ValueError("GPU Limit must be blank or an integer from 10 to 100, e.g. 60 or 60%.")
 
 
-def host_memory_options(preload_codecs, ram_budget, strict_fastpath="default"):
+def host_memory_options(preload_codecs, ram_budget, strict_fastpath="default", one_shot="default"):
     # Omit defaults so old workflows still respect the runtime's environment.
     if preload_codecs not in ("default", "on", "off"):
         raise ValueError("Preload Codecs must be default, on or off.")
@@ -84,6 +84,10 @@ def host_memory_options(preload_codecs, ram_budget, strict_fastpath="default"):
         raise ValueError("Strict Fastpath must be default, on or off.")
     if strict_fastpath != "default":
         options["strict-fastpath"] = strict_fastpath
+    if one_shot not in ("default", "on", "off"):
+        raise ValueError("One Shot must be default, on or off.")
+    if one_shot != "default":
+        options["one-shot"] = one_shot
     budget = ram_budget.strip().lower()
     if budget and budget != "auto":
         options["ram-budget"] = _memory_size(budget, "RAM")
@@ -598,7 +602,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               lock_start_s=0.0, lock_end_s=0.0, extend=None, picture_settings=None, cuda_graph="default",
               qkv_chunk="default", spark_tuning=None, reuse=None, attention_precision="default",
               decoder_precision="default", text_quant="default", ref_tokens=None, ref_cache="default",
-              controlnet=None):
+              controlnet=None, one_shot="default", prefix_noise_aug=0.):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -667,7 +671,11 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     if not prompt.strip():
         raise ValueError("Enter a prompt for the Tela H3 sampler.")
     vram_budget = effective_vram_budget(vram_budget, custom_vram_budget)
-    host_options = host_memory_options(preload_codecs, ram_budget, strict_fastpath)
+    host_options = host_memory_options(preload_codecs, ram_budget, strict_fastpath, one_shot)
+    if prefix_noise_aug:
+        require_prefix_noise(find_executable())
+        if start_from == "empty latent":
+            host_options["prefix-noise-aug"] = f"{prefix_noise_aug:.9g}"
     if start_from == "empty latent" and plato_key not in (None, "none"):
         host_options["plato-key"] = folder_paths.get_full_path_or_raise("plato_keys", plato_key)
     if step_cache is not None:
@@ -857,7 +865,8 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     refined = refine_latent(video, audio_latent, positive, checkpoint, loras, sampler, schedule, seed, vram_budget,
                             video_shift, spark=spark, audio_shift=audio_shift, residency_policy=residency_policy,
                             host_options=host_options, keep_comfy_models=bool(keep_comfy_models),
-                            video_mask=video_mask, audio_history_steps=audio_history_steps, drift_steps=drift_steps)
+                            video_mask=video_mask, audio_history_steps=audio_history_steps, drift_steps=drift_steps,
+                            prefix_noise_aug=prefix_noise_aug)
     del clip
     if audio_history_steps:
         audio_latent = refined.pop("generated_audio")

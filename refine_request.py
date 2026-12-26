@@ -197,7 +197,7 @@ def condition_rows(latents, pack, width, strength, seed):
 
 
 def build_request(video, audio, positive, sigmas, seed, sampler="euler", video_shift=VIDEO_SHIFT, *, audio_shift=AUDIO_SHIFT,
-                  video_mask=None, audio_history_steps=0):
+                  video_mask=None, audio_history_steps=0, prefix_noise_aug=0.):
     (AUDIO_COND_TIMESTEP, VISUAL_COND_TIMESTEP, PackedLayout, pack_audio, patchify_video) = require_h3(
         "comfy.ldm.minimax.model", "AUDIO_COND_TIMESTEP", "VISUAL_COND_TIMESTEP",
         "PackedLayout", "pack_audio", "patchify_video")
@@ -279,4 +279,6 @@ def build_request(video, audio, positive, sigmas, seed, sampler="euler", video_s
         sigmas=sigmas, sampler=torch.tensor(list(sampler.encode("ascii")), dtype=torch.uint8),
         shift_video=torch.tensor(video_shift), shift_audio=torch.tensor(audio_shift),
     )
+    if prefix_noise_aug:
+        request["prefix_noise_aug"] = torch.tensor(prefix_noise_aug, dtype=torch.float32)
     return {key: value.contiguous() for key, value in request.items()}

@@ -183,6 +183,13 @@ class TelaRefineRequestTest(unittest.TestCase):
                 build_request(video, audio, positive, torch.tensor([1., 0.]), seed=9, audio_history_steps=65)
             mask = temporal_noise_mask({"noise_mask": torch.tensor([0., 1.])}, video)
             masked = build_request(video, None, positive, torch.tensor([0.2, 0.0]), seed=9, video_mask=mask)
+            self.assertNotIn("prefix_noise_aug", masked)
+            augmented = build_request(video, None, positive, torch.tensor([0.2, 0.0]), seed=9, video_mask=mask,
+                                      prefix_noise_aug=.05)
+            noise = augmented.pop("prefix_noise_aug")
+            self.assertEqual((noise.dtype, noise.ndim), (torch.float32, 0))
+            self.assertAlmostEqual(noise.item(), .05)
+            self.assertTrue(torch.equal(augmented["mask_video"], masked["mask_video"]))
             self.assertTrue(torch.equal(masked["mask_video"], mask[0].expand_as(video[0])))
             self.assertTrue(masked["mask_video"].is_contiguous())
             self.assertTrue(torch.equal(masked["noise_video"], req["noise_video"]))

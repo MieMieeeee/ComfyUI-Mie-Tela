@@ -10,7 +10,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 
 from aiohttp import ClientError, web
@@ -184,7 +184,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                   patch.object(self.install, "detect_cuda_driver_version", return_value=13000),
                   patch.object(self.install, "download_archive") as download):
                 cat = self.install.load_runtime_release(self.root)
-                self.assertEqual(cat["version"], "v0.5.25")
+                self.assertEqual(cat["version"], "v0.6.1")
                 for build in ("cu128", "cu134"):
                     with self.subTest(build=build), tempfile.TemporaryDirectory() as folder:
                         root = Path(folder)
@@ -192,11 +192,11 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         rt = root / ".runtime"
                         choices = self.node.runtime_build_choices(root)["choices"]
                         self.assertEqual({(c["build"], c["version"]) for c in choices},
-                                         {("cu128", "v0.5.25"), ("cu134", "v0.5.25")})
+                                         {("cu128", "v0.6.1"), ("cu134", "v0.6.1")})
                         entries = {r["version"]: r for r in self.install.approved_runtime_releases(cat)
                                    if self.install.runtime_build(r) == build}
                         parent = {}
-                        for version in ("v0.5.26", "v0.5.25"):
+                        for version in ("v0.5.26", "v0.5.25", "v0.6.1"):
                             release = entries[version]
                             dest = parent[version] = self.install.runtime_directory(rt, release)
                             for name in self.install.required_runtime_files(release):
@@ -204,15 +204,19 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                                 (dest / name).touch()
                             if version == "v0.5.26":
                                 self.assertIsNone(self.install.managed_runtime(rt, cat))
-                        stable, opt = parent["v0.5.25"], parent["v0.5.26"]
+                        stable = parent["v0.6.1"]
                         self.assertEqual(self.install.update_runtime(root, build=build), stable)
-                        self.install.activate_runtime(rt, self.install.runtime_key(entries["v0.5.26"]),
-                                                      self.install.runtime_key(entries["v0.5.25"]))
-                        self.assertEqual(self.install.managed_runtime(rt, cat)[0], opt)
-                        self.assertEqual(self.install.update_runtime(root), opt)
-                        self.assertFalse(any(c["enabled"] for c in self.node.runtime_build_choices(root)["choices"]))
-                        self.assertEqual(self.install.rollback_runtime(root), stable)
-                        self.assertEqual(self.install.managed_runtime(rt, cat)[0], stable)
+                        for previous in ("v0.5.25", "v0.5.26"):
+                            self.install.activate_runtime(rt, self.install.runtime_key(entries[previous]),
+                                                          self.install.runtime_key(entries["v0.6.1"]))
+                            self.assertEqual(self.install.managed_runtime(rt, cat)[0], parent[previous])
+                            choices = self.node.runtime_build_choices(root)["choices"]
+                            self.assertTrue(all(c["enabled"] for c in choices))
+                            verify = Mock()
+                            self.assertEqual(self.install.update_runtime(root, verify=verify), stable)
+                            verify.assert_called_once()
+                            self.assertEqual(self.install.rollback_runtime(root), parent[previous])
+                            self.assertEqual(self.install.managed_runtime(rt, cat)[0], parent[previous])
                 download.assert_not_called()
 
     async def test_update_previews_build_before_download_and_expires_safely(self):
@@ -227,7 +231,7 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 r = await client.post("/runtime?action=update&cuda=cu134")
                 preview = await self.read_preview(r)
                 self.assertEqual(preview["current"], "Tela v0.5.19 · cu128")
-                self.assertEqual(preview["target"], "Tela v0.5.25 · cu134")
+                self.assertEqual(preview["target"], "Tela v0.6.1 · cu134")
                 self.assertIn("cancelled", await r.text())
                 download.assert_not_called()
 

@@ -156,8 +156,11 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual([i["id"] for i in inputs], [
             "vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
             "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "strict_fastpath", "keep_comfy_models",
-            "options"])
+            "one_shot", "options"])
         self.assertEqual(inputs[8]["default"], "default")
+        self.assertEqual(inputs[10]["default"], "default")
+        self.assertEqual(inputs[10]["options"], ["default", "on", "off"])
+        self.assertTrue(inputs[10]["optional"] and inputs[10]["advanced"] and inputs[10]["socketless"])
         self.assertTrue(inputs[8]["optional"] and inputs[8]["advanced"] and inputs[8]["socketless"])
         # Keep ComfyUI Models is a Boolean like INT8 TileShare, appended with its own ID and off by default.
         self.assertIs(inputs[9]["default"], False)
@@ -174,6 +177,69 @@ class SamplerNodeTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     sampler_node.host_memory_options(preload, budget)
             probe.assert_not_called()
+
+    def test_prefix_noise_routed_to_native_or_replay_and_reset(self):
+        v2 = load_plugin_module("sampler_v2")
+        media = load_plugin_module("cli_media")
+        backend = load_plugin_module("backend")
+        settings = v2.TelaPrefixNoiseOptions.execute
+        for invalid in (True, -1, .5001, float("nan"), "0.1"):
+            with self.assertRaises(ValueError):
+                settings(invalid)
+        model = v2.TelaH3Models.execute("base", "text", "video", "audio").args[0]
+        latent = {"samples": torch.zeros((1, 24, 7, 12, 20))}
+        options = settings(.05).args[0]
+        with (patch.object(sampler_node, "encode_conditions", return_value=([], None)),
+              patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as gen,
+              patch.object(sampler_node, "refine_latent", return_value={}) as replay,
+              patch.object(sampler_node, "sampler_outputs"),
+              patch.object(backend, "executable_features", return_value={"prefix_noise_aug"}) as features,
+              patch.object(sampler_node, "find_executable"), patch.object(media, "find_executable")):
+            sample = v2.TelaRef2VASamplerV2.execute
+            sample(model, "prompt", latent, options=options, start_from="empty latent")
+            self.assertEqual(gen.call_args.kwargs["host_options"], {"prefix-noise-aug": "0.05"})
+            sample(model, "prompt", latent, options=options, start_from="input latent")
+            self.assertEqual(replay.call_args.kwargs["prefix_noise_aug"], .05)
+            self.assertNotIn("prefix-noise-aug", replay.call_args.kwargs["host_options"])
+            self.assertEqual(media.runtime_args(options, h3=True), ["--prefix-noise-aug", "0.05"])
+            with self.assertRaisesRegex(ValueError, "H3"):
+                media.runtime_args(options)
+            features.return_value = set()
+            for path in ("empty latent", "input latent"):
+                with self.assertRaisesRegex(ValueError, "0.6.1"):
+                    sample(model, "prompt", latent, options=options, start_from=path)
+            sample(model, "prompt", latent, options=settings(0, options).args[0], start_from="empty latent")
+            self.assertNotIn("prefix-noise-aug", gen.call_args.kwargs["host_options"])
+
+    def test_one_shot_is_opt_in_for_native_upscale_replay_and_cli(self):
+        v2 = load_plugin_module("sampler_v2")
+        media = load_plugin_module("cli_media")
+        settings = v2.TelaRuntimeSettingsV2.execute
+        model = v2.TelaH3Models.execute("base", "text", "video", "audio").args[0]
+        latent = {"samples": torch.zeros((1, 24, 7, 12, 20))}
+        options = settings(preload_codecs="off").args[0]
+        with (patch.object(sampler_node, "encode_conditions", return_value=([], None)),
+              patch.object(sampler_node, "generate_latent", return_value=({}, {}, None)) as gen,
+              patch.object(sampler_node, "refine_latent", return_value={}) as replay,
+              patch.object(sampler_node, "sampler_outputs"),
+              patch.object(v2.folder_paths, "get_full_path_or_raise", return_value="up.safetensors")):
+            for mode in (None, "on", "off", "default"):
+                options = settings(options=options, **({"one_shot": mode} if mode else {})).args[0]
+                expected = {"preload-codecs": "off"}
+                if mode in ("on", "off"):
+                    expected["one-shot"] = mode
+                self.assertEqual(media.runtime_args(options),
+                                 [arg for k, v in expected.items() for arg in ("--" + k, v)])
+                upscale = v2.TelaNativeUpscaleSettings.execute(
+                    "up", "denoise", 2, 0.8, refine_steps=3, options=options).args[0]
+                v2.TelaRef2VASamplerV2.execute(model, "prompt", latent, options=upscale, start_from="empty latent")
+                self.assertEqual(gen.call_args.kwargs["host_options"], expected)
+                self.assertEqual(gen.call_args.kwargs["native_upscale"]["mode"], "denoise")
+                v2.TelaRef2VASamplerV2.execute(model, "prompt", latent, options=options, start_from="input latent")
+                self.assertEqual(replay.call_args.kwargs["host_options"], expected)
+        for bad in (True, None, "auto", "1"):
+            with self.assertRaisesRegex(ValueError, "One Shot"):
+                media.runtime_args({"one_shot": bad})
 
     def test_v2_host_memory_uses_selected_runtime_and_reaches_both_stages(self):
         v2 = load_plugin_module("sampler_v2")

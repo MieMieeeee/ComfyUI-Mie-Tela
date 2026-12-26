@@ -277,7 +277,15 @@ class SegmentTest(unittest.TestCase):
             seen.append(part)
             self.assertIs(part["audio"], request["audio"])
             return {"samples": (part["video"] + 2).unsqueeze(0)}
-        out = refine._dynamic_euler(request, 12, run)["samples"]
+        for value in (None, 0., .05):
+            seen.clear()
+            current = dict(request)
+            if value is not None:
+                current["prefix_noise_aug"] = torch.tensor(value)
+            out = refine._dynamic_euler(current, 12, run)["samples"]
+            for part in seen:
+                self.assertIs(part.get("prefix_noise_aug"), current.get("prefix_noise_aug"))
+            self.assertTrue(torch.equal(out[0, :, :12], request["clean_video"][:, :12]))
         self.assertEqual(len(seen), 3)
         self.assertEqual(seen[0]["mask_video"][0, 8:12, 0, 0].tolist(), [.5625, .375, .1875, 0])
         self.assertAlmostEqual(float(seen[1]["mask_video"][0, 0, 0, 0]), 1/3)

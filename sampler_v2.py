@@ -180,6 +180,12 @@ class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
                                      "resident H3 worker is parked only if that leaves ComfyUI short, and it keeps "
                                      "its host memory while parked. Off, or an auto budget, unloads every ComfyUI "
                                      "model as before."),
+            io.Combo.Input("one_shot", display_name="One Shot", options=["default", "on", "off"],
+                           default="default", optional=True, socketless=True, advanced=True,
+                           tooltip="Default leaves the decision to Tela. On releases stage weights after use, "
+                                   "including the H3 text encoder after encoding. This can save system RAM but "
+                                   "reduce model reuse. Off disables One Shot. Preload Codecs off alone does "
+                                   "not guarantee release after encoding."),
         ])
 
     @classmethod
@@ -201,6 +207,31 @@ SAME_SAMPLER = "same"
 # The V2 and Segment menus append these after the names that saved workflows use.
 MORE_SAMPLERS = ["res_multistep", "dpmpp_2m", "res_2s", "er_sde", "euler_ancestral", "dpmpp_2m_sde", "dpmpp_3m_sde"]
 REFINE_SAMPLERS = [SAME_SAMPLER, "euler", "lcm", *MORE_SAMPLERS, "piflow"]
+
+
+def stage2_warmup_inputs():
+    return [
+        io.Combo.Input("stage2_spark_warmup_mode", display_name="Stage 2 Spark Warmup",
+                       options=["default", "Custom"], default="default", optional=True, advanced=True,
+                       socketless=True, tooltip="Custom overrides Spark warmup for the second pass only (Tela v0.6.1+)."),
+        io.Float.Input("stage2_spark_warmup", display_name="Stage 2 Warmup Ratio", default=0., min=0., max=1.,
+                       step=.01, optional=True, advanced=True, socketless=True,
+                       tooltip="0 explicitly disables dense warmup on the second pass. 1 warms up for the whole pass."),
+    ]
+
+
+def bounded_ratio(value, limit, name):
+    if type(value) not in (int, float) or not 0 <= value <= limit:
+        raise ValueError(f"{name} must be a number between 0 and {limit}.")
+    return float(value)
+
+
+def set_stage2_warmup(spec, mode, value):
+    if mode == "default" or spec["mode"] == "upscale_only":
+        return
+    if mode != "Custom":
+        raise ValueError("Stage 2 Spark Warmup must be default or Custom.")
+    spec["stage2_spark_warmup"] = bounded_ratio(value, 1, "Stage 2 Spark Warmup")
 
 
 def refine_sampler_input(name="refine_sampler", tooltip=None):
@@ -245,11 +276,13 @@ class TelaNativeUpscaleSettings(io.ComfyNode):
                          tooltip="Denoise and same_size modes (Tela v0.5.26+). 0 reuses the schedule below "
                                  "refine_denoise. A positive value resamples that many shifted refine steps."),
             refine_sampler_input(),
+            *stage2_warmup_inputs(),
         ])
 
     @classmethod
     def execute(cls, upscale_model, mode, scale, refine_denoise, options=None,
-                low_res_steps=4, high_res_steps=2, split_sigma=0., refine_steps=0, refine_sampler=SAME_SAMPLER):
+                low_res_steps=4, high_res_steps=2, split_sigma=0., refine_steps=0, refine_sampler=SAME_SAMPLER,
+                stage2_spark_warmup_mode="default", stage2_spark_warmup=0.):
         settings = dict(options or {})
         if mode == "off":
             settings.pop("native_upscale", None)
@@ -282,6 +315,7 @@ class TelaNativeUpscaleSettings(io.ComfyNode):
                 if not upscale_model or upscale_model == NO_UPSCALER:
                     raise ValueError(NO_UPSCALER)
                 spec["path"] = str(folder_paths.get_full_path_or_raise("latent_upscale_models", upscale_model))
+            set_stage2_warmup(spec, stage2_spark_warmup_mode, stage2_spark_warmup)
             settings["native_upscale"] = spec
         return io.NodeOutput(settings)
 
@@ -409,6 +443,21 @@ class TelaStepCacheSettings(io.ComfyNode):
     @classmethod
     def execute(cls, step_cache="liteca", options=None):
         return io.NodeOutput({**(options or {}), "step_cache": step_cache})
+
+
+class TelaPrefixNoiseOptions(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return settings_schema("MieTelaPrefixNoiseOptions", "Tela Prefix Noise Options",
+            description="Add noise to the historical video input for H3 continuation (Tela v0.6.1+). "
+                        "Does not change overlap length or audio masking.",
+            inputs=[io.Float.Input("prefix_noise_aug", display_name="Prefix Noise", default=0.,
+                                   min=0., max=.5, step=.01, tooltip="0 disables this option, including upstream values.")])
+
+    @classmethod
+    def execute(cls, prefix_noise_aug=0., options=None):
+        value = bounded_ratio(prefix_noise_aug, .5, "Prefix Noise")
+        return io.NodeOutput({**(options or {}), "prefix_noise_aug": value})
 
 
 class TelaGuidanceSettings(io.ComfyNode):

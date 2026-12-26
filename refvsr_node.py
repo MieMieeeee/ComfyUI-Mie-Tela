@@ -1,7 +1,8 @@
 """TaoMate-RefVSR can refine generated latents or a video canvas."""
 from comfy_api.latest import io
 
-from .backend import allocate_comfy_task_directory, executable_features, find_executable, temporary_inputs
+from .backend import (allocate_comfy_task_directory, executable_features, find_executable, require_stage2_warmup,
+                      temporary_inputs)
 from .cli_media import (keep_comfy_models, pictures_input, run_cli, runtime_args, upright_video_source, video_output,
                         weight_input, weight_path, write_pictures, write_prompt)
 from .latent_worker import latent_upscaler_argument, uses_refine_modifiers
@@ -9,7 +10,7 @@ from .lora_modes import lora_arguments
 from .nodes import TelaRuntimeNode
 from .sampler_node import effective_vram_budget
 from .sampler_v2 import (SAME_SAMPLER, TelaModel, TelaOptions, refine_sampler_input, refine_sampler_value,
-                         settings_schema)
+                         set_stage2_warmup, settings_schema, stage2_warmup_inputs)
 
 
 class TelaRefVSRSettings(io.ComfyNode):
@@ -25,14 +26,16 @@ class TelaRefVSRSettings(io.ComfyNode):
             io.Int.Input("steps", default=2, min=1, max=2,
                          tooltip="Refinement steps only. Add the matching TaoMate adapter to Tela H3 Models."),
         ], extra_inputs=[refine_sampler_input(tooltip="Solver for the RefVSR refinement steps (Tela v0.5.26+). "
-                                                      "same keeps Tela's RefVSR default, Euler.")])
+                                                      "same keeps Tela's RefVSR default, Euler."), *stage2_warmup_inputs()])
 
     @classmethod
-    def execute(cls, upscale_model, scale=2., denoise=0.5, steps=2, options=None, refine_sampler=SAME_SAMPLER):
+    def execute(cls, upscale_model, scale=2., denoise=0.5, steps=2, options=None, refine_sampler=SAME_SAMPLER,
+                stage2_spark_warmup_mode="default", stage2_spark_warmup=0.):
         if type(steps) is not int or steps not in (1, 2) or not 0 < denoise <= 1 or not 1 <= scale <= 4:
             raise ValueError("RefVSR requires 1 or 2 steps, denoise in (0, 1] and scale from 1 to 4.")
         spec = dict(mode="refvsr", path=str(weight_path("latent_upscale_models", upscale_model)),
                     scale=scale, denoise=denoise, steps=steps)
+        set_stage2_warmup(spec, stage2_spark_warmup_mode, stage2_spark_warmup)
         if sampler := refine_sampler_value(refine_sampler):
             spec["refine_sampler"] = sampler
         return io.NodeOutput({**(options or {}), "native_upscale": spec})
@@ -82,6 +85,8 @@ class TelaRefVSRVideo(TelaRuntimeNode):
         checkpoint = weight_path("diffusion_models", model["checkpoint"])
         vae = weight_path("vae", model["video_vae"])
         budget = effective_vram_budget(settings.get("vram_budget", "auto"), settings.get("custom_vram_budget", ""))
+        if spec.get("stage2_spark_warmup") is not None:
+            require_stage2_warmup(spec, executable_features(find_executable()))
         if uses_refine_modifiers(spec) and "latent_refine_modifiers" not in executable_features(find_executable()):
             raise ValueError("RefVSR refine_sampler requires Tela v0.5.26 or newer. "
                              "Use Update Tela → Import archive, or select a compatible local runtime.")

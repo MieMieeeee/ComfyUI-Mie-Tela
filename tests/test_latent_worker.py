@@ -289,6 +289,18 @@ class TelaLatentTest(unittest.TestCase):
         session.library.h3_open.assert_called_once()
         self.assertEqual(list(session.library.h3_set.call_args.args[1]), [b"reset", b"checkpoint=a"])
 
+    def test_one_shot_does_not_leak_between_resident_tasks(self):
+        session = latent_worker.EngineSession()
+        session.library = Mock()
+        session.library.h3_open.return_value = 123
+        session.library.h3_set.return_value = 0
+        session.configure(["checkpoint=a"])
+        for flags in (["one-shot=on"], ["one-shot=off"], []):
+            session.configure(["checkpoint=a", *flags])
+            self.assertEqual(list(session.library.h3_set.call_args.args[1]),
+                             [b"reset", b"checkpoint=a", *(flag.encode() for flag in flags)])
+        session.library.h3_open.assert_called_once()
+
     def test_replay_reports_the_steps_of_its_request(self):
         worker = latent_worker
         c = worker.c

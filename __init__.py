@@ -23,7 +23,8 @@ from .sampler_node import TelaFL2VASampler, TelaH3Sampler, TelaRef2VASampler
 from .sampler_v2 import (
     TelaNativeUpscaleSettings, TelaSpectralSettings,
     TelaRuntimeSettingsV2, TelaRef2VAFramePinsV2,
-    TelaFL2VAReferences, TelaFL2VASamplerV2, TelaGuidanceSettings, TelaH3Models, TelaPreviewSettings, TelaRef2VAFramePins, TelaRef2VAReferences, TelaRef2VAReferencesV2,
+    TelaFL2VAReferences, TelaFL2VASamplerV2, TelaGuidanceSettings, TelaH3Models, TelaPrefixNoiseOptions,
+    TelaPreviewSettings, TelaRef2VAFramePins, TelaRef2VAReferences, TelaRef2VAReferencesV2,
     TelaJoinH3Segments, TelaPrepareContinuation, TelaRef2VASamplerV2, TelaRef2VATailPins, TelaRuntimeSettings, TelaWindowSettings,
 )
 
@@ -60,6 +61,7 @@ class TelaExtension(ComfyExtension):
                 TelaFaceDetection, TelaFaceBlend,
                 TelaRuntimeSettingsV2, TelaUpscalerOptionsV2, TelaRef2VAFramePinsV2,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
+                TelaPrefixNoiseOptions,
                 TelaFL2VAReferences, TelaRefModOptions, TelaCreateRefMod,
                 TelaStepCacheSettings, TelaTuningSettings, TelaIdeogramCanvasV2, TelaRefVSRSettings, TelaRefVSRVideo,
                 TelaVideoEncodingOptions,

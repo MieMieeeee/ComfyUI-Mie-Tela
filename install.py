@@ -77,6 +77,7 @@ RUNTIME_FEATURES = {
     ("0.5.24", 5): _FEATURES_0524,
     ("0.5.25", 5): _FEATURES_0525,
     ("0.5.26", 5): _FEATURES_0526,
+    ("0.6.1", 5): _FEATURES_0526 | {"stage2_spark_warmup", "prefix_noise_aug"},
 }
 
 

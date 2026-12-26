@@ -556,6 +556,8 @@ def latent_upscaler_argument(spec):
         value += f":steps={int(spec['refine_steps'])}"
     if spec.get("refine_sampler"):
         value += f":sampler={spec['refine_sampler']}"
+    if spec.get("stage2_spark_warmup") is not None and mode != "upscale_only":
+        value += f":spark-warmup={spec['stage2_spark_warmup']:.9g}"
     return value
 
 

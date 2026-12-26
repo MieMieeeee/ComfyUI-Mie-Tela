@@ -128,17 +128,23 @@ app.registerExtension({
         }
     },
     beforeRegisterNodeDef(nodeType, nodeData) {
-        if (["MieTelaNativeUpscaleSettings", "MieTelaSpectralSettings"].includes(nodeData.name)) {
+        if (["MieTelaNativeUpscaleSettings", "MieTelaSpectralSettings", "MieTelaRefVSRSettings"].includes(nodeData.name)) {
             const created = nodeType.prototype.onNodeCreated;
             nodeType.prototype.onNodeCreated = function (...args) {
                 const result = created?.apply(this, args);
                 const mode = this.widgets?.find(w => w.name === "mode");
-                if (!mode) return result;
+                const warmup = this.widgets?.find(w => w.name === "stage2_spark_warmup_mode");
+                const refvsr = nodeData.name === "MieTelaRefVSRSettings";
+                if (!mode && !refvsr) return result;
                 const sync = () => {
-                    const split = mode.value === "M+N";
+                    const split = mode?.value === "M+N";
                     // denoise and same_size finish the schedule, then run a refine pass (same_size needs no upscaler).
-                    const refines = ["denoise", "same_size"].includes(mode.value);
+                    const refines = refvsr || ["denoise", "same_size"].includes(mode?.value);
                     for (const widget of this.widgets) {
+                        if (widget === warmup) widget.hidden = !(split || refines);
+                        if (widget.name === "stage2_spark_warmup")
+                            widget.hidden = !(split || refines) || warmup?.value !== "Custom";
+                        if (refvsr) continue;
                         // Keep widgets in serialization order, even when inactive.
                         if (["delta", "min_scale"].includes(widget.name)) widget.hidden = !["on", "speed"].includes(mode.value);
                         if (widget.name === "fixed_schedule") widget.hidden = !["fixed", "speed fixed"].includes(mode.value);
@@ -150,12 +156,14 @@ app.registerExtension({
                     this.setSize([this.size[0], Math.max(this.size[1], this.computeSize()[1])]);
                     this.setDirtyCanvas?.(true, true);
                 };
-                const callback = mode.callback;
-                mode.callback = function (...values) {
-                    const value = callback?.apply(this, values);
-                    sync();
-                    return value;
-                };
+                for (const control of [mode, warmup].filter(Boolean)) {
+                    const callback = control.callback;
+                    control.callback = function (...values) {
+                        const value = callback?.apply(this, values);
+                        sync();
+                        return value;
+                    };
+                }
                 const configure = this.onConfigure;
                 this.onConfigure = function (...config) {
                     const value = configure?.apply(this, config);

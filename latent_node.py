@@ -13,7 +13,7 @@ from comfy import model_management
 from comfy_api.latest import InputImpl, io
 
 from .backend import (
-    H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, executable_features,
+    H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, executable_features, require_stage2_warmup,
     find_executable, find_h3_library,
     make_comfy_progress_callback, manual_runtime_identity, prepare_vram_for_subprocess, reference_frame_indices,
     run_output_process, runtime_root, tela_subprocess_env,
@@ -230,6 +230,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         raise ValueError(f"Prompt Only reference pictures require Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
     if native_upscale:
         features = executable_features(executable)
+        require_stage2_warmup(native_upscale, features)
         if "native_upscale" not in features:
             raise ValueError("Native upscale requires a compatible Tela runtime (v0.5.20 or newer). "
                              "Use Update Tela in Tela Check Runtime, or update your external runtime.")

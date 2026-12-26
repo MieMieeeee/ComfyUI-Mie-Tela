@@ -37,6 +37,21 @@ def identity(version, abi=5):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_061_dual_platform_packages_and_capabilities(self):
+        packages = json.loads((ROOT / "runtime_release.json").read_text(encoding="utf-8"))
+        for platform in ("linux", "win32"):
+            entries = [item for item in packages[platform] if item["version"] == "v0.6.1"]
+            self.assertEqual(sorted(map(install.runtime_build, entries)), ["cu128", "cu134"])
+            for entry in entries:
+                self.assertEqual(entry["abi"], 5)
+                self.assertEqual(entry["url"], f"https://github.com/sfumato-ai/tela/releases/download/v0.6.1/{entry['name']}")
+                self.assertRegex(entry["sha256"], r"^[a-f0-9]{64}$")
+                self.assertIn("0.6.1", str(install.runtime_directory(ROOT, entry)))
+                if platform == "linux":
+                    self.assertIn("linux-x86_64", entry["directory"])
+        self.assertNotIn("prefix_noise_aug", install.runtime_features("0.5.26", 5))
+        self.assertFalse(install.runtime_features("0.6.1", 4))
+
     def test_v0526_packages_are_listed_with_published_checksums(self):
         manifest = json.loads((ROOT / "runtime_release.json").read_text(encoding="utf-8"))
         for platform, builds in (("win32", ("zip",)), ("linux", ("tar.gz",))):
@@ -183,15 +198,44 @@ class SettingsNodeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build("up.safetensors", 2., .5, 2, refine_sampler="nope")
 
+    def test_stage2_warmup_independent_of_refine_modifiers(self):
+        native = v2.TelaNativeUpscaleSettings.execute
+        old = install.runtime_features("0.5.26", 5)
+        new = install.runtime_features("0.6.1", 5)
+        self.assertTrue(old < new)
+        self.assertIn("prefix_noise_aug", new)
+        with (patch.object(v2.folder_paths, "get_full_path_or_raise", return_value="up"),
+              patch.object(ref, "weight_path", return_value="up")):
+            for value in (0, .2, 1):
+                opts = dict(stage2_spark_warmup_mode="Custom", stage2_spark_warmup=value)
+                for result in [native("up", mode, 2, .3, **opts) for mode in ("denoise", "same_size", "M+N")] + [
+                        ref.TelaRefVSRSettings.execute("up", **opts)]:
+                    spec = result.args[0]["native_upscale"]
+                    backend.require_stage2_warmup(spec, new)
+                    with self.assertRaisesRegex(ValueError, "0.6.1"):
+                        backend.require_stage2_warmup(spec, old)
+                    self.assertTrue(latent_worker.latent_upscaler_argument(spec).endswith(f":spark-warmup={value}"))
+                self.assertNotIn("native_upscale", native("up", "off", 2, .3, **opts).args[0])
+                self.assertNotIn("stage2_spark_warmup",
+                                 native("up", "upscale_only", 2, .3, **opts).args[0]["native_upscale"])
+            legacy = native("up", "denoise", 2, .3, refine_steps=3, stage2_spark_warmup=.2).args[0]["native_upscale"]
+            backend.require_stage2_warmup(legacy, old)
+            self.assertNotIn("spark-warmup", latent_worker.latent_upscaler_argument(legacy))
+            for bad in (-.01, 1.01, True, float("nan")):
+                with self.assertRaises(ValueError):
+                    native("up", "denoise", 2, .3, stage2_spark_warmup_mode="Custom", stage2_spark_warmup=bad)
+
     def test_settings_schema_input_order_is_pinned(self):
         # ComfyUI assigns widgets_values positionally, so the saved examples and the index-based hidden flags
         # in web/ (tests/test_workflows.mjs) depend on this exact order. settings_schema places the `options`
         # link, which is not a widget, between the base inputs and the extra inputs.
         native = [item.id for item in v2.TelaNativeUpscaleSettings.define_schema().inputs]
         self.assertEqual(native, ["upscale_model", "mode", "scale", "refine_denoise", "options",
-                                  "low_res_steps", "high_res_steps", "split_sigma", "refine_steps", "refine_sampler"])
+                                  "low_res_steps", "high_res_steps", "split_sigma", "refine_steps", "refine_sampler",
+                                  "stage2_spark_warmup_mode", "stage2_spark_warmup"])
         refvsr = [item.id for item in ref.TelaRefVSRSettings.define_schema().inputs]
-        self.assertEqual(refvsr, ["upscale_model", "scale", "denoise", "steps", "options", "refine_sampler"])
+        self.assertEqual(refvsr, ["upscale_model", "scale", "denoise", "steps", "options", "refine_sampler",
+                                  "stage2_spark_warmup_mode", "stage2_spark_warmup"])
 
 
 class RuntimeGateTests(unittest.TestCase):

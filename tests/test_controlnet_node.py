@@ -176,7 +176,7 @@ class WorkerOptionTests(unittest.TestCase):
         self.assertIn("control", residency.PER_RENDER_OPTIONS)
         self.assertNotIn("controlnet", residency.PER_RENDER_OPTIONS)
         self.assertNotIn("controlnet", residency.WEIGHT_OPTIONS)
-        # The recommended v0.5.25 has --controlnet; v0.5.19 predates it.
+        # Tela v0.5.25 has --controlnet; v0.5.19 predates it.
         self.assertIn("controlnet", install.runtime_features("0.5.25", 5))
         self.assertNotIn("controlnet", install.runtime_features("0.5.19", 5))
 
