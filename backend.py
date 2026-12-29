@@ -577,7 +577,9 @@ def probe_tela_runtime(executable: Path):
     # ComfyUI locates weights and handles sampler input/output separately.
     gpu = report.get("gpu") or {}
     if not isinstance(gpu, dict) or gpu.get("ok") is not True:
-        raise RuntimeError("Tela started, but it could not initialize an NVIDIA CUDA device.")
+        reason = gpu.get("kernel_image_error") if isinstance(gpu, dict) else None
+        raise RuntimeError("Tela started, but it could not initialize an NVIDIA CUDA device"
+                           + (f": {reason}" if reason else "."))
     library = find_h3_library(executable)
     worker = Path(__file__).resolve().with_name("latent_worker.py")
     try:
@@ -595,7 +597,9 @@ def probe_tela_runtime(executable: Path):
     if abi != native_abi:
         raise RuntimeError(f"Tela CLI reports H3 ABI {abi}, but library {library} reports ABI {native_abi}.")
     version = report.get("version") or read_cli_version(executable, abi, diagnostic_env, flags)
-    return {**gpu, "abi_version": abi, "version": version, "library": str(library)}
+    build = report.get("build")
+    archs = build.get("cuda_architectures") if isinstance(build, dict) else None
+    return {**gpu, "abi_version": abi, "version": version, "library": str(library), "built_for": archs}
 
 
 def read_cli_version(executable, abi, env, flags):

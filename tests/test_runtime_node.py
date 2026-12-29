@@ -154,6 +154,29 @@ class RuntimeNodeTest(unittest.TestCase):
             self.assertFalse(result["residency_available"])
             self.assertIn("memory hook unavailable", result["summary"])
 
+    def test_a_build_without_kernels_for_the_gpu_is_named_but_not_refused(self):
+        node = load_plugin_module("runtime_node")
+        gpu = dict(name="RTX 2080 Ti", library="tela.dll", version="0.6.1", abi_version=5)
+        note = "This Tela build has no kernels for RTX 2080 Ti"
+
+        def check(**fields):
+            with (patch.object(node, "resolve_runtime", return_value=(pathlib.Path("tela.exe"), "PATH")),
+                  patch.object(node, "_verify_runtime_files"),
+                  patch.object(node, "probe_tela_runtime", return_value={**gpu, **fields})):
+                return node.check_runtime_status()
+
+        result = check(support="no_kernel_image", kernel_image_ok=False, cc=75, built_for="86,89,120")
+        self.assertTrue(result["runtime_ready"])  # Tela checks only the first GPU.
+        for text in (result["status"], result["summary"]):
+            self.assertIn(f"{note} (sm_75). It was built for 86,89,120. If Tela supports this GPU", text)
+        # read_doctor_text() passes on neither the architecture nor the list.
+        self.assertIn(f"{note}. If Tela supports this GPU", check(support="no_kernel_image", built_for=None)["summary"])
+        result = check(support="cuda_error", kernel_image_ok=False, kernel_image_error="cudaErrorMemoryAllocation")
+        self.assertIn("could not load its test kernel on this GPU: cudaErrorMemoryAllocation", result["status"])
+        self.assertNotIn("kernel", result["summary"])
+        self.assertIn("architecture as unsupported.", check(support="unsupported", kernel_image_ok=True)["status"])
+        self.assertNotIn("kernel", check(support="supported", kernel_image_ok=True)["status"])
+
     def test_status_ends_with_the_plugin_version_with_and_without_a_runtime(self):
         node = load_plugin_module("runtime_node")
         project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")

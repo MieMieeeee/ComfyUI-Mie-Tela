@@ -172,8 +172,15 @@ def _check_engine(on_progress=None):
     lines = [f"Runtime ready: {executable}", summary,
              f"Tela {version} · H3 ABI {gpu['abi_version']} · CUDA initialized.",
              f"H3 library: {gpu['library']}", describe_worker_statistics()]
-    if gpu.get("support") == "untested":
-        lines.append("Tela reports this GPU architecture as untested.")
+    support = gpu.get("support")
+    if support in ("untested", "unsupported"):
+        lines.append(f"Tela reports this GPU architecture as {support}.")
+    elif support == "no_kernel_image":
+        note = missing_kernels(gpu)
+        lines.append(note)
+        summary += f" · {note}"
+    elif gpu.get("kernel_image_ok") is False:
+        lines.append(f"Tela could not load its test kernel on this GPU: {gpu.get('kernel_image_error') or support}")
     notice = external_notice(source)
     lines.append(notice or f"Runtime source: {source}")
     if source == "manual":
@@ -190,6 +197,16 @@ def _check_engine(on_progress=None):
         result["previous_version"] = previous[1]["version"]
         result["previous_build"] = runtime_build(previous[1])
     return result
+
+
+def missing_kernels(gpu):
+    """Tela checks only the first GPU. Another one in this computer may still work, so this is no error."""
+    name = gpu.get("name") or "this GPU"
+    if cc := gpu.get("cc"):
+        name += f" (sm_{cc})"
+    built = f" It was built for {archs}." if (archs := gpu.get("built_for")) else ""
+    return (f"This Tela build has no kernels for {name}.{built} "
+            "If Tela supports this GPU, select a build made for it in Update Tela.")
 
 
 def runtime_build_choices(root):
