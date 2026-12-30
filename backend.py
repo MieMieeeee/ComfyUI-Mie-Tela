@@ -546,9 +546,11 @@ def tela_subprocess_env(executable: Path, *, library: Path | None = None):
     return {**env, "LD_LIBRARY_PATH": ":".join([directory, *paths])}
 
 
-def probe_tela_runtime(executable: Path):
+def probe_tela_runtime(executable: Path, *, device=0):
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     doctor = [str(executable), "doctor"]
+    if device:
+        doctor.extend(["--device", str(device)])
     diagnostic_env = {**(tela_subprocess_env(executable) or os.environ), "NO_COLOR": "1"}
     try:
         result = subprocess.run(
@@ -577,7 +579,11 @@ def probe_tela_runtime(executable: Path):
     # ComfyUI locates weights and handles sampler input/output separately.
     gpu = report.get("gpu") or {}
     if not isinstance(gpu, dict) or gpu.get("ok") is not True:
-        raise RuntimeError("Tela started, but it could not initialize an NVIDIA CUDA device.")
+        reason = gpu.get("kernel_image_error") if isinstance(gpu, dict) else None
+        raise RuntimeError("Tela started, but it could not initialize an NVIDIA CUDA device"
+                           + (f": {reason}" if reason else "."))
+    if gpu.get("device", device) != device:
+        raise RuntimeError(f"Tela doctor reported a different CUDA device than requested ({device}).")
     library = find_h3_library(executable)
     worker = Path(__file__).resolve().with_name("latent_worker.py")
     try:
@@ -595,7 +601,9 @@ def probe_tela_runtime(executable: Path):
     if abi != native_abi:
         raise RuntimeError(f"Tela CLI reports H3 ABI {abi}, but library {library} reports ABI {native_abi}.")
     version = report.get("version") or read_cli_version(executable, abi, diagnostic_env, flags)
-    return {**gpu, "abi_version": abi, "version": version, "library": str(library)}
+    build = report.get("build")
+    archs = build.get("cuda_architectures") if isinstance(build, dict) else None
+    return {**gpu, "abi_version": abi, "version": version, "library": str(library), "built_for": archs}
 
 
 def read_cli_version(executable, abi, env, flags):

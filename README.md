@@ -766,7 +766,7 @@ Separate FL2VA tests on Windows cu134 received **TAEH3 Native** still and four-f
 - **Latent2RGB** is the default preview decoder. For a short CPU-decoded preview with the Tiny VAE, place `taeh3.safetensors` in `models/vae_approx` and select it under **Preview Decoder**. The decoder falls back to Latent2RGB when the Tiny VAE is unavailable.
 - **VRAM Budget** defaults to `auto` and offers `24gb` and `32gb`. In V2, choose `Custom` and set the amount and unit separately, for example `7230` and `MB`. V1 retains the **Custom VRAM Budget** text field. Selected Windows jobs passed at `3gb` or `4gb`. Lower VRAM budgets can increase system RAM use. The `3gb` test on an RTX 3060 Linux instance with 24 GiB of system RAM ran out of system memory. ComfyUI's reference encoding and VAE decoding have their own memory use.
 
-**System requirements.** Windows x64 or Linux x86_64 with a CUDA-capable NVIDIA GPU and compatible driver. [Sfumato Tela project](https://github.com/sfumato-ai/tela)
+**System requirements.** Windows x64 or Linux x86_64 with a CUDA-capable NVIDIA GPU and compatible driver. The official Tela packages contain CUDA kernels for the RTX 30, 40 and 50 series (`sm_86`, `sm_89`, `sm_120`). The RTX 20 series (`sm_75`) needs the recommended Tela version [built from source](https://github.com/sfumato-ai/tela/tree/v0.6.1#getting-started) (check out its tag first) and selected as a [local runtime](#use-a-local-runtime). [Sfumato Tela project](https://github.com/sfumato-ai/tela)
 
 ### Model residency
 
@@ -879,7 +879,7 @@ For a manual Git installation, clone the plugin into `ComfyUI/custom_nodes` and 
 
 ### Use a local runtime
 
-**Check Runtime** only checks the current environment. If the runtime managed by the plugin is older than the recommended release for its CUDA build, the result says so. Manual and shared runtimes get no such hint. Open **Update Tela** to choose an installation method. Review the current and target versions before confirming. Select **Cancel** or let the 3-minute prompt expire to keep the current runtime. Selections stay on the server and are not shared with workflows.
+**Check Runtime** only checks the current environment. If the runtime managed by the plugin is older than the recommended release for its CUDA build, the result says so. Manual and shared runtimes get no such hint. On multi-GPU systems, expand **Details** for CUDA indices, device names and kernel support. The check reports whether any visible GPU passes. It flags a failing default device without switching GPUs. If PyTorch cannot enumerate GPUs, only Tela’s default GPU is checked and missing kernels remain a warning. Open **Update Tela** to choose an installation method. Review the current and target versions before confirming. Select **Cancel** or let the 3-minute prompt expire to keep the current runtime. Selections stay on the server and are not shared with workflows.
 
 - **Install / update** downloads the recommended version for your selected CUDA build. If the connection or download stalls, click **Cancel download** in the panel that started it. After cancellation, the server removes the partial download and keeps your current runtime. Retry or use **Import archive**. Cancellation is available until the download finishes and verification starts.
 

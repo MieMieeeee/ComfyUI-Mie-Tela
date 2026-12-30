@@ -765,7 +765,7 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 - **Latent2RGB** 是默认预览解码器。把 `taeh3.safetensors` 放进 `models/vae_approx`，再从 **Preview Decoder** 选择它，即可在 CPU 上用 Tiny VAE 解码一小段预览。Tiny VAE 不可用时回退到 Latent2RGB。
 - **VRAM Budget** 默认是 `auto`，也可选 `24gb` 和 `32gb`。V2 选择 `Custom` 后分别设置数值和单位，例如 `7230` 和 `MB`。V1 仍可填写 **Custom VRAM Budget**。Windows 上有工作流通过了 `3gb` 和 `4gb` 实测。低显存预算可能增加主机内存用量，本次 Linux RTX 3060 实例有 24 GiB 主机内存，`3gb` 测试时因主机内存不足中止。ComfyUI 的条件编码和 VAE 解码另有显存开销。
 
-**安装要求**。Windows x64 或 Linux x86_64，需要支持 CUDA 的 NVIDIA 显卡和兼容驱动。 [Sfumato Tela 项目](https://github.com/sfumato-ai/tela)
+**安装要求**。Windows x64 或 Linux x86_64，需要支持 CUDA 的 NVIDIA 显卡和兼容驱动。Tela 官方安装包里的 CUDA 内核（在显卡上运行的程序）只支持 RTX 30、40、50 系（`sm_86`、`sm_89`、`sm_120`）。RTX 20 系（`sm_75`）需要[从源码编译](https://github.com/sfumato-ai/tela/tree/v0.6.1#getting-started)推荐版本的 Tela（先切换到对应标签），再作为[本地运行时](#使用本地运行时)选用。 [Sfumato Tela 项目](https://github.com/sfumato-ai/tela)
 
 ### 模型驻留
 
@@ -878,7 +878,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 ### 使用本地运行时
 
-**Check Runtime** 只检查当前环境。插件托管的运行时低于同一 CUDA 构建的推荐版本时，检查结果会给出提示。手动指定或共享的运行时不会提示。点击 **Update Tela**，按下面的说明选择安装方式。节点会显示当前版本和目标版本，确认后才会安装或切换。点击 **Cancel** 或 3 分钟内未确认，当前版本保持不变。选择保存在服务器上，不随工作流分享。
+**Check Runtime** 只检查当前环境。插件托管的运行时低于同一 CUDA 构建的推荐版本时，检查结果会给出提示。手动指定或共享的运行时不会提示。多卡机器可展开 **Details** 查看各卡的 CUDA 编号、名称和内核支持情况。只要有一张可见显卡通过检查，运行时就显示可用。默认卡不可用时会提示，插件不会自动换卡。若 PyTorch 无法枚举显卡，仅检查 Tela 默认卡，缺少内核时保留警告。点击 **Update Tela**，按下面的说明选择安装方式。节点会显示当前版本和目标版本，确认后才会安装或切换。点击 **Cancel** 或 3 分钟内未确认，当前版本保持不变。选择保存在服务器上，不随工作流分享。
 
 - **Install / update（普通升级）** 适合首次安装或日常升级。选择 CUDA 构建后，插件会自动下载并安装清单内推荐版本。连接或下载缓慢时，在发起更新的面板点击 **Cancel download（取消下载）**。取消完成后，当前运行时保持不变，临时下载会被清理。可重新下载或改用 **Import archive**。下载结束进入校验后，取消按钮会消失。
 

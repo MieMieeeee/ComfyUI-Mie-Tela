@@ -154,6 +154,62 @@ class RuntimeNodeTest(unittest.TestCase):
             self.assertFalse(result["residency_available"])
             self.assertIn("memory hook unavailable", result["summary"])
 
+    def test_each_visible_gpu_is_checked_even_when_the_first_fails(self):
+        node = load_plugin_module("runtime_node")
+        from comfy import model_management
+        good = dict(name="RTX 5080", library="tela.dll", version="0.6.1", abi_version=5, support="supported")
+        bad = dict(good, name="RTX 2080", support="no_kernel_image", kernel_image_ok=False)
+        exe = pathlib.Path("tela.exe")
+        def check(*devices, default=0):
+            with (patch.object(node, "resolve_runtime", return_value=(exe, "PATH")),
+                  patch.object(node, "_verify_runtime_files"),
+                  patch.object(model_management, "get_torch_device", return_value=Mock(type="cuda", index=default)),
+                  patch.object(node, "visible_cuda_count", return_value=len(devices)),
+                  patch.object(node, "probe_tela_runtime", side_effect=devices) as probe):
+                result = node._check_engine()
+                self.assertEqual(probe.call_count, len(devices))
+                if len(devices) > 1:
+                    probe.assert_called_with(exe, device=1)
+                return result
+        for pair in ((bad, good), (good, bad), (RuntimeError("driver error"), good), (good, OSError("timeout"))):
+            result = check(*pair)
+            self.assertTrue(result["runtime_ready"] and result["gpu_warning"])
+            self.assertIn("1/2 GPUs available", result["summary"])
+            self.assertIn("cuda:1", result["status"])
+        self.assertIn("Default cuda:1 unavailable", check(good, bad, default=1)["summary"])
+        for pair in ((bad,), (bad, bad)):
+            result = check(*pair)
+            self.assertTrue(result["gpu_incompatible"])
+            self.assertFalse(result["runtime_ready"])
+            self.assertNotIn("download", result)
+        result = check(bad, RuntimeError("driver error"))
+        self.assertFalse(result["gpu_incompatible"] or result["runtime_ready"])
+        self.assertFalse(check(good, good)["gpu_warning"])
+
+    def test_unknown_gpu_count_keeps_the_single_probe_warning(self):
+        node = load_plugin_module("runtime_node")
+        gpu = dict(name="RTX 2080 Ti", library="tela.dll", version="0.6.1", abi_version=5)
+        note = "This Tela build has no kernels for RTX 2080 Ti"
+
+        def check(**fields):
+            with (patch.object(node, "resolve_runtime", return_value=(pathlib.Path("tela.exe"), "PATH")),
+                  patch.object(node, "_verify_runtime_files"),
+                  patch.object(node, "visible_cuda_count", return_value=0),
+                  patch.object(node, "probe_tela_runtime", return_value={**gpu, **fields})):
+                return node.check_runtime_status()
+
+        result = check(support="no_kernel_image", kernel_image_ok=False, cc=75, built_for="86,89,120")
+        self.assertTrue(result["runtime_ready"])
+        for text in (result["status"], result["summary"]):
+            self.assertIn(f"{note} (sm_75). It was built for 86,89,120. If Tela supports this GPU", text)
+        # read_doctor_text() passes on neither the architecture nor the list.
+        self.assertIn(f"{note}. If Tela supports this GPU", check(support="no_kernel_image", built_for=None)["summary"])
+        result = check(support="cuda_error", kernel_image_ok=False, kernel_image_error="cudaErrorMemoryAllocation")
+        self.assertIn("could not load its test kernel on this GPU: cudaErrorMemoryAllocation", result["status"])
+        self.assertNotIn("kernel", result["summary"])
+        self.assertIn("architecture as unsupported.", check(support="unsupported", kernel_image_ok=True)["status"])
+        self.assertNotIn("kernel", check(support="supported", kernel_image_ok=True)["status"])
+
     def test_status_ends_with_the_plugin_version_with_and_without_a_runtime(self):
         node = load_plugin_module("runtime_node")
         project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")

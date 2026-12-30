@@ -186,6 +186,19 @@ class RuntimeProbeTest(unittest.TestCase):
         self.assertEqual(calls.call_args_list[1].kwargs["env"]["NO_COLOR"], "1")
         self.assertEqual(calls.call_count, 3)
 
+    def test_doctor_selects_a_logical_device_and_checks_its_identity(self):
+        executable = pathlib.Path("tela.exe")
+        with (patch.object(backend, "find_h3_library", return_value=pathlib.Path("tela.dll")),
+              patch.object(backend.subprocess, "run", side_effect=[
+                  Mock(stdout='{"abi_version":5,"version":"0.6.1","gpu":{"ok":true,"device":1}}'),
+                  Mock(returncode=0, stdout="5"),
+                  Mock(stdout='{"abi_version":5,"gpu":{"ok":true,"device":0}}'),
+              ]) as calls):
+            self.assertEqual(backend.probe_tela_runtime(executable, device=1)["device"], 1)
+            self.assertEqual(calls.call_args_list[0].args[0], [str(executable), "doctor", "--device", "1", "--json"])
+            with self.assertRaisesRegex(RuntimeError, "different CUDA device"):
+                backend.probe_tela_runtime(executable, device=1)
+
     def test_missing_json_version_runs_a_version_command_without_a_second_doctor(self):
         executable = pathlib.Path("tela.exe")
         with (patch.object(backend, "find_h3_library", return_value=pathlib.Path("h3.dll")),
@@ -264,6 +277,22 @@ class RuntimeProbeTest(unittest.TestCase):
         run.return_value = Mock(returncode=1, stdout='{"ok":false,"abi_version":2,"gpu":{"ok":false}}')
         with self.assertRaisesRegex(RuntimeError, "CUDA"):
             backend.probe_tela_runtime(pathlib.Path("tela.exe"))
+        run.return_value.stdout = ('{"ok":false,"abi_version":5,"gpu":{"ok":false,"support":"cuda_error",'
+                                   '"kernel_image_ok":false,"kernel_image_error":"cudaErrorInsufficientDriver"}}')
+        with self.assertRaisesRegex(RuntimeError, "could not initialize.*: cudaErrorInsufficientDriver$"):
+            backend.probe_tela_runtime(pathlib.Path("tela.exe"))
+
+    @patch.object(backend.subprocess, "run")
+    def test_reports_the_architectures_of_a_build_without_kernels_for_the_gpu(self, run):
+        run.side_effect = [
+            Mock(returncode=1, stdout='{"ok":false,"version":"0.6.1","abi_version":5,"build":{"cuda_architectures":"86,89,120"},'
+                                      '"gpu":{"ok":true,"name":"RTX 2080 Ti","cc":75,"support":"no_kernel_image",'
+                                      '"kernel_image_ok":false}}'),
+            Mock(returncode=0, stdout="5"),
+        ]
+        with patch.object(backend, "find_h3_library", return_value=pathlib.Path("tela.dll")):
+            gpu = backend.probe_tela_runtime(pathlib.Path("tela.exe"))
+        self.assertEqual((gpu["support"], gpu["cc"], gpu["built_for"]), ("no_kernel_image", 75, "86,89,120"))
 
     @patch.object(backend.subprocess, "run")
     def test_rejects_wrong_h3_abi(self, run):

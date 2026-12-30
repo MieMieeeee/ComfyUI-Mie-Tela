@@ -109,6 +109,45 @@ def check_runtime_status(on_progress=None):
     return result
 
 
+def visible_cuda_count():
+    try:
+        import torch
+        return torch.cuda.device_count()
+    except (ImportError, AttributeError, RuntimeError, OSError):
+        return 0
+
+
+def probe_visible_devices(executable, on_progress=None):
+    # A CPU-only PyTorch build cannot enumerate the GPUs visible to the Tela binary.
+    count = visible_cuda_count()
+    reports = []
+    for index in range(count or 1):
+        if index and on_progress:
+            on_progress({"event": "progress", "phase": "cuda", "device": index})
+        try:
+            gpu = probe_tela_runtime(executable, device=index) if index else probe_tela_runtime(executable)
+        except (OSError, RuntimeError) as error:
+            reports.append({"device": index, "error": str(error)})
+        else:
+            reports.append({**gpu, "device": index})
+    if all("error" in gpu for gpu in reports):
+        raise RuntimeError("\n".join(f"cuda:{g['device']} · {g['error']}" for g in reports))
+    return count, reports
+
+
+def device_problem(gpu):
+    if "error" in gpu:
+        return gpu["error"]
+    support = gpu.get("support")
+    if support == "no_kernel_image":
+        return missing_kernels(gpu)
+    if support == "unsupported":
+        return "Tela reports this GPU architecture as unsupported."
+    if gpu.get("kernel_image_ok") is False or support == "cuda_error":
+        return f"Tela could not load its test kernel on this GPU: {gpu.get('kernel_image_error') or support}"
+    return ""
+
+
 def _check_engine(on_progress=None):
     if on_progress:
         on_progress({"event": "progress", "phase": "runtime"})
@@ -140,24 +179,32 @@ def _check_engine(on_progress=None):
     if on_progress:
         on_progress({"event": "progress", "phase": "cuda"})
     try:
-        gpu = probe_tela_runtime(executable)
+        count, reports = probe_visible_devices(executable, on_progress)
+        gpu = next(g for g in reports if "error" not in g)
         _verify_runtime_files(executable, managed_root, active_release, abi=gpu["abi_version"])
     except (RuntimeError, OSError) as error:
         notice = external_notice(source)
         return {"runtime_ready": False, "source": source, "external": bool(notice),
                 "status": f"{notice}\n{error}" if notice else str(error)}
 
+    from comfy import model_management
+    try:
+        device = model_management.get_torch_device()
+    except (RuntimeError, OSError, AttributeError):
+        device = None
+    index = getattr(device, "index", None) if getattr(device, "type", None) == "cuda" else None
+    default = index if type(index) is int and 0 <= index < len(reports) else 0
+    usable = [g["device"] for g in reports if not device_problem(g)]
+    ready = bool(usable) or not count
+    incompatible = not ready and all(g.get("support") in ("unsupported", "no_kernel_image") for g in reports)
+    if "error" not in reports[default]:
+        gpu = reports[default]
     summary = gpu.get("name") or "NVIDIA CUDA device"
     free = gpu.get("vram_free_mb")
     total = gpu.get("vram_total_mb")
     if isinstance(free, int) and isinstance(total, int) and total:
         summary += f" · {free / 1024:.1f} / {total / 1024:.1f} GiB VRAM free"
     version = gpu.get("version") or "unknown version"
-    from comfy import model_management
-    try:
-        device = model_management.get_torch_device()
-    except (RuntimeError, OSError, AttributeError):
-        device = None
     reason = residency_fallback_reason(version, gpu["abi_version"], device)
     residency = f"One-shot ({reason})" if reason else "Available in Automatic mode"
     summary += f" · Model residency: {residency}"
@@ -169,11 +216,23 @@ def _check_engine(on_progress=None):
             build = builds.pop()
     if build:
         version += f" ({build})"
-    lines = [f"Runtime ready: {executable}", summary,
+    state = "Runtime ready" if ready else "No compatible GPU" if incompatible else "GPU check failed"
+    lines = [f"{state}: {executable}", summary,
              f"Tela {version} · H3 ABI {gpu['abi_version']} · CUDA initialized.",
              f"H3 library: {gpu['library']}", describe_worker_statistics()]
-    if gpu.get("support") == "untested":
-        lines.append("Tela reports this GPU architecture as untested.")
+    for report in reports:
+        label = f"cuda:{report['device']}" + (" (default)" if report["device"] == default else "")
+        detail = device_problem(report) or report.get("support") or "CUDA initialized"
+        lines.append(f"{label} · {report.get('name', 'GPU')} · {detail}")
+    if count > 1:
+        summary = f"{len(usable)}/{count} GPUs available · Default cuda:{default}"
+        if default not in usable:
+            summary += " unavailable"
+        if usable:
+            summary += " · Available: " + ", ".join(f"cuda:{i}" for i in usable)
+        summary += " · See Details"
+    elif gpu.get("support") == "no_kernel_image" or not ready:
+        summary = device_problem(gpu)
     notice = external_notice(source)
     lines.append(notice or f"Runtime source: {source}")
     if source == "manual":
@@ -181,8 +240,9 @@ def _check_engine(on_progress=None):
     if active_release and (hint := update_hint(root, active_release)):
         lines.append(hint)
         summary += f" · {hint}"
-    result = {"runtime_ready": True, "summary": summary, "status": "\n".join(lines), "_executable": executable,
-              "source": source, "external": bool(notice), "residency_available": not reason,
+    result = {"runtime_ready": ready, "summary": summary, "status": "\n".join(lines), "_executable": executable,
+              "gpu_incompatible": incompatible, "gpu_warning": len(usable) < len(reports),
+              "devices": reports, "source": source, "external": bool(notice), "residency_available": ready and not reason,
               "residency_workers": worker_statistics()}
     if build:
         result["active_build"] = build
@@ -190,6 +250,16 @@ def _check_engine(on_progress=None):
         result["previous_version"] = previous[1]["version"]
         result["previous_build"] = runtime_build(previous[1])
     return result
+
+
+def missing_kernels(gpu):
+    """Explain a failure for this specific CUDA device."""
+    name = gpu.get("name") or "this GPU"
+    if cc := gpu.get("cc"):
+        name += f" (sm_{cc})"
+    built = f" It was built for {archs}." if (archs := gpu.get("built_for")) else ""
+    return (f"This Tela build has no kernels for {name}.{built} "
+            "If Tela supports this GPU, select a build made for it in Update Tela.")
 
 
 def runtime_build_choices(root):
