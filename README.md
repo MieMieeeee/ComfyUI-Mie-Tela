@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.6.1 release](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1)
 
-**Plugin version 0.29.0** · 2026-12-29
+**Plugin version 0.29.1** · 2026-12-30
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -33,6 +33,17 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Changes in 0.29.1 · GPU selection, multi-GPU diagnostics and optional Tela v0.6.3
+
+- **Tela Runtime Settings → Advanced → GPU Device** lets you [choose a GPU for Tela](#choosing-a-gpu). For example, run ComfyUI on GPU 0 and Tela on `cuda:1`. Each render uses one GPU. Existing workflows default to **Follow ComfyUI**. CLI and one-shot jobs that previously used device 0 now follow ComfyUI’s current CUDA device too.
+- **Tela Check Runtime** checks each visible GPU and identifies any device for which the current build lacks CUDA kernels.
+- **Tela v0.6.3** is available via **Update Tela → Import archive** with an [official package](https://github.com/sfumato-ai/tela/releases/tag/v0.6.3). New installs and regular updates still recommend **v0.6.1**. A [tokenization change](https://github.com/sfumato-ai/tela/issues/629) in v0.6.3 can change results for prompts containing `##` or `###` even with the same seed.
+
+Update the plugin, restart ComfyUI and refresh the browser. GPU selection and diagnostics need no runtime update. Thanks to [chobitsnerv](https://github.com/chobitsnerv) for PRs #103 and #108.
+
+<details>
+<summary>Earlier releases · 0.29.0 through 0.18.0</summary>
+
 ### Changes in 0.29.0 · Continue from a latent
 
 - **Tela Extend Settings** now accepts a sampler's **AV Latent** for picture and sound or **Video Latent** for picture alone. Try [Extend Latent V2](example_workflows/Tela%20Extend%20Latent%20V2.json) or [compare both paths in the bakery](example_workflows/Tela%20Latent%20Continuation%20Comparison.json). Latent input requires Tela v0.6.1+.
@@ -41,9 +52,6 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **Check Runtime** suggests a newer recommended build for eligible plugin-managed installs. It leaves the installed runtime in place.
 
 Update the plugin, restart ComfyUI and refresh the browser. Use **Update Tela** if needed. Thanks to [chobitsnerv](https://github.com/chobitsnerv) for PRs #97, #98 and #101.
-
-<details>
-<summary>Earlier releases · 0.28.4 through 0.18.0</summary>
 
 ### Changes in 0.28.4 · Canvas upscaling, Viggle pins and preview options
 

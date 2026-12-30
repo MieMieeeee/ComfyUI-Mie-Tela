@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.6.1 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1)
 
-**插件版本 0.29.0** · 2026-12-29
+**插件版本 0.29.1** · 2026-12-30
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -33,6 +33,17 @@
 
 ## 更新历史
 
+### 0.29.1 更新 · 独立选卡、多卡诊断与可选的 Tela v0.6.3
+
+- **Tela Runtime Settings → 高级选项 → GPU Device** 支持[为 Tela 单独选卡](#选择显卡)。例如，ComfyUI 用显卡 0，Tela 用 `cuda:1`。每次渲染只用一张卡。旧工作流默认 **Follow ComfyUI**，此前固定用设备 0 的命令行和一次性任务也会跟随 ComfyUI 当前的 CUDA 设备。
+- **Tela Check Runtime** 逐张检查可见显卡。若当前运行时缺少某张卡所需的 CUDA 内核，检查结果会指出具体设备。
+- **Tela v0.6.3** 可通过 **Update Tela → Import archive** 手动导入[官方包](https://github.com/sfumato-ai/tela/releases/tag/v0.6.3)。默认安装和常规更新仍推荐 **v0.6.1**。v0.6.3 对含 `##`、`###` 等提示词的[分词有变化](https://github.com/sfumato-ai/tela/issues/629)，相同种子可能生成不同结果。
+
+更新插件后请重启 ComfyUI 并刷新浏览器。选卡和诊断无需升级运行时。感谢 [chobitsnerv](https://github.com/chobitsnerv) 提交 PR #103 和 #108。
+
+<details>
+<summary>历史更新记录 · 0.29.0 至 0.18.0</summary>
+
 ### 0.29.0 更新 · 从 Latent 直接续接
 
 - **Tela Extend Settings** 现在可以接采样器的 **AV Latent** 续接音画，也可以接 **Video Latent** 只续画面。试试 [Extend Latent V2](example_workflows/Tela%20Extend%20Latent%20V2.json) 或[面包店双路对比工作流](example_workflows/Tela%20Latent%20Continuation%20Comparison.json)。Latent 输入需要 Tela v0.6.1 及以上版本。
@@ -41,9 +52,6 @@
 - **Check Runtime** 会在插件托管的运行时有合适的推荐新版时提示升级，保留当前安装的版本。
 
 请更新插件、重启 ComfyUI 并刷新浏览器。需要升级运行时时，点击 **Update Tela**。感谢 [chobitsnerv](https://github.com/chobitsnerv) 提交的 PR #97、#98 和 #101。
-
-<details>
-<summary>历史更新记录 · 0.28.4 至 0.18.0</summary>
 
 ### 0.28.4 更新 · 画布放大、Viggle 钉帧与预览选项
 
