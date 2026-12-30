@@ -1,6 +1,23 @@
 {
   "win32": [
     {
+      "version": "v0.6.3",
+      "recommended": false,
+      "abi": 5,
+      "name": "tela-windows-x86_64.zip",
+      "url": "https://github.com/sfumato-ai/tela/releases/download/v0.6.3/tela-windows-x86_64.zip",
+      "sha256": "5b15704864bd5cca3443791d7c19a467caf5f11565f57cdd2bdcff25afde68ae"
+    },
+    {
+      "version": "v0.6.3",
+      "recommended": false,
+      "abi": 5,
+      "cuda": "cu134",
+      "name": "tela-windows-x86_64-cu134.zip",
+      "url": "https://github.com/sfumato-ai/tela/releases/download/v0.6.3/tela-windows-x86_64-cu134.zip",
+      "sha256": "c66bb825d6725f7fbb15f4c2f16b22d0a1adbc18f2d5c96681eafb74e1dc0f89"
+    },
+    {
       "version": "v0.6.1",
       "abi": 5,
       "name": "tela-windows-x86_64.zip",
@@ -167,6 +184,25 @@
     }
   ],
   "linux": [
+    {
+      "version": "v0.6.3",
+      "recommended": false,
+      "abi": 5,
+      "name": "tela-linux-x86_64.tar.gz",
+      "url": "https://github.com/sfumato-ai/tela/releases/download/v0.6.3/tela-linux-x86_64.tar.gz",
+      "sha256": "d96497dcbb8c9d11392de5737e4914a652366796f8f5e2db6816a799f9eef363",
+      "directory": "tela-v0.6.3-linux-x86_64"
+    },
+    {
+      "version": "v0.6.3",
+      "recommended": false,
+      "abi": 5,
+      "cuda": "cu134",
+      "name": "tela-linux-x86_64-cu134.tar.gz",
+      "url": "https://github.com/sfumato-ai/tela/releases/download/v0.6.3/tela-linux-x86_64-cu134.tar.gz",
+      "sha256": "a649931eaaf68bf9c1e70bc02c8d792a72a076d38955d011eb9cdcb58247ca76",
+      "directory": "tela-v0.6.3-linux-x86_64-cu134"
+    },
     {
       "version": "v0.6.1",
       "abi": 5,

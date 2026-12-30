@@ -438,8 +438,9 @@ class TelaStepCacheSettings(io.ComfyNode):
                            tooltip="LiteCa requires Tela v0.5.24+ and targets deterministic H3 samplers "
                                    "such as Euler with 10+ steps. "
                                    "Tela decides whether to skip steps. Disconnect to inherit the runtime default. "
-                                   "LiteCa needs several GB more VRAM on long clips. If Tela then splits the clip into "
-                                   "windows, it turns LiteCa off; choose off or tea there."),
+                                   "LiteCa needs several GB more VRAM on long clips. If the clip then no longer fits in one "
+                                   "pass, Tela turns LiteCa off, and up to v0.6.1 also splits the clip into windows; "
+                                   "choose off or tea there."),
         ])
 
     @classmethod
