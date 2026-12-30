@@ -780,6 +780,7 @@ Separate FL2VA tests on Windows cu134 received **TAEH3 Native** still and four-f
 
 To run ComfyUI on GPU 0 and Tela on GPU 1, make both GPUs visible at startup. Connect **Tela Runtime Settings → options** to the render path and set **Advanced → GPU Device → `cuda:1`**. Use the same settings on both stages if they have separate options chains.
 
+- On Windows, ComfyUI 0.34 and newer shows only one GPU by default because of an Nvidia issue. Start it with `--cuda-device all` to see every GPU. ComfyUI itself keeps using GPU 0. Older versions do not know `all` and, like ComfyUI on Linux, show every GPU by default.
 - **Follow ComfyUI** is the default for existing workflows. It uses ComfyUI’s current CUDA device, including for CLI and one-shot jobs that previously used device 0. On a CPU host it leaves device selection to Tela.
 - Indices are local to the server. With `CUDA_VISIBLE_DEVICES=1`, only one GPU is visible and its logical index is `cuda:0`. Check the selection after moving a workflow. An unavailable index fails validation.
 - Each render uses one GPU. ComfyUI-side encoding, decoding and other nodes keep their own device. Resident workers and VRAM requests are per GPU. **Unload All Models** releases workers across all GPUs.

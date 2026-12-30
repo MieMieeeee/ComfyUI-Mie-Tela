@@ -779,6 +779,7 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 
 要让 ComfyUI 用显卡 0、Tela 用显卡 1，启动时需让两张卡都可见。把 **Tela Runtime Settings** 的 **options** 接入渲染流程，在 **高级选项 → GPU Device** 选择 `cuda:1`。如果一采和二采各有独立的 options 链，两边都要接入选卡设置。
 
+- 在 Windows 上，ComfyUI 0.34 及以上版本因 Nvidia 的一个问题，默认只显示一张卡。启动 ComfyUI 时加上 `--cuda-device all` 即可看到所有显卡，ComfyUI 自己仍用显卡 0。更早的版本不支持 `all`，它们和 Linux 上的 ComfyUI 一样，默认显示所有显卡。
 - **Follow ComfyUI** 是旧工作流的默认值。命令行和一次性任务原先默认使用设备 0，现在也会跟随 ComfyUI 当前的 CUDA 设备。ComfyUI 在 CPU 上运行时，沿用 Tela 自己的默认设备。
 - 编号以服务器进程可见的显卡为准。设置 `CUDA_VISIBLE_DEVICES=1` 后只剩一张可见卡，它的逻辑编号是 `cuda:0`。跨机器分享工作流后请核对编号，选到不可见的编号会报错。
 - 每次渲染只使用一张卡。ComfyUI 侧的编解码和其他节点仍使用各自的设备。常驻进程和显存请求按卡管理，**卸载所有模型** 会释放所有卡上的 Tela 常驻进程。
