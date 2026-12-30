@@ -196,13 +196,13 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         entries = {r["version"]: r for r in self.install.approved_runtime_releases(cat)
                                    if self.install.runtime_build(r) == build}
                         parent = {}
-                        for version in ("v0.5.26", "v0.5.25", "v0.6.1"):
+                        for version in ("v0.5.26", "v0.6.3", "v0.5.25", "v0.6.1"):
                             release = entries[version]
                             dest = parent[version] = self.install.runtime_directory(rt, release)
                             for name in self.install.required_runtime_files(release):
                                 (dest / name).parent.mkdir(parents=True, exist_ok=True)
                                 (dest / name).touch()
-                            if version == "v0.5.26":
+                            if version in ("v0.5.26", "v0.6.3"):
                                 self.assertIsNone(self.install.managed_runtime(rt, cat))
                         stable = parent["v0.6.1"]
                         self.assertEqual(self.install.update_runtime(root, build=build), stable)
@@ -217,6 +217,13 @@ class LocalRuntimeTests(unittest.IsolatedAsyncioTestCase):
                             verify.assert_called_once()
                             self.assertEqual(self.install.rollback_runtime(root), parent[previous])
                             self.assertEqual(self.install.managed_runtime(rt, cat)[0], parent[previous])
+                        # A newer optional version stays selected; only a rollback leaves it.
+                        self.install.activate_runtime(rt, self.install.runtime_key(entries["v0.6.3"]),
+                                                      self.install.runtime_key(entries["v0.6.1"]))
+                        self.assertEqual(self.install.update_runtime(root), parent["v0.6.3"])
+                        self.assertFalse(any(c["enabled"] for c in self.node.runtime_build_choices(root)["choices"]
+                                             if c["build"] == build))
+                        self.assertEqual(self.install.rollback_runtime(root), stable)
                 download.assert_not_called()
 
     async def test_update_previews_build_before_download_and_expires_safely(self):

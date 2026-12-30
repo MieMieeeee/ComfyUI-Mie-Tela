@@ -64,6 +64,7 @@ _FEATURES_0522 = _FEATURES_0520 | {"refiner_residency", "guidance", "native_prev
 _FEATURES_0524 = _FEATURES_0522 | {"spectral", "spectral_speed", "liteca", "refvsr", "ideogram_canvas"}
 _FEATURES_0525 = _FEATURES_0524 | {"strict_fastpath", "hf_cache"}
 _FEATURES_0526 = _FEATURES_0525 | {"latent_refine_modifiers", "progress_pass"}
+_FEATURES_0601 = _FEATURES_0526 | {"stage2_spark_warmup", "prefix_noise_aug", "extend_latent"}
 RUNTIME_FEATURES = {
     ("0.4.8", 2): frozenset(),
     ("0.5.1", 4): frozenset(),
@@ -77,7 +78,8 @@ RUNTIME_FEATURES = {
     ("0.5.24", 5): _FEATURES_0524,
     ("0.5.25", 5): _FEATURES_0525,
     ("0.5.26", 5): _FEATURES_0526,
-    ("0.6.1", 5): _FEATURES_0526 | {"stage2_spark_warmup", "prefix_noise_aug", "extend_latent"},
+    ("0.6.1", 5): _FEATURES_0601,
+    ("0.6.3", 5): _FEATURES_0601,
 }
 
 

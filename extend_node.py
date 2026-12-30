@@ -193,7 +193,7 @@ class TelaExtendSettings(io.ComfyNode):
         schema = settings_schema("MieTelaExtendSettings", "Tela Extend Settings", [
             io.MultiType.Input("source", types=[io.Video, io.Image, io.Latent], display_name="Source",
                                tooltip="The clip to continue: a VIDEO, an IMAGE batch at 24 fps with the optional AUDIO, or a "
-                                       "sampler's LATENT, which needs no decoding. A LATENT needs Tela v0.6.1 and the width and "
+                                       "sampler's LATENT, which needs no decoding. A LATENT needs Tela v0.6.1 or newer and the width and "
                                        "height of the new video. AV Latent also brings the sound, which lines up exactly when "
                                        "the source has 90, 141, 192, 243… frames (51 × n + 39)."),
             io.Audio.Input("audio", optional=True,
@@ -217,7 +217,7 @@ class TelaExtendSettings(io.ComfyNode):
         schema.description = ("Continue a clip with Tela's --extend: a V2 sampler's video from empty latent locks the anchor "
                               "frames at the output frame set by at, or with soft only follows them. Chain several nodes for "
                               "more than one anchor, for example the tail of one clip at frame 0 and the head of another at "
-                              "the end. Requires Tela v0.5.22 or newer, or v0.6.1 for a LATENT.")
+                              "the end. Requires Tela v0.5.22 or newer. A LATENT requires v0.6.1 or newer.")
         return schema
 
     @classmethod

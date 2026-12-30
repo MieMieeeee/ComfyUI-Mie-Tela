@@ -37,18 +37,21 @@ def identity(version, abi=5):
 
 
 class ManifestTests(unittest.TestCase):
-    def test_061_dual_platform_packages_and_capabilities(self):
+    def test_06x_dual_platform_packages_and_capabilities(self):
         packages = json.loads((ROOT / "runtime_release.json").read_text(encoding="utf-8"))
         for platform in ("linux", "win32"):
-            entries = [item for item in packages[platform] if item["version"] == "v0.6.1"]
-            self.assertEqual(sorted(map(install.runtime_build, entries)), ["cu128", "cu134"])
-            for entry in entries:
-                self.assertEqual(entry["abi"], 5)
-                self.assertEqual(entry["url"], f"https://github.com/sfumato-ai/tela/releases/download/v0.6.1/{entry['name']}")
-                self.assertRegex(entry["sha256"], r"^[a-f0-9]{64}$")
-                self.assertIn("0.6.1", str(install.runtime_directory(ROOT, entry)))
-                if platform == "linux":
-                    self.assertIn("linux-x86_64", entry["directory"])
+            for version, recommended in (("v0.6.1", True), ("v0.6.3", False)):
+                entries = [item for item in packages[platform] if item["version"] == version]
+                self.assertEqual(sorted(map(install.runtime_build, entries)), ["cu128", "cu134"])
+                for entry in entries:
+                    self.assertEqual((entry["abi"], install.is_automatic(entry)), (5, recommended))
+                    self.assertEqual(entry["url"], f"https://github.com/sfumato-ai/tela/releases/download/{version}/{entry['name']}")
+                    self.assertRegex(entry["sha256"], r"^[a-f0-9]{64}$")
+                    self.assertIn(version, str(install.runtime_directory(ROOT, entry)))
+                    if platform == "linux":
+                        self.assertIn("linux-x86_64", entry["directory"])
+        self.assertEqual(install.runtime_features("0.6.3", 5), install.runtime_features("0.6.1", 5))
+        self.assertFalse(install.runtime_features("0.6.2", 5))
         self.assertNotIn("prefix_noise_aug", install.runtime_features("0.5.26", 5))
         self.assertFalse(install.runtime_features("0.6.1", 4))
 
