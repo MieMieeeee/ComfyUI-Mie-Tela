@@ -401,7 +401,10 @@ class FamilyTests(unittest.TestCase):
     def test_cli_render_nodes_forward_the_vram_handoff(self):
         refvsr = load_plugin_module("refvsr_node")
         budget = {"vram_budget": "Custom", "amount": 7230, "unit": "MB"}
-        chained = dict(vram_budget="7230mb", keep_comfy_models=True)
+        devices = patch.object(load_plugin_module("gpu_device"), "visible_cuda_count", return_value=2)
+        devices.start()
+        self.addCleanup(devices.stop)
+        chained = dict(vram_budget="7230mb", keep_comfy_models=True, device=torch.device("cuda:1"))
         bare = dict(vram_budget="auto", keep_comfy_models=False)
         ideogram_options = v2.TelaIdeogramOptions.execute(checkpoint="c", text_encoder="te", vae="v", snapback="off").args[0]
         viggle_options = v2.TelaViggleOptions.execute(checkpoint="c", text_encoder="te", video_vae="v", audio_vae="a",
@@ -422,7 +425,8 @@ class FamilyTests(unittest.TestCase):
         ]
         for module, render, options in calls:
             for settings, expected in ((sampler.TelaRuntimeSettingsV2.execute(options=options, vram_budget=budget,
-                                                                              keep_comfy_models=True).args[0], chained),
+                                                                              keep_comfy_models=True,
+                                                                              gpu_device="cuda:1").args[0], chained),
                                        (options, bare)):
                 with (self.subTest(node=render.__code__.co_firstlineno, expected=expected),
                       patch.object(module, "run_cli", return_value=self.task / "test.png") as run,

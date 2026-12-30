@@ -131,10 +131,10 @@ def _warn_keep_without_budget(vram_budget):
 
 
 def prepare_vram_for_subprocess(model_management, *, device=None, vram_budget=None, keep_comfy_models=False,
-                                resident_warm=False) -> None:
-    """Make room for a Tela job. Pass device for a resident worker so other GPUs are left alone.
+                                resident_warm=None) -> None:
+    """Make room for a Tela job on its target GPU.
 
-    By default every ComfyUI model is unloaded, as before. With keep_comfy_models and an explicit
+    By default unload ComfyUI models on that GPU. With keep_comfy_models and an explicit
     vram_budget, ComfyUI is asked only for the budget plus VRAM_BUDGET_HEADROOM, so models that
     still fit stay loaded for the steps after Tela. An auto budget keeps the full unload and logs
     once that the switch is ignored. resident_warm says the resident worker still holds the weights
@@ -145,7 +145,9 @@ def prepare_vram_for_subprocess(model_management, *, device=None, vram_budget=No
     follows a refine pass, the whole budget is requested again.
     """
     model_management.throw_exception_if_processing_interrupted()
-    if device is not None:
+    if device is not None and resident_warm is not None:
+        # Only a claimed worker can take this shortcut. A CLI/one-shot job must still
+        # trigger the free_memory hook for an idle worker on the same GPU.
         loaded = getattr(model_management, "loaded_models", None)
         if callable(loaded) and not loaded():
             # Consecutive native steps have no ComfyUI models to unload. A text encoder of the previous workflow may be

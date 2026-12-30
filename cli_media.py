@@ -11,6 +11,7 @@ import folder_paths
 from comfy import model_management
 from comfy_api.latest import io
 
+from .gpu_device import cli_device, device_handoff
 from .backend import (find_executable, metadata_arguments, prepare_vram_for_subprocess, require_prefix_noise,
                       run_output_process, spectral_wire_options, tela_subprocess_env)
 from .latent_node import gate_reblock_reuse
@@ -144,7 +145,12 @@ def keep_comfy_models(settings):
     return bool(settings) and settings.get("keep_comfy_models") is True
 
 
-def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False):
+def cli_handoff(settings, budget):
+    return dict(vram_budget=budget, keep_comfy_models=keep_comfy_models(settings),
+                **device_handoff((settings or {}).get("gpu_device")))
+
+
+def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False, device=None):
     """Keep the diagnostic log. Only successful video outputs outlive their caller.
 
     vram_budget is the job's own --vram-budget text; with keep_comfy_models it bounds how much
@@ -152,11 +158,12 @@ def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False):
     """
     executable = find_executable()
     output = task / name
-    command = [str(executable), "render", *metadata_arguments(executable), *build, "-o", name]
+    target = {"device": device} if device is not None else {}
+    command = [str(executable), "render", *cli_device(target), *metadata_arguments(executable), *build, "-o", name]
     if "--spectral" in build:
         i = command.index("--spectral") + 1
         command[i] = spectral_wire_options({"spectral": command[i]}, executable)["spectral"]
-    prepare_vram_for_subprocess(model_management, vram_budget=vram_budget, keep_comfy_models=keep_comfy_models)
+    prepare_vram_for_subprocess(model_management, vram_budget=vram_budget, keep_comfy_models=keep_comfy_models, **target)
     try:
         run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
                            name, cwd=task, env=tela_subprocess_env(executable))

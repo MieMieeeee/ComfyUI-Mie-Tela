@@ -13,6 +13,7 @@ from comfy import model_management
 from comfy_api.latest import io
 from safetensors.torch import load_file, save_file
 
+from .gpu_device import cli_device, device_handoff, native_device
 from .backend import (
     LoRA, allocate_comfy_task_directory, find_executable, find_h3_library, make_comfy_progress_callback,
     manual_runtime_identity, prepare_vram_for_subprocess, run_output_process, spectral_wire_options, tela_subprocess_env,
@@ -101,7 +102,7 @@ def audio_continuation_path():
 def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, seed, vram_budget,
                   video_shift=VIDEO_SHIFT, *, spark=None, audio_shift=AUDIO_SHIFT, residency_policy=AUTOMATIC,
                   video_mask=None, audio_history_steps=0, drift_steps=0, host_options=None, keep_comfy_models=False,
-                  prefix_noise_aug=0.):
+                  prefix_noise_aug=0., gpu_device=None):
     if drift_steps and (sampler != "euler" or video_mask is None or audio_history_steps):
         raise ValueError("Dynamic history requires masked Euler replay with fixed audio.")
     request = build_request(video, audio, positive, sigmas, seed, sampler, video_shift, audio_shift=audio_shift,
@@ -118,7 +119,7 @@ def refine_latent(video, audio, positive, checkpoint, loras, sampler, sigmas, se
         on_progress = report and (lambda value, total: report(done * total + value, calls * total))
         return _replay_request(data, video, audio, checkpoint, loras, sampler, vram_budget,
                                spark, residency_policy, audio_history_steps, host_options=host_options,
-                               keep_comfy_models=keep_comfy_models, on_progress=on_progress)
+                               keep_comfy_models=keep_comfy_models, on_progress=on_progress, gpu_device=gpu_device)
 
     return _dynamic_euler(request, drift_steps, run) if drift_steps else run(request)
 
@@ -151,7 +152,7 @@ def _dynamic_euler(request, history, run):
 
 def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budget,
                     spark, residency_policy, audio_history_steps, *, host_options=None, keep_comfy_models=False,
-                    on_progress=None):
+                    on_progress=None, gpu_device=None):
     executable = find_executable()
     try:
         library = find_h3_library(executable)
@@ -191,11 +192,13 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
 
     try:
         save_file(request, request_path)
+        handoff = dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models, **device_handoff(gpu_device))
         if native_replay:
             if audio_history_steps:
                 # The getter needs audio enabled. Decode the returned latent in ComfyUI.
                 options.append(("decode", "off"))
             config.write_text(json.dumps({
+                **native_device(handoff),
                 "library": str(library), "request": request_path.name,
                 "return_audio_steps": audio.shape[-1] if audio_history_steps else 0,
                 "latent_shape": list(video.shape[1:]), "options": [f"{key}={value}" for key, value in options],
@@ -204,11 +207,10 @@ def _replay_request(request, video, audio, checkpoint, loras, sampler, vram_budg
             worker = Path(__file__).with_name("latent_worker.py")
             command = [sys.executable, str(worker), str(config), str(output)]
         else:
-            command = [str(executable), "render", "--request", request_path.name, "-o", output.name]
+            command = [str(executable), "render", *cli_device(handoff), "--request", request_path.name, "-o", output.name]
             for key, value in options:
                 command.extend((f"--{key}", value))
         description = "a refined H3 latent"
-        handoff = dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models)
         progress = dict(progress_file=progress_file, on_progress=on_progress)
         if not native_replay or not try_resident_task(executable, library, config, output, model_management,
                                                        description, residency_policy=residency_policy, **handoff,

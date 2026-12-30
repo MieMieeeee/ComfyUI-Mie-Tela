@@ -12,6 +12,7 @@ import torch
 from comfy import model_management
 from comfy_api.latest import InputImpl, io
 
+from .gpu_device import device_handoff, native_device
 from .backend import (
     H3_FPS, LoRA, PreviewMedia, allocate_comfy_task_directory, executable_features, require_stage2_warmup,
     find_executable, find_h3_library,
@@ -224,7 +225,7 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
                     preview_settings=None, window_settings=None, strict_runtime_options=False, pins=(), refmods=(),
                     residency_policy=AUTOMATIC, native_upscale=None, return_audio_latent=False, host_options=None,
                     cfg=1.0, negative_prompt="", include_guide_audio=True, keep_comfy_models=False, canvas=None, extend=None,
-                    picture_megapixels=(), prompt_refs=(), prompt_guides=(), controlnet=None):
+                    picture_megapixels=(), prompt_refs=(), prompt_guides=(), controlnet=None, gpu_device=None):
     executable = find_executable()
     if (prompt_refs or prompt_guides) and "prompt_refs" not in executable_features(executable):
         raise ValueError(f"Prompt Only references require Tela v0.5.20 or newer. {UPGRADE_TELA_HINT}")
@@ -324,7 +325,9 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
         first_frame = save_reference(first, work / "first.png")
         last_frame = save_reference(last, work / "last.png")
         checkpoint_path = Path(folder_paths.get_full_path_or_raise("diffusion_models", checkpoint)).resolve()
+        handoff = dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models, **device_handoff(gpu_device))
         config.write_text(json.dumps({
+            **native_device(handoff),
             "library": str(library),
             "tokenizer": str(tokenizer),
             "checkpoint": str(checkpoint_path),
@@ -361,7 +364,6 @@ def generate_latent(checkpoint, prompt, geometry, seed, vram_budget, sampler, kn
             progress = dict(progress_file=progress_file, preview_file=preview_file,
                             on_progress=make_comfy_progress_callback(settings["size"] != PREVIEW_DEFAULTS["size"]),
                             on_media=preview_media.show if preview_media else None)
-            handoff = dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models)
             if not try_resident_task(executable, library, config, output, model_management, description,
                                      residency_policy=residency_policy, **handoff, **progress):
                 prepare_vram_for_subprocess(model_management, **handoff)

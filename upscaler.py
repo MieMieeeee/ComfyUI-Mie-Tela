@@ -8,7 +8,7 @@ import torch
 from comfy_api.latest import io
 
 from .backend import allocate_comfy_task_directory, temporary_inputs
-from .cli_media import SELECT, keep_comfy_models, run_cli, runtime_args, upright_video_source, video_output
+from .cli_media import SELECT, cli_handoff, run_cli, runtime_args, upright_video_source, video_output
 from .image_node import load_still
 from .nodes import TelaRuntimeNode, save_reference
 
@@ -196,10 +196,6 @@ def _runtime(vram_budget, runtime_options):
     return args
 
 
-def _handoff(vram_budget, runtime_options):
-    return dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models(runtime_options))
-
-
 class TelaImageUpscaler(TelaRuntimeNode):
     @classmethod
     def define_schema(cls):
@@ -221,7 +217,7 @@ class TelaImageUpscaler(TelaRuntimeNode):
         with temporary_inputs("inputs-", parent=task) as work:
             for idx, frame in enumerate(images):
                 source = save_reference(frame.unsqueeze(0), work / "input.png")
-                output = _upscale(task, source, spec, f"image-{idx}.png", extra, **_handoff(vram_budget, runtime_options))
+                output = _upscale(task, source, spec, f"image-{idx}.png", extra, **cli_handoff(runtime_options, vram_budget))
                 try:
                     results.append(load_still(output))
                 finally:
@@ -246,5 +242,5 @@ class TelaVideoUpscaler(TelaRuntimeNode):
         task = allocate_comfy_task_directory("mie-tela-video-")
         with temporary_inputs("inputs-", parent=task) as work:
             output = _upscale(task, upright_video_source(video, work), spec, "upscaled.mp4", extra,
-                              **_handoff(vram_budget, runtime_options))
+                              **cli_handoff(runtime_options, vram_budget))
         return video_output(output)
