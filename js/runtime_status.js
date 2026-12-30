@@ -132,8 +132,9 @@ function setState(node, state, title, details = "") {
 }
 
 function showResult(node, result) {
-    const panel = setState(node, result.runtime_ready ? "ready" : "missing",
-        result.runtime_ready ? "Runtime ready" : "Runtime unavailable", result.status);
+    const title = result.gpu_incompatible ? "No compatible GPU" :
+        !result.runtime_ready ? "Runtime unavailable" : result.gpu_warning ? "Check GPU compatibility" : "Runtime ready";
+    const panel = setState(node, result.runtime_ready ? "ready" : "missing", title, result.status);
     if (result.summary || (!result.runtime_ready && !result.download)) {
         panel.summary.hidden = false;
         panel.summary.textContent = result.summary ?? result.status;

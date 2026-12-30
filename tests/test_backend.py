@@ -186,6 +186,19 @@ class RuntimeProbeTest(unittest.TestCase):
         self.assertEqual(calls.call_args_list[1].kwargs["env"]["NO_COLOR"], "1")
         self.assertEqual(calls.call_count, 3)
 
+    def test_doctor_selects_a_logical_device_and_checks_its_identity(self):
+        executable = pathlib.Path("tela.exe")
+        with (patch.object(backend, "find_h3_library", return_value=pathlib.Path("tela.dll")),
+              patch.object(backend.subprocess, "run", side_effect=[
+                  Mock(stdout='{"abi_version":5,"version":"0.6.1","gpu":{"ok":true,"device":1}}'),
+                  Mock(returncode=0, stdout="5"),
+                  Mock(stdout='{"abi_version":5,"gpu":{"ok":true,"device":0}}'),
+              ]) as calls):
+            self.assertEqual(backend.probe_tela_runtime(executable, device=1)["device"], 1)
+            self.assertEqual(calls.call_args_list[0].args[0], [str(executable), "doctor", "--device", "1", "--json"])
+            with self.assertRaisesRegex(RuntimeError, "different CUDA device"):
+                backend.probe_tela_runtime(executable, device=1)
+
     def test_missing_json_version_runs_a_version_command_without_a_second_doctor(self):
         executable = pathlib.Path("tela.exe")
         with (patch.object(backend, "find_h3_library", return_value=pathlib.Path("h3.dll")),
