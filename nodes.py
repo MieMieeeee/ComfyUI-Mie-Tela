@@ -8,6 +8,7 @@ from comfy import model_management
 from comfy_api.latest import InputImpl, Types, io
 from PIL import Image
 
+from .gpu_device import cli_device, device_handoff
 from .backend import (
     MAX_REFERENCE_IMAGES, LoRA, Weights, allocate_comfy_task_directory, find_executable,
     prepare_vram_for_subprocess, render_command, run_render, runtime_cache_key, temporary_inputs, validate_reference_inputs,
@@ -360,8 +361,9 @@ class TelaRender(TelaRuntimeNode):
                 reference_audio=sound.relative_to(task) if sound else None,
                 extra_loras=tuple(lora_stack or ()),
             )
-            # The V1 node has no Keep ComfyUI Models switch, so this stays a full unload.
-            prepare_vram_for_subprocess(model_management, vram_budget=vram_budget)
+            handoff = device_handoff()
+            command.extend(cli_device(handoff))
+            prepare_vram_for_subprocess(model_management, vram_budget=vram_budget, **handoff)
             try:
                 run_render(command, output, model_management.throw_exception_if_processing_interrupted, cwd=task)
             except BaseException:

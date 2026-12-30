@@ -467,7 +467,7 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 
 这五个执行节点都可通过 Runtime Settings 传递显存预算、内存预算、GPU Limit 和 Preload Codecs。H3 Image 与 Viggle 还可传入 Attention、Text Refiner Residency 和 Guidance Settings。Viggle 可接 Window Settings，强制单窗时要指定帧数。各参数的实际效果取决于 Tela。FastH3 继续使用原来的 Ref2VA V2 接线。
 
-Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使用 H3 的常驻策略、TileShare、采样预览或原生潜空间放大，V9 上切换到此类任务会释放空闲的 H3 常驻进程（开启 Keep ComfyUI Models 且预算为显式数值时改为 park，进程及其主机内存保留，见模型驻留）。H3 Image V2 则在 Model Residency 允许时使用 H3 常驻进程渲染。没有常驻进程时（Release After Run 且无运行中的进程、不支持常驻的环境），关闭预览的渲染沿用 `tela render`，开启 Live Preview 仍走一次性原生进程；旧版 Tela Image 节点始终使用 CLI。视频输出文件保留给下游和缓存使用，临时输入会清理。旧单节点工作流可继续加载。
+Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使用 H3 的常驻策略、TileShare、采样预览或原生潜空间放大，V9 上切换到此类任务会释放目标显卡上空闲的 H3 常驻进程（开启 Keep ComfyUI Models 且预算为显式数值时改为 park，进程及其主机内存保留，见模型驻留）。H3 Image V2 则在 Model Residency 允许时使用 H3 常驻进程渲染。没有常驻进程时（Release After Run 且无运行中的进程、不支持常驻的环境），关闭预览的渲染沿用 `tela render`，开启 Live Preview 仍走一次性原生进程；旧版 Tela Image 节点始终使用 CLI。视频输出文件保留给下游和缓存使用，临时输入会清理。旧单节点工作流可继续加载。
 
 下面的示例默认使用 Tela **v0.6.1**。升级插件后重启 ComfyUI，旧 H3 工作流保留原有接线。使用旧运行时的用户可以在 **Tela Check Runtime → Update Tela** 更新。模型需要单独下载，请遵循各模型的访问和许可条件。示例中的图片、视频文件名是占位符，运行前用加载节点选择自己的素材。
 
@@ -574,7 +574,7 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 | 设置节点 | 参数 |
 | --- | --- |
-| **Tela Runtime Settings** | 显存预算、注意力模式、INT8 TileShare、模型驻留、编解码器预加载、系统内存预算，以及高级选项中的 One Shot 和 Keep ComfyUI Models。 |
+| **Tela Runtime Settings** | 显存预算、注意力模式、INT8 TileShare、模型驻留、编解码器预加载、系统内存预算，以及高级选项中的 GPU Device、One Shot 和 Keep ComfyUI Models。 |
 | **Tela Tuning Settings** | CUDA Graph、QKV Chunk、Spark Tuning、Block Reuse、精度和参考 token 选项。详见[性能与精度调优](#性能与精度调优)。 |
 | **Tela Spectral Settings** | 将自动或固定的分辨率调度接到 H3 视频或图像节点的 `options`。 |
 | **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、倍率、放大前后步数或细化降噪。输出尺寸对齐到 32 的倍数。Tela v0.5.26 起可选 `same_size` 同尺寸精修（不需要放大模型），以及覆盖精修阶段的 `refine_steps` 和 `refine_sampler`。Tela v0.6.1 起可用 Stage 2 Spark Warmup 单独设置二阶段预热比例。 |
@@ -767,13 +767,21 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 
 **安装要求**。Windows x64 或 Linux x86_64，需要支持 CUDA 的 NVIDIA 显卡和兼容驱动。Tela 官方安装包里的 CUDA 内核（在显卡上运行的程序）只支持 RTX 30、40、50 系（`sm_86`、`sm_89`、`sm_120`）。RTX 20 系（`sm_75`）需要[从源码编译](https://github.com/sfumato-ai/tela/tree/v0.6.1#getting-started)推荐版本的 Tela（先切换到对应标签），再作为[本地运行时](#使用本地运行时)选用。 [Sfumato Tela 项目](https://github.com/sfumato-ai/tela)
 
+### 选择显卡
+
+要让 ComfyUI 用显卡 0、Tela 用显卡 1，启动时需让两张卡都可见。把 **Tela Runtime Settings** 的 **options** 接入渲染流程，在 **高级选项 → GPU Device** 选择 `cuda:1`。如果一采和二采各有独立的 options 链，两边都要接入选卡设置。
+
+- **Follow ComfyUI** 是旧工作流的默认值。命令行和一次性任务原先默认使用设备 0，现在也会跟随 ComfyUI 当前的 CUDA 设备。ComfyUI 在 CPU 上运行时，沿用 Tela 自己的默认设备。
+- 编号以服务器进程可见的显卡为准。设置 `CUDA_VISIBLE_DEVICES=1` 后只剩一张可见卡，它的逻辑编号是 `cuda:0`。跨机器分享工作流后请核对编号，选到不可见的编号会报错。
+- 每次渲染只使用一张卡。ComfyUI 侧的编解码和其他节点仍使用各自的设备。常驻进程和显存请求按卡管理，**卸载所有模型** 会释放所有卡上的 Tela 常驻进程。
+
 ### 模型驻留
 
 点击 **Check Runtime** 查看 `Model residency`。`Available in Automatic mode` 表示允许跨任务复用模型，当前是否已有模型加载取决于任务和显存情况。`One-shot` 表示每次任务单独启动进程，括号内会说明原因。
 
 每次渲染前，插件会检查 ComfyUI 已加载的模型，仅在常驻进程所在的 GPU 上腾出显存。采样器在同一段内复用 VAE，结束后释放本段持有的引用。插件不额外全局缓存文本编码器。
 
-默认情况下，每次 Tela 任务前都会卸载全部 ComfyUI 模型，任务后 ComfyUI 再重新加载自己的 VAE 或文本编码器。设置了显式 **VRAM Budget** 时，可在 **Tela Runtime Settings** 的高级选项开启 **Keep ComfyUI Models**，只释放该预算加 2 GiB 余量：能与 Tela 共存的 ComfyUI 模型继续驻留。ComfyUI 先卸载自己的模型；仍然不足时（例如运行 Ideogram 等命令行节点），空闲的 H3 常驻进程才改为 park 而不是关闭。已 park 的常驻进程仍保留进程和转存到主机内存的权重，主机内存需同时容纳它和命令行进程；主机内存紧张时请选择 Release After Run。常驻进程处于热状态时，插件只请求 ComfyUI 释放 2 GiB 余量：进程仍保留权重，且本次任务要么除逐次渲染输入（首尾帧、RefMod、pins）外引擎选项完全相同，要么是两阶段采样器在同一 checkpoint、LoRA、显存 / 内存预算和 Text Refiner Residency 上的精修阶段。park、上一次任务开了 One Shot、更换 checkpoint / LoRA / 预算 / Text Refiner Residency，或在精修阶段之后再做生成（此时 Tela 要重新加载文本编码器和 VAE）都会重新请求完整预算（GPU 行为待实测）。Text Refiner Residency 选 host 时只作用于生成阶段，因此带该设置的两阶段工作流在精修阶段总是请求完整预算。预算为 `auto`、V1 节点，以及仍然完整卸载的 Create RefMod 不受此开关影响。H3 Image V2 在常驻进程、一次性进程和命令行回退三条路径上都遵循该开关。请选择足够覆盖任务的预算；开启后如果 Tela 报显存不足，请调高预算或关闭该开关。
+默认情况下，每次 Tela 任务前都会卸载目标显卡上的 ComfyUI 模型，任务后 ComfyUI 再重新加载自己的 VAE 或文本编码器。设置了显式 **VRAM Budget** 时，可在 **Tela Runtime Settings** 的高级选项开启 **Keep ComfyUI Models**，只释放该预算加 2 GiB 余量：能与 Tela 共存的 ComfyUI 模型继续驻留。ComfyUI 先卸载自己的模型；仍然不足时（例如运行 Ideogram 等命令行节点），空闲的 H3 常驻进程才改为 park 而不是关闭。已 park 的常驻进程仍保留进程和转存到主机内存的权重，主机内存需同时容纳它和命令行进程；主机内存紧张时请选择 Release After Run。常驻进程处于热状态时，插件只请求 ComfyUI 释放 2 GiB 余量：进程仍保留权重，且本次任务要么除逐次渲染输入（首尾帧、RefMod、pins）外引擎选项完全相同，要么是两阶段采样器在同一 checkpoint、LoRA、显存 / 内存预算和 Text Refiner Residency 上的精修阶段。park、上一次任务开了 One Shot、更换 checkpoint / LoRA / 预算 / Text Refiner Residency，或在精修阶段之后再做生成（此时 Tela 要重新加载文本编码器和 VAE）都会重新请求完整预算（GPU 行为待实测）。Text Refiner Residency 选 host 时只作用于生成阶段，因此带该设置的两阶段工作流在精修阶段总是请求完整预算。预算为 `auto`、V1 节点，以及仍然完整卸载的 Create RefMod 不受此开关影响。H3 Image V2 在常驻进程、一次性进程和命令行回退三条路径上都遵循该开关。请选择足够覆盖任务的预算；开启后如果 Tela 报显存不足，请调高预算或关闭该开关。
 
 使用 Tela v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26 或 v0.6.1，且启用兼容的 ComfyUI 显存管理时，默认选项 **Automatic（自动）** 会在显存允许时保留视频采样和 H3 Image V2 的进程与模型。没有接 Tela Runtime Settings 的 H3 Image V2 工作流同样如此，出图后常驻进程和权重继续保留；要恢复以前每张图单独启动进程的方式，请串入 Tela Runtime Settings 并把 Model Residency 设为 Release After Run。**Release After Run（运行后释放）** 在每次采样结束时关闭进程。旧工作流中的 `Follow Server Default` 现在按 Automatic 执行。以前设置了 `MIE_TELA_RESIDENCY=release` 的用户，请在工作流中选择 Release After Run。
 

@@ -6,7 +6,7 @@ from comfy_api.latest import InputImpl, Types, io
 
 from .backend import (allocate_comfy_task_directory, executable_features, find_executable, run_output_process,
                       tela_subprocess_env, temporary_inputs)
-from .cli_media import keep_comfy_models, run_cli, runtime_args, upright_clip, weight_path, write_prompt
+from .cli_media import cli_handoff, run_cli, runtime_args, upright_clip, weight_path, write_prompt
 from .h3_canvas import original_file
 from .latent_worker import UPGRADE_TELA_HINT
 from .lora_modes import lora_arguments
@@ -140,7 +140,7 @@ class TelaDubVideo(TelaRuntimeNode):
                 args.extend(["--ref", str(save_audio_reference(reference_audio, work / "reference.wav"))])
             args.extend(runtime_args(settings, h3=True, work=work, frames=frames))
             suffix = CONTAINERS.get(source.suffix.lower(), ".mkv")
-            run = dict(vram_budget=budget, keep_comfy_models=keep_comfy_models(settings))
+            run = cli_handoff(settings, budget)
             if clip is source:
                 output = run_cli(task, args, "dub" + suffix, **run)
             else:  # Tela copies the picture of the file it reads, here the upright copy. WebM cannot hold its AAC sound.

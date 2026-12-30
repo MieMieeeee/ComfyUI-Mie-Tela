@@ -4,6 +4,7 @@ import folder_paths
 import torch
 import torch.nn.functional as F
 from comfy_api.latest import io
+from .gpu_device import FOLLOW, device_choices
 from .h3_canvas import CanvasInput, empty_samples, geometry
 
 from .latent_worker import PREVIEW_DECODERS, PREVIEW_DEFAULTS, PREVIEW_TOOLTIP, REBLOCK_REUSE_MODES, SAME_SIZE_REFINE
@@ -178,14 +179,18 @@ class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
                                      "plus 2 GiB of headroom instead of every ComfyUI model, so models that still "
                                      "fit stay loaded for the next steps. ComfyUI's own models yield first; an idle "
                                      "resident H3 worker is parked only if that leaves ComfyUI short, and it keeps "
-                                     "its host memory while parked. Off, or an auto budget, unloads every ComfyUI "
-                                     "model as before."),
+                                     "its host memory while parked. Off, or an auto budget, unloads ComfyUI "
+                                     "models on the target GPU."),
             io.Combo.Input("one_shot", display_name="One Shot", options=["default", "on", "off"],
                            default="default", optional=True, socketless=True, advanced=True,
                            tooltip="Default leaves the decision to Tela. On releases stage weights after use, "
                                    "including the H3 text encoder after encoding. This can save system RAM but "
                                    "reduce model reuse. Off disables One Shot. Preload Codecs off alone does "
                                    "not guarantee release after encoding."),
+            io.Combo.Input("gpu_device", display_name="GPU Device", options=device_choices(), default=FOLLOW,
+                           optional=True, socketless=True, advanced=True,
+                           tooltip="Select one visible CUDA device for Tela. See Check Runtime → Details for names. "
+                                   "ComfyUI encoders and other nodes keep their own device."),
         ])
 
     @classmethod

@@ -20,6 +20,7 @@ from comfy import model_management
 from comfy_api.latest import io
 import folder_paths
 
+from .gpu_device import cli_device, native_device
 from .backend import (
     MAX_REFERENCE_IMAGES,
     allocate_comfy_task_directory, find_executable, find_h3_library, make_comfy_progress_callback,
@@ -117,13 +118,6 @@ def still_job(library, tokenizer, settings, pictures, prompt, width, height, see
     return job
 
 
-def vram_handoff(settings, vram_budget):
-    """What ComfyUI frees before a still: only this job's budget with Keep ComfyUI Models on, otherwise everything."""
-    from .cli_media import keep_comfy_models
-
-    return dict(vram_budget=vram_budget, keep_comfy_models=keep_comfy_models(settings))
-
-
 def render_still_natively(executable, work, output, settings, pictures, prompt, width, height, seed, model):
     """Render one still through Tela's native library, or return False so the CLI path runs.
 
@@ -132,6 +126,7 @@ def render_still_natively(executable, work, output, settings, pictures, prompt, 
     used, a live preview still needs the native step callback and runs a one-shot worker; a
     plain render returns False and keeps the original `tela render` command.
     """
+    from .cli_media import cli_handoff
     from .latent_node import prepare_live_preview
     from .latent_worker import PREVIEW_DEFAULTS
     from .residency import AUTOMATIC, try_resident_task
@@ -157,12 +152,13 @@ def render_still_natively(executable, work, output, settings, pictures, prompt, 
     preview_settings["frames"] = 1
     params, preview, media = prepare_live_preview(executable, preview_file, preview_settings)
     try:
-        config.write_text(json.dumps(still_job(
+        handoff = cli_handoff(settings, model["vram_budget"])
+        job = still_job(
             library, tokenizer, settings, pictures, prompt, width, height, seed, model,
             progress_file=progress_file, preview=preview,
-        )), encoding="utf-8")
+        )
+        config.write_text(json.dumps({**job, **native_device(handoff)}), encoding="utf-8")
         description = "a rendered still"
-        handoff = vram_handoff(settings, model["vram_budget"])
         progress = dict(progress_file=progress_file, preview_file=preview_file if preview else None,
                         on_progress=make_comfy_progress_callback(params["size"] != PREVIEW_DEFAULTS["size"]),
                         on_media=media.show if media else None)
@@ -272,7 +268,7 @@ class TelaImage(TelaRuntimeNode):
         task = allocate_comfy_task_directory("mie-tela-image-")
         output = task / "tela.png"
         with temporary_inputs("inputs-", parent=task) as work:
-            from .cli_media import runtime_args
+            from .cli_media import cli_handoff, runtime_args
             pictures = [save_reference(image, work / f"ref-{index}.png")
                         for index, image in enumerate(references, start=1)]
             settings = spectral_wire_options(runtime_options, executable)
@@ -301,7 +297,9 @@ class TelaImage(TelaRuntimeNode):
                         reference_images=[picture.relative_to(task) for picture in pictures],
                         runtime_args=runtime_args(settings, h3=True, work=work),
                     )
-                    prepare_vram_for_subprocess(model_management, **vram_handoff(settings, vram_budget))
+                    handoff = cli_handoff(settings, vram_budget)
+                    command.extend(cli_device(handoff))
+                    prepare_vram_for_subprocess(model_management, **handoff)
                     run_output_process(
                         command, output, model_management.throw_exception_if_processing_interrupted,
                         "a rendered still", env=tela_subprocess_env(executable), cwd=task,

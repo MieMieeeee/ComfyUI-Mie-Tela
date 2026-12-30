@@ -12,6 +12,7 @@ import torch
 from comfy import model_management
 from comfy_api.latest import io, ui
 
+from .gpu_device import cli_device, device_handoff
 from .backend import (allocate_comfy_task_directory, find_executable, prepare_vram_for_subprocess,
                       run_output_process, tela_subprocess_env, temporary_inputs)
 from .cli_media import pictures_input, upright_video_source, write_pictures
@@ -132,7 +133,9 @@ class TelaCreateRefMod(TelaRuntimeNode):
             if reference_audio is not None:
                 args.extend(["--ref", str(save_audio_reference(reference_audio, work / "audio.wav"))])
             output = task / "result.safetensors"
-            prepare_vram_for_subprocess(model_management)
+            handoff = device_handoff((options or {}).get("gpu_device"))
+            args.extend(cli_device(handoff))
+            prepare_vram_for_subprocess(model_management, **handoff)
             try:
                 run_output_process([str(exe), *args, "-o", "./result.safetensors"], output,
                                    model_management.throw_exception_if_processing_interrupted,

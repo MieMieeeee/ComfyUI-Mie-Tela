@@ -637,7 +637,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
               lock_start_s=0.0, lock_end_s=0.0, extend=None, picture_settings=None, cuda_graph="default",
               qkv_chunk="default", spark_tuning=None, reuse=None, attention_precision="default",
               decoder_precision="default", text_quant="default", ref_tokens=None, ref_cache="default",
-              controlnet=None, one_shot="default", prefix_noise_aug=0.):
+              controlnet=None, one_shot="default", prefix_noise_aug=0., gpu_device=None):
     if video_codec is not None or video_preset is not None:
         raise ValueError("Tela Video Encoding Options needs a video file renderer. H3 samplers return frames. "
                          "Choose the encoder on your Save Video node.")
@@ -849,6 +849,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
             host_options=host_options, cfg=cfg, negative_prompt=negative_prompt,
             pins=pins, refmods=refmods, residency_policy=residency_policy, native_upscale=native_upscale,
             return_audio_latent=return_images and canvas is None, keep_comfy_models=bool(keep_comfy_models), extend=extend,
+            gpu_device=gpu_device,
             controlnet=controlnet, **({"canvas": canvas} if canvas is not None else {}),
         )
         if canvas is not None:
@@ -903,6 +904,7 @@ def sample_h3(samples, start_from, model_type, checkpoint, prompt, sampler, step
     refined = refine_latent(video, audio_latent, positive, checkpoint, loras, sampler, schedule, seed, vram_budget,
                             video_shift, spark=spark, audio_shift=audio_shift, residency_policy=residency_policy,
                             host_options=host_options, keep_comfy_models=bool(keep_comfy_models),
+                            gpu_device=gpu_device,
                             video_mask=video_mask, audio_history_steps=audio_history_steps, drift_steps=drift_steps,
                             prefix_noise_aug=prefix_noise_aug)
     del clip

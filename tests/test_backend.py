@@ -667,10 +667,11 @@ class VramHandoffTest(unittest.TestCase):
         backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="7230mb", keep_comfy_models=True)
         manager.free_memory.assert_called_once_with(7230 * 2**20 + backend.VRAM_BUDGET_HEADROOM, "cuda:1")
         manager.get_torch_device.assert_not_called()
-        # Nothing loaded on the worker's device still means nothing to free.
+        # A cold resident worker has already claimed the device, so no idle worker needs to yield.
         manager = Mock()
         manager.loaded_models.return_value = []
-        backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="8gb", keep_comfy_models=True)
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", vram_budget="8gb", keep_comfy_models=True,
+                                            resident_warm=False)
         manager.free_memory.assert_not_called()
         manager.soft_empty_cache.assert_called_once_with()
 

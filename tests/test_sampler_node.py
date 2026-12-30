@@ -156,7 +156,7 @@ class SamplerNodeTest(unittest.TestCase):
         self.assertEqual([i["id"] for i in inputs], [
             "vram_budget", "attention_mode", "vae_tileshare", "residency_policy",
             "preload_codecs", "ram_budget", "gpu_limit", "refiner_residency", "strict_fastpath", "keep_comfy_models",
-            "one_shot", "options"])
+            "one_shot", "gpu_device", "options"])
         self.assertEqual(inputs[8]["default"], "default")
         self.assertEqual(inputs[10]["default"], "default")
         self.assertEqual(inputs[10]["options"], ["default", "on", "off"])
@@ -1001,7 +1001,10 @@ class SamplerNodeTest(unittest.TestCase):
             self.assertEqual(st_files, [])
 
     def test_native_callers_forward_the_vram_handoff_to_the_worker_and_its_fallback(self):
-        handoffs = (("8gb", True), ("auto", False))
+        handoffs = (("8gb", True, None), ("auto", False, None), ("8gb", True, "cuda:1"))
+        devices = patch.object(load_plugin_module("gpu_device"), "visible_cuda_count", return_value=2)
+        devices.start()
+        self.addCleanup(devices.stop)
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
             fake_exe = root / "runtime" / "bin" / "tela.exe"
@@ -1018,6 +1021,7 @@ class SamplerNodeTest(unittest.TestCase):
             (tok / "vocab.json").write_text("{}", encoding="utf-8")
 
             def fake_latent_process(cmd, output, *_args, **_kwargs):
+                self.assertEqual(json.loads(pathlib.Path(cmd[2]).read_text("utf-8")).get("device"), 1 if choice else None)
                 np.savez(output, latent=np.zeros((24, 12, 32, 20), dtype=np.float32),
                          audio=np.zeros((3200, 2), dtype=np.float32), audio_rate=np.int64(32000),
                          frames=np.zeros((1, 8, 8, 3), dtype=np.uint8))
@@ -1029,19 +1033,22 @@ class SamplerNodeTest(unittest.TestCase):
                   patch.object(latent_node, "try_resident_task", return_value=False) as resident,
                   patch.object(latent_node, "prepare_vram_for_subprocess") as prepare,
                   patch.object(latent_node, "run_output_process", side_effect=fake_latent_process) as run):
-                for budget, switch in handoffs:
+                for budget, switch, choice in handoffs:
                     with self.subTest(stage="generate", budget=budget):
                         extra = {"keep_comfy_models": True} if switch else {}
+                        extra["gpu_device"] = choice
                         latent_node.generate_latent("ckpt.safetensors", "prompt", (320, 512, 39), 1, budget, "euler",
                                                     "1,0", (), [], None, None, **extra)
                         expected = dict(vram_budget=budget, keep_comfy_models=switch)
+                        if choice:
+                            expected["device"] = torch.device(choice)
                         self.assertEqual({key: resident.call_args.kwargs[key] for key in expected}, expected)
                         self.assertEqual(resident.call_args.kwargs["residency_policy"], latent_node.AUTOMATIC)
                         # The worker could not be used: the one-shot fallback frees VRAM with the same handoff.
                         self.assertEqual(prepare.call_args.args, (latent_node.model_management,))
                         self.assertEqual(prepare.call_args.kwargs, expected)
                         self.assertEqual(pathlib.Path(run.call_args.args[0][2]).name, "render.json")
-                self.assertEqual((resident.call_count, prepare.call_count, run.call_count), (2, 2, 2))
+                self.assertEqual((resident.call_count, prepare.call_count, run.call_count), (3, 3, 3))
 
             video = torch.zeros((1, 24, 12, 2, 2))
             exe = root / "tela.exe"
@@ -1057,10 +1064,15 @@ class SamplerNodeTest(unittest.TestCase):
                   patch.object(refine_node, "run_output_process") as run,
                   patch.object(refine_node, "save_file"),
                   patch.object(refine_node, "load_file", side_effect=lambda _path: {"video": video[0]})):
-                for budget, switch in handoffs:
+                for budget, switch, choice in handoffs:
                     with self.subTest(stage="replay", budget=budget):
                         work.mkdir(exist_ok=True)
                         extra = {"keep_comfy_models": True} if switch else {}
+                        extra["gpu_device"] = choice
+                        def check_job(cmd, *args, **kwargs):
+                            job = json.loads(pathlib.Path(cmd[2]).read_text("utf-8"))
+                            self.assertEqual(job.get("device"), 1 if choice else None)
+                        run.side_effect = check_job
                         show = Mock()
                         refine_node._replay_request({}, video, None, "base", (), "euler", budget, None,
                                                     refine_node.AUTOMATIC, 0, on_progress=show, **extra)
@@ -1068,11 +1080,13 @@ class SamplerNodeTest(unittest.TestCase):
                         for call in (resident.call_args, run.call_args):
                             self.assertEqual({key: call.kwargs[key] for key in progress}, progress)
                         expected = dict(vram_budget=budget, keep_comfy_models=switch)
+                        if choice:
+                            expected["device"] = torch.device(choice)
                         self.assertEqual({key: resident.call_args.kwargs[key] for key in expected}, expected)
                         self.assertEqual(prepare.call_args.args, (refine_node.model_management,))
                         self.assertEqual(prepare.call_args.kwargs, expected)
                         self.assertEqual(pathlib.Path(run.call_args.args[0][2]).name, "replay.json")
-                self.assertEqual((resident.call_count, prepare.call_count, run.call_count), (2, 2, 2))
+                self.assertEqual((resident.call_count, prepare.call_count, run.call_count), (3, 3, 3))
 
     def test_native_replay_enables_audio_only_for_joint_generation(self):
         video = torch.zeros((1, 24, 12, 2, 2))

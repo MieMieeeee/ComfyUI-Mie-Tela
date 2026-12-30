@@ -73,9 +73,9 @@ class ResidentWorkerTest(unittest.TestCase):
         backend = load_plugin_module("backend")
         manager = Mock()
         manager.loaded_models.side_effect = [[], [object()]]
-        backend.prepare_vram_for_subprocess(manager, device="cuda:1")
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", resident_warm=False)
         manager.free_memory.assert_not_called()
-        backend.prepare_vram_for_subprocess(manager, device="cuda:1")
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", resident_warm=False)
         manager.free_memory.assert_called_once_with(1e30, "cuda:1")
         manager.unload_all_models.assert_not_called()
         self.assertEqual(manager.soft_empty_cache.call_count, 2)
@@ -94,7 +94,7 @@ class ResidentWorkerTest(unittest.TestCase):
         gc.disable()
         self.addCleanup(gc.enable)
         del model
-        backend.prepare_vram_for_subprocess(manager, device="cuda:1")
+        backend.prepare_vram_for_subprocess(manager, device="cuda:1", resident_warm=False)
         manager.soft_empty_cache.assert_called_once()
 
     def test_prepare_runs_under_worker_claim_and_learns_whether_the_worker_is_warm(self):

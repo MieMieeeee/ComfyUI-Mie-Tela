@@ -609,7 +609,7 @@ def engine_configuration_key(config, abi):
 
 def try_resident_task(executable, library, config, output, model_management, description, *,
                       residency_policy=AUTOMATIC, progress_file=None, preview_file=None, on_progress=None, on_media=None,
-                      vram_budget=None, keep_comfy_models=False):
+                      vram_budget=None, keep_comfy_models=False, device=None):
     from .backend import manual_runtime_identity, prepare_vram_for_subprocess, tela_subprocess_env
 
     worker_script = str(Path(__file__).with_name("latent_worker.py"))
@@ -624,7 +624,8 @@ def try_resident_task(executable, library, config, output, model_management, des
                                     keep_comfy_models=keep_comfy_models, resident_warm=resident_warm)
 
     if _memory_hook_active and sys.platform in ("win32", "linux"):
-        device = model_management.get_torch_device()
+        if device is None:
+            device = model_management.get_torch_device()
         stat = executable.stat()
         identity = manual_runtime_identity(executable, stat.st_mtime_ns, stat.st_size)
         if not residency_fallback_reason(*identity, device):
