@@ -107,8 +107,8 @@ class TelaTuningSettings(io.ComfyNode):
             ], tooltip="Tela's --ref-tokens. With a guide video, codec prunes the tokens of the video and of the "
                        "reference pictures, pcrg those of the video only. codec needs the CodecOPSD LoRA with Apply Mode "
                        "ref, pcrg needs no LoRA. Tela rejects pruning in windowed renders. Refinement does not use it. "
-                       "In Tela v0.6.1, codec also prunes reference pictures without a guide video, but not in windows. "
-                       "Drop applies to the video only."),
+                       "From Tela v0.6.1 on, codec also prunes reference pictures without a guide video, but not in "
+                       "windows. Drop applies to the video only."),
             io.Combo.Input("ref_cache", display_name="Reference Cache", options=list(REF_CACHE_MODES), default="default",
                            optional=True,
                            tooltip="Tela's --ref-cache (Tela v0.5.1+): caches the reference tokens across steps. auto lets "

@@ -587,9 +587,9 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 | **Tela Spectral Settings** | 将自动或固定的分辨率调度接到 H3 视频或图像节点的 `options`。 |
 | **Tela Native Upscale Settings** | 接到 V2 采样器的 `options`。控制放大模型、倍率、放大前后步数或细化降噪。输出尺寸对齐到 32 的倍数。Tela v0.5.26 起可选 `same_size` 同尺寸精修（不需要放大模型），以及覆盖精修阶段的 `refine_steps` 和 `refine_sampler`。Tela v0.6.1 起可用 Stage 2 Spark Warmup 单独设置二阶段预热比例。 |
 | **Tela Window Settings** | 一采的窗口长度、重叠帧数、混合模式、RoPE、预热步数、继承帧数、强制单窗和 Reblock Reuse。长度和重叠量填 `0` 时由 Tela 决定。`warmup` 和自定义继承帧数需要 Tela v0.5.1 或更新版本。`res_multistep`、`er_sde` 和 `dpmpp` 系列分窗时请选择 `pin`。**Reblock Reuse** 用于 Spark 注意力，`on` 沿用上一个稀疏步的分块顺序，`off` 每步重新计算。窗口较小时 Tela 使用密集注意力，这个选项不起作用。 |
-| **Tela Extend Settings** | 设置要续接的片段、取尾部还是头部、锚点长度（`17 × n + 5` 帧，连同音轨锁定时为 39、90、141……）、锁定到哪个输出帧、是否连同音轨锁定、是否用 `soft` 只做引导。Tela 会把锚点缩放并裁切到成片尺寸，成片宽高比请与原片一致。录屏和部分手机的素材是可变帧率，请先转成固定帧率：ComfyUI 按平均帧率给出画面，锚点的画面和声音会错开。接入 H3 Canvas 时，Tela 只接受 `soft` 锚点，并请关闭 FaceFix：FaceFix 只渲染遮罩周围的区域，锚点却会用整幅画面去引导它。使用 Tela v0.6.1 时，**Source** 也可以接 LATENT。接上前一个采样器的 **AV Latent**，锁定的画面和声音就保持原来的 latent 数值，不必先解码再编码。接 **Video Latent** 则只锁定画面。Tela 不能缩放 latent，新片段的宽高必须与它相同。前一个采样器用了原生放大时，就是放大后的宽高。latent 的声音每秒 40 格。源片段为 `51 × n + 39` 帧（90、141、192、243……）时，接点处的声音正好对齐。其他帧数（例如 124 帧）取尾部时会差 8 毫秒，接点处可能多一声咔哒。要把原片接在新片段前面，请将原片的图像和音频作为 A、采样节点的输出作为 B 接入 **Tela Join H3 Segments**，再用整数节点把锚点长度接到 `overlap_frames`。拼接时，原片须为 24 fps，尺寸与成片相同，并带有音轨。锁定锚点不支持的长度和位置由 Tela 报错说明。 |
+| **Tela Extend Settings** | 设置要续接的片段、取尾部还是头部、锚点长度（`17 × n + 5` 帧，连同音轨锁定时为 39、90、141……）、锁定到哪个输出帧、是否连同音轨锁定、是否用 `soft` 只做引导。Tela 会把锚点缩放并裁切到成片尺寸，成片宽高比请与原片一致。录屏和部分手机的素材是可变帧率，请先转成固定帧率：ComfyUI 按平均帧率给出画面，锚点的画面和声音会错开。接入 H3 Canvas 时，Tela 只接受 `soft` 锚点，并请关闭 FaceFix：FaceFix 只渲染遮罩周围的区域，锚点却会用整幅画面去引导它。使用 Tela v0.6.1 或更新版本时，**Source** 也可以接 LATENT。接上前一个采样器的 **AV Latent**，锁定的画面和声音就保持原来的 latent 数值，不必先解码再编码。接 **Video Latent** 则只锁定画面。Tela 不能缩放 latent，新片段的宽高必须与它相同。前一个采样器用了原生放大时，就是放大后的宽高。latent 的声音每秒 40 格。源片段为 `51 × n + 39` 帧（90、141、192、243……）时，接点处的声音正好对齐。其他帧数（例如 124 帧）取尾部时会差 8 毫秒，接点处可能多一声咔哒。要把原片接在新片段前面，请将原片的图像和音频作为 A、采样节点的输出作为 B 接入 **Tela Join H3 Segments**，再用整数节点把锚点长度接到 `overlap_frames`。拼接时，原片须为 24 fps，尺寸与成片相同，并带有音轨。锁定锚点不支持的长度和位置由 Tela 报错说明。 |
 | **[Tela Prefix Noise Options](example_workflows/Tela%20Prefix%20Noise%20V2.json)** | Tela v0.6.1 或更新版本。接在 Extend 或 Segment 的 options 链上。范围 0–0.5，示例为 0.05。只对模型看到的视频历史加噪，锁定区域仍保留原值。0 关闭此选项，包括上游节点已设置的值。 |
-| **Tela ControlNet Settings** | 设置控制视频或图片、`models/model_patches` 中的 ControlNet 文件、强度和生效的采样区间。IMAGE 批次按 24 fps 计，其他帧率请接 VIDEO。需要剪枝过的 INT8 或 BF16 H3 主模型。INT8 Union v2 文件约多占 4.3 GB 显存（上游公布）。显存不足时，Tela v0.6.1 会把放不下的部分留在系统内存，按需传输。Window Frames 保持 0，Force Single Pass 保持关闭，因为 Tela 不接受 ControlNet 与窗口长度同用，也不支持与 H3 Canvas 同用。Tela 提示需要分窗时，请减少帧数、缩小尺寸或提高 VRAM Budget。 |
+| **Tela ControlNet Settings** | 设置控制视频或图片、`models/model_patches` 中的 ControlNet 文件、强度和生效的采样区间。IMAGE 批次按 24 fps 计，其他帧率请接 VIDEO。需要剪枝过的 INT8 或 BF16 H3 主模型。INT8 Union v2 文件约多占 4.3 GB 显存（上游公布）。显存不足时，Tela v0.6.1 或更新版本会把放不下的部分留在系统内存，按需传输。Window Frames 保持 0，Force Single Pass 保持关闭，因为 Tela 不接受 ControlNet 与窗口长度同用，也不支持与 H3 Canvas 同用。Tela 提示需要分窗时，请减少帧数、缩小尺寸或提高 VRAM Budget。 |
 | **Tela Preview Settings** | 默认关闭。**Frames** 设置每次视频预览的帧数上限（1–128，默认 1 为静帧）。实际帧数取决于解码器和当前采样窗口。**Playback FPS** 控制播放速度。帧数越多，传输量越大，采样可能变慢。 |
 
 **为每个窗口写提示词**　一采较长、由 Tela 分成多个窗口采样时，每个窗口可以使用不同的内容。各段之间写 `||`，两侧都要有空格或换行。第一段用于第一个窗口。窗口多于段数时，剩余窗口沿用最后一段。窗口少于段数时，多出的段落不会使用。请同时设置 **Window Frames**，否则窗口数由 Tela 根据空闲显存决定。有两个或更多窗口时，控制台以 `windows=` 显示窗口数，与段数不一致时会给出警告。只有一个窗口时，整段文字连同 `||` 作为一条提示词，控制台也没有 `windows=`。提示词既没有 `||` 也没有换行时，两侧带空格的 `|` 同样会分段，除非 **Window RoPE** 设为 `global`。
@@ -779,6 +779,7 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 
 要让 ComfyUI 用显卡 0、Tela 用显卡 1，启动时需让两张卡都可见。把 **Tela Runtime Settings** 的 **options** 接入渲染流程，在 **高级选项 → GPU Device** 选择 `cuda:1`。如果一采和二采各有独立的 options 链，两边都要接入选卡设置。
 
+- 在 Windows 上，ComfyUI 0.34 及以上版本因 Nvidia 的一个问题，默认只显示一张卡。启动 ComfyUI 时加上 `--cuda-device all` 即可看到所有显卡，ComfyUI 自己仍用显卡 0。更早的版本不支持 `all`，它们和 Linux 上的 ComfyUI 一样，默认显示所有显卡。
 - **Follow ComfyUI** 是旧工作流的默认值。命令行和一次性任务原先默认使用设备 0，现在也会跟随 ComfyUI 当前的 CUDA 设备。ComfyUI 在 CPU 上运行时，沿用 Tela 自己的默认设备。
 - 编号以服务器进程可见的显卡为准。设置 `CUDA_VISIBLE_DEVICES=1` 后只剩一张可见卡，它的逻辑编号是 `cuda:0`。跨机器分享工作流后请核对编号，选到不可见的编号会报错。
 - 每次渲染只使用一张卡。ComfyUI 侧的编解码和其他节点仍使用各自的设备。常驻进程和显存请求按卡管理，**卸载所有模型** 会释放所有卡上的 Tela 常驻进程。
@@ -844,7 +845,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 | **Attention Precision** | `--quant attn=fp8\|int8\|fp4` 或 `--quant attn-dense=f16` | Tela 默认按显卡选择 `fp8` 或 `int8`。`fp4` 需要 Blackwell 显卡和 Tela v0.5.1 或更新版本。[贡献者在 RTX 5080 上测试](https://github.com/MieMieeeee/ComfyUI-Mie-Tela/issues/93)（Tela v0.6.1、960 × 544、124 帧）时，`fp4` 采样比 `fp8` 快约 12%，开启 Spark 时快约 7%，整个工作流缩短约 3%。这次测试的画面略微偏软。实际表现因配置而异。`f16` 仅影响 Dense 注意力，Q·K 使用 INT8，P·V 使用 FP16 输入、FP32 累加。 |
 | **Video Decoder Precision** | `--quant vae-video-dec=int8\|int8:bf16\|int4\|fp16` | 作用于所选视频 VAE。`int8`、`int8:bf16` 和 `int4` 需要 INT8 文件，`fp16` 需要 FP16 文件。`int4` 以解码质量换显存，需要 RTX 30 或 40 系显卡。需要 Tela v0.5.8 或更新版本，`fp16` 需要 v0.5.22。 |
 | **Text Encoder Precision** | `--quant text=auto\|int8\|int4\|w4a8\|w4a16\|nvfp4\|nvfp4a8\|bf16` | Tela 会从所选文件读取精度，只在需要强制某条路径时设置。`w4a16` 需要 Tela v0.5.22 或更新版本，除 `int8` 和 `int4` 外的其他取值需要 v0.5.1。 |
-| **Reference Tokens** | `--ref-tokens full\|codec\|pcrg` | 接入引导视频时剪枝参考 token：`codec` 作用于引导视频和参考图，`pcrg` 只作用于引导视频。`codec` 需要 Apply Mode 为 `ref` 的 CodecOPSD LoRA，`pcrg` 无需 LoRA，还会对全部 block 开启复用，并取代 Step Cache 的 `tea` 或 `taylor`；已设置复用或使用 LiteCa 时除外。分窗渲染时 Tela 会拒绝这两种模式。在 Tela v0.6.1 中，没有引导视频时 `codec` 也会剪枝参考图，分窗渲染除外。Drop 只作用于引导视频。 |
+| **Reference Tokens** | `--ref-tokens full\|codec\|pcrg` | 接入引导视频时剪枝参考 token：`codec` 作用于引导视频和参考图，`pcrg` 只作用于引导视频。`codec` 需要 Apply Mode 为 `ref` 的 CodecOPSD LoRA，`pcrg` 无需 LoRA，还会对全部 block 开启复用，并取代 Step Cache 的 `tea` 或 `taylor`；已设置复用或使用 LiteCa 时除外。分窗渲染时 Tela 会拒绝这两种模式。Tela v0.6.1 起，没有引导视频时 `codec` 也会剪枝参考图，分窗渲染除外。Drop 只作用于引导视频。 |
 | **Reference Cache** | `--ref-cache off\|auto\|dna` | 跨步缓存参考 token。缓存生效时作用于全部 block，Block Reuse 的设置不起作用。需要 Tela v0.5.1 或更新版本。分窗渲染，或使用 Spectral、LiteCa 时，Tela 会跳过缓存。如果视频只有关闭缓存才能一次渲染完，Tela v0.6.3 也会跳过。 |
 
 ### Windows 实测与设置建议
@@ -971,7 +972,7 @@ Tela v0.5.19 已在 Windows V9 通过 FL2VA、Ref2VA、两阶段采样和一采�
 
 **短段的音频时长。** H3 音频 latent 每秒 40 步。24 fps 下的 56 帧落在 93⅓ 步，按 93 步生成时每段约少 8.3 毫秒。两项 56 帧测试的成片音轨都比画面短约 25 毫秒。需要严格对齐时，优先选 39、90、141 等同时满足 H3 帧数规则和 40 Hz 音频时间网格的段长。重叠量可从 39 帧开始试，需小于段长。
 
-这台机器将模型放在本地磁盘，设置了 `H3_HOST_RAM_MB=18432` 和 `H3_HOST_PIN_LIMIT_MB=8192`。它们是本次云机的内存设置。Tela v0.6.1 的运行库不再读取这两个旧名称，请改用 `TELA_RAM_BUDGET=18432mb` 和 `TELA_HOST_PIN_LIMIT_MB=8192`。系统内存紧张时，Tela 会从磁盘读取部分权重。若显存回收反复超时，请参阅[模型驻留](#模型驻留)。
+这台机器将模型放在本地磁盘，设置了 `H3_HOST_RAM_MB=18432` 和 `H3_HOST_PIN_LIMIT_MB=8192`。它们是本次云机的内存设置。Tela v0.6.1 或更新版本的运行库不再读取这两个旧名称，请改用 `TELA_RAM_BUDGET=18432mb` 和 `TELA_HOST_PIN_LIMIT_MB=8192`。系统内存紧张时，Tela 会从磁盘读取部分权重。若显存回收反复超时，请参阅[模型驻留](#模型驻留)。
 
 ## 节点
 

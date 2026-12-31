@@ -190,6 +190,7 @@ class TelaRuntimeSettingsV2(ResidencyPolicyInput, io.ComfyNode):
             io.Combo.Input("gpu_device", display_name="GPU Device", options=device_choices(), default=FOLLOW,
                            optional=True, socketless=True, advanced=True,
                            tooltip="Select one visible CUDA device for Tela. See Check Runtime → Details for names. "
+                                   "On Windows, ComfyUI 0.34+ shows only one unless started with --cuda-device all. "
                                    "ComfyUI encoders and other nodes keep their own device."),
         ])
 
