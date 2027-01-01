@@ -556,6 +556,8 @@ V2 的选项始终可见。所选功能需要更新的运行时，执行采样�
 
 宽高都应为 32 的倍数。视频用 5 + 17n 帧，或选择 **Pad Last Frame & Trim**，重复最后一帧和遮罩，输出时裁回原长度。只在 Canvas 调整 **denoise**，采样器的 denoise 保持 1。尺寸取自画布。V2 视频采样器接带遮罩的画布时，也可以用 **Tela Native Upscale Settings**（需要 Tela v0.5.24 或更高版本），输出为放大后的尺寸。请选 `denoise` 模式，`M+N` 要求 Canvas 的 denoise 为 1。它不能与 **FaceFix** 同时使用。手机竖拍的视频，尺寸和遮罩都以竖直画面为准。使用 **empty latent** 和 **images** 输出。贴回后的完整画面没有对应的视频或音画 latent，不能直接用于二采。
 
+**遮罩边缘一圈变色？** 使用 H3 时，Tela 按 32 × 32 像素的方块重绘画面。遮罩边缘从方块中间穿过时，边缘一圈可能变色，例如草地变成亮绿色，明显程度因画面而异。我们用 Tela v0.6.3 测了 H3 视频（静止遮罩，关闭 FaceFix）：Canvas 的 denoise 为 0.8–1.0 时很明显，0.65 时很轻微，0.5 时看不到。v0.6.1 测了 1.0 和 0.65，结果相同。需要更高的 denoise 时，可以改用矩形遮罩，让四条边的像素坐标都是 32 的倍数，例如左上角 (128, 96)、右下角 (512, 352)，并将 **Grow Mask** 保持为 0。也可以保留原来的遮罩，将 **Feather Mask** 设为 32、**diff_diffusion** 设为 `off`。详见 [Tela Issue 642](https://github.com/sfumato-ai/tela/issues/642)。
+
 不接 Canvas 时，V2 视频采样器可以在 samples 留空时直接设置宽、高、帧数。接入 latent 后以其尺寸为准。选择 **input latent** 仍须连接 samples。
 
 **旧工作流可以直接使用。** 已保存的 Tela Runtime Settings、Tela Upscaler Options 和 Tela Ref2VA Frame Pins 保留原来的控件和接线，即使显示旧版标记也能继续运行。新建节点和本版模板使用新控件。API 调用方可以继续用原节点 ID，使用新控件时对应的 ID 为 `MieTelaRuntimeSettingsV2`、`MieTelaUpscalerOptionsV2` 和 `MieTelaRef2VAFramePinsV2`。
