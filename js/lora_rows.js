@@ -6,6 +6,7 @@ const TYPES = new Map([
     ["MieTelaRefModOptions", ["refmod", "RefMod", "copies", 1]],
 ]);
 const canonical = name => name.replaceAll("\\", "/");
+const updateFiles = new WeakMap();
 
 // Only the files selected here are known before execution. The count describes
 // their contents, independent of strength, copies and upstream options.
@@ -221,6 +222,9 @@ function setupRows(node, [file, label, control, initial]) {
         if (args[0] === 1) refresh();
         return result;
     };
+    updateFiles.set(node, () => {
+        for (const row of rows.slice(1)) row[file].options.values = files();
+    });
     refresh(true);
 }
 
@@ -235,5 +239,15 @@ app.registerExtension({
             setupRows(this, config);
             return result;
         };
+    },
+    // Refreshing the node list (R) gives new files only to the controls in the node definition.
+    refreshComboInNodes() {
+        const update = graph => {
+            for (const node of graph?._nodes ?? []) {
+                updateFiles.get(node)?.();
+                update(node.subgraph);
+            }
+        };
+        update(app.graph);
     },
 });

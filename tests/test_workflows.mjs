@@ -1171,6 +1171,12 @@ const widgets = ["text_encoder", "image_vae", "video_vae"].map(name => ({
 app.graph = { _nodes: [{type: "MieTelaImage", widgets}] };
 extension.afterConfigureGraph();
 for (const widget of widgets) assert.equal(widget.value, widget.options.values[0]);
+for (const [type, name] of [["MieTelaNativeUpscaleSettings", "upscale_model"], ["MieTelaControlNetSettings", "model"]]) {
+    const widget = {name, value: "dir\\model.safetensors", options: {values: ["dir/model.safetensors"]}};
+    app.graph = { _nodes: [{type, widgets: [widget]}] };
+    extension.afterConfigureGraph();
+    assert.equal(widget.value, "dir/model.safetensors", type);
+}
 
 // The original three widgets stay in place. Only extra_loras persists the dynamic rows.
 const lookups = [];
@@ -1228,6 +1234,17 @@ loader.get("lora").value = "a";
 loader.get("extra_loras").value = JSON.stringify([{ lora: "dir\\b", strength: 0.4 }]);
 loader.onConfigure(); // workflow reload across platforms
 assert.equal(loader.get("lora_2").value, "dir/b");
+// The front end refreshes the first list only. The other rows must follow, also inside a subgraph.
+{
+    const values = ["none", "a", "dir/b", "c", "new"];
+    const before = loader.get("extra_loras").value;
+    loader.get("lora").options.values = values;
+    app.graph = { _nodes: [{ type: "PreviewImage" }, { subgraph: { _nodes: [loader] } }] };
+    extension.refreshComboInNodes();
+    assert.deepEqual(["lora_2", "lora_3"].map(name => loader.get(name).options.values), [values, values]);
+    assert.equal(loader.get("lora_2").value, "dir/b");
+    assert.equal(loader.get("extra_loras").value, before);
+}
 loader.inputs.push({ name: "strength", link: 0 });
 loader.edit("lora", "none");
 assert.equal(loader.get("strength_2").value, 0.4);

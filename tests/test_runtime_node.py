@@ -438,6 +438,34 @@ class RuntimeNodeTest(unittest.TestCase):
         self.assertEqual(loader["inputs"]["model_name"], model_name)
 
 
+class ModelDropdownTest(unittest.IsolatedAsyncioTestCase):
+    async def test_every_model_dropdown_accepts_names_from_another_system(self):
+        nodes = load_plugin_module("nodes")
+        extension = load_plugin_module("__init__").TelaExtension()
+        found = set()
+
+        def check(node_id, inputs, parent=""):
+            for item in inputs or ():
+                name = parent + item.id
+                for option in item.get("options") or ():
+                    if isinstance(option, dict):
+                        check(node_id, option["inputs"], name + ".")
+                    elif isinstance(option, str) and option.startswith("folder/"):
+                        node = {"class_type": node_id, "inputs": {name: option.replace("/", "\\")}}
+                        nodes.normalize_prompt_model_paths({"prompt": {"1": node}})
+                        with self.subTest(node=node_id, input=name):
+                            self.assertEqual(node["inputs"][name], option)
+                        found.add((node_id, name))
+
+        with patch.object(nodes.folder_paths, "get_filename_list",
+                          side_effect=lambda category: [f"folder/{category}.safetensors"]):
+            for node in await extension.get_node_list():
+                schema = node.define_schema()
+                check(schema.node_id, schema.inputs)
+        self.assertLessEqual({("MieTelaH3Models", "checkpoint"), ("MieTelaNativeUpscaleSettings", "upscale_model"),
+                              ("MieTelaControlNetSettings", "model")}, found)
+
+
 class RecommendedVersionTest(unittest.TestCase):
     def setUp(self):
         self.node = load_plugin_module("runtime_node")
