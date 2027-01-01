@@ -1171,6 +1171,12 @@ const widgets = ["text_encoder", "image_vae", "video_vae"].map(name => ({
 app.graph = { _nodes: [{type: "MieTelaImage", widgets}] };
 extension.afterConfigureGraph();
 for (const widget of widgets) assert.equal(widget.value, widget.options.values[0]);
+for (const [type, name] of [["MieTelaNativeUpscaleSettings", "upscale_model"], ["MieTelaControlNetSettings", "model"]]) {
+    const widget = {name, value: "dir\\model.safetensors", options: {values: ["dir/model.safetensors"]}};
+    app.graph = { _nodes: [{type, widgets: [widget]}] };
+    extension.afterConfigureGraph();
+    assert.equal(widget.value, "dir/model.safetensors", type);
+}
 
 // The original three widgets stay in place. Only extra_loras persists the dynamic rows.
 const lookups = [];
