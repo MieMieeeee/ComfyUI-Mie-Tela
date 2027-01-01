@@ -4,7 +4,7 @@
 
 [Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.6.1 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1)
 
-**插件版本 0.29.1** · 2026-12-30
+**插件版本 0.29.2** · 2027-01-01
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -33,6 +33,17 @@
 
 ## 更新历史
 
+### 0.29.2 更新 · 多行模型列表刷新与跨系统路径兼容
+
+- **Tela Add LoRA** 和 **Tela RefMod Options** 按 **R** 后会刷新每一行的文件列表，子图中的新增行也会同步刷新，已选文件保持不变。
+- **Tela Native Upscale Settings** 和 **Tela ControlNet Settings** 现在能识别 Windows 和 Linux 两种模型子目录分隔符，API 请求也适用。
+- [H3 Canvas 使用说明](#用-h3-canvas-局部重绘)补充了减轻遮罩边缘变色的方法，清理说明也明确了会保留哪些运行时版本。
+
+更新插件后请重启 ComfyUI 并刷新浏览器。旧工作流无需修改，推荐运行时仍为 Tela v0.6.1。感谢 [chobitsnerv](https://github.com/chobitsnerv) 提交 PR #113 和 #114。
+
+<details>
+<summary>历史更新记录 · 0.29.1 至 0.18.0</summary>
+
 ### 0.29.1 更新 · 独立选卡、多卡诊断与可选的 Tela v0.6.3
 
 - **Tela Runtime Settings → 高级选项 → GPU Device** 支持[为 Tela 单独选卡](#选择显卡)。例如，ComfyUI 用显卡 0，Tela 用 `cuda:1`。每次渲染只用一张卡。旧工作流默认 **Follow ComfyUI**，此前固定用设备 0 的命令行和一次性任务也会跟随 ComfyUI 当前的 CUDA 设备。
@@ -40,9 +51,6 @@
 - **Tela v0.6.3** 可通过 **Update Tela → Import archive** 手动导入[官方包](https://github.com/sfumato-ai/tela/releases/tag/v0.6.3)。默认安装和常规更新仍推荐 **v0.6.1**。v0.6.3 对含 `##`、`###` 等提示词的[分词有变化](https://github.com/sfumato-ai/tela/issues/629)，相同种子可能生成不同结果。
 
 更新插件后请重启 ComfyUI 并刷新浏览器。选卡和诊断无需升级运行时。感谢 [chobitsnerv](https://github.com/chobitsnerv) 提交 PR #103 和 #108。
-
-<details>
-<summary>历史更新记录 · 0.29.0 至 0.18.0</summary>
 
 ### 0.29.0 更新 · 从 Latent 直接续接
 
@@ -941,7 +949,7 @@ Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿
 
 使用外部指定或共享运行时时，普通升级和回滚不可用。请在对应目录管理版本。命令行安装器只管理插件自己的副本。按名称查找 Persona Pack 时，插件读取 `TELA_MODELS/refmods/`，未设置该环境变量时读取 `~/.tela/models/refmods/`。
 
-需要释放磁盘空间时，先关闭使用本插件的 ComfyUI 实例，在插件目录运行 `python install.py --cleanup` 查看候选目录。确认后运行 `python install.py --cleanup --apply`。清理会保留当前版本和回滚版本，以及每种 CUDA 构建已安装的最新版。v0.5.26 和 v0.6.3 是可选版本，只有该构建没有装其他版本时，才会按这条规则保留。仅清理有安装记录的旧版和安装器明确标记的解压残留，无法确认来源的目录会保留。
+需要释放磁盘空间时，先关闭使用本插件的 ComfyUI 实例，在插件目录运行 `python install.py --cleanup` 查看候选目录。确认后运行 `python install.py --cleanup --apply`。清理会保留当前版本和回滚版本。对每种 CUDA 构建，还会保留已安装版本中可自动更新的最高版本。如果该构建只装了可选版本，则保留其中的最高版本（例如同时装有 v0.5.26 和 v0.6.3 时保留 v0.6.3）。仅清理有安装记录的旧版和安装器明确标记的解压残留，无法确认来源的目录会保留。
 
 ### Windows 验证
 

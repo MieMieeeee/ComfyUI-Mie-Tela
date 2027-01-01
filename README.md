@@ -4,7 +4,7 @@
 
 [Tela upstream project](https://github.com/sfumato-ai/tela) · [Tela v0.6.1 release](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1)
 
-**Plugin version 0.29.1** · 2026-12-30
+**Plugin version 0.29.2** · 2027-01-01
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -33,6 +33,17 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 
 ## Release history
 
+### Changes in 0.29.2 · Refresh model lists and share workflows across systems
+
+- Press **R** to refresh every file list in **Tela Add LoRA** and **Tela RefMod Options**, including extra rows inside subgraphs. Your selections stay in place.
+- **Tela Native Upscale Settings** and **Tela ControlNet Settings** now recognize both Windows and Linux path separators in model subfolders, including in API requests.
+- The [H3 Canvas guide](#edit-pixels-with-h3-canvas) explains how to reduce color shifts along mask edges. The cleanup guide clarifies which runtime versions are kept.
+
+Update the plugin, restart ComfyUI and refresh the browser. Existing workflows need no changes. Tela v0.6.1 remains recommended. Thanks to [chobitsnerv](https://github.com/chobitsnerv) for PRs #113 and #114.
+
+<details>
+<summary>Earlier releases · 0.29.1 through 0.18.0</summary>
+
 ### Changes in 0.29.1 · GPU selection, multi-GPU diagnostics and optional Tela v0.6.3
 
 - **Tela Runtime Settings → Advanced → GPU Device** lets you [choose a GPU for Tela](#choosing-a-gpu). For example, run ComfyUI on GPU 0 and Tela on `cuda:1`. Each render uses one GPU. Existing workflows default to **Follow ComfyUI**. CLI and one-shot jobs that previously used device 0 now follow ComfyUI’s current CUDA device too.
@@ -40,9 +51,6 @@ Use the official Tela runtime in ComfyUI to generate videos with audio, edit ima
 - **Tela v0.6.3** is available via **Update Tela → Import archive** with an [official package](https://github.com/sfumato-ai/tela/releases/tag/v0.6.3). New installs and regular updates still recommend **v0.6.1**. A [tokenization change](https://github.com/sfumato-ai/tela/issues/629) in v0.6.3 can change results for prompts containing `##` or `###` even with the same seed.
 
 Update the plugin, restart ComfyUI and refresh the browser. GPU selection and diagnostics need no runtime update. Thanks to [chobitsnerv](https://github.com/chobitsnerv) for PRs #103 and #108.
-
-<details>
-<summary>Earlier releases · 0.29.0 through 0.18.0</summary>
 
 ### Changes in 0.29.0 · Continue from a latent
 
@@ -942,7 +950,7 @@ If you already have the recommended archive, place it next to `install.py` and c
 
 Regular updates and rollback are unavailable for explicit and shared installations. Manage those versions at their source. The command-line installer only manages the plugin's own copy. Named Persona Packs are read from `TELA_MODELS/refmods/`, defaulting to `~/.tela/models/refmods/` when the variable is unset.
 
-To reclaim disk space, close all ComfyUI instances using this plugin. In the plugin directory, run `python install.py --cleanup` to preview candidates. Review the list before running `python install.py --cleanup --apply`. Cleanup keeps the active and rollback versions. For each CUDA build it also keeps the newest installed version. The optional versions v0.5.26 and v0.6.3 count only if no other version of that build is installed. It removes only retired installations with matching records and extraction leftovers marked by the installer. Unrecognized folders stay in place.
+To reclaim disk space, close all ComfyUI instances using this plugin. In the plugin directory, run `python install.py --cleanup` to preview candidates. Review the list before running `python install.py --cleanup --apply`. Cleanup keeps the active and rollback versions. For each CUDA build it also keeps the newest installed version eligible for automatic updates. If only optional versions are installed for that build, it keeps the newest of those (v0.6.3 over v0.5.26). It removes only retired installations with matching records and extraction leftovers marked by the installer. Unrecognized folders stay in place.
 
 ### Windows validation
 
