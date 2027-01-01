@@ -941,7 +941,7 @@ Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿
 
 使用外部指定或共享运行时时，普通升级和回滚不可用。请在对应目录管理版本。命令行安装器只管理插件自己的副本。按名称查找 Persona Pack 时，插件读取 `TELA_MODELS/refmods/`，未设置该环境变量时读取 `~/.tela/models/refmods/`。
 
-需要释放磁盘空间时，先关闭使用本插件的 ComfyUI 实例，在插件目录运行 `python install.py --cleanup` 查看候选目录。确认后运行 `python install.py --cleanup --apply`。清理会保留当前版本、回滚版本和每种 CUDA 构建已安装的最新版。仅清理有安装记录的旧版和安装器明确标记的解压残留，无法确认来源的目录会保留。
+需要释放磁盘空间时，先关闭使用本插件的 ComfyUI 实例，在插件目录运行 `python install.py --cleanup` 查看候选目录。确认后运行 `python install.py --cleanup --apply`。清理会保留当前版本和回滚版本，以及每种 CUDA 构建已安装的最新版。v0.5.26 和 v0.6.3 是可选版本，只有该构建没有装其他版本时，才会按这条规则保留。仅清理有安装记录的旧版和安装器明确标记的解压残留，无法确认来源的目录会保留。
 
 ### Windows 验证
 

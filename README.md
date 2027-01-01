@@ -942,7 +942,7 @@ If you already have the recommended archive, place it next to `install.py` and c
 
 Regular updates and rollback are unavailable for explicit and shared installations. Manage those versions at their source. The command-line installer only manages the plugin's own copy. Named Persona Packs are read from `TELA_MODELS/refmods/`, defaulting to `~/.tela/models/refmods/` when the variable is unset.
 
-To reclaim disk space, close all ComfyUI instances using this plugin. In the plugin directory, run `python install.py --cleanup` to preview candidates. Review the list before running `python install.py --cleanup --apply`. Cleanup keeps the active and rollback versions and the newest installed version of each CUDA build. It removes only retired installations with matching records and extraction leftovers marked by the installer. Unrecognized folders stay in place.
+To reclaim disk space, close all ComfyUI instances using this plugin. In the plugin directory, run `python install.py --cleanup` to preview candidates. Review the list before running `python install.py --cleanup --apply`. Cleanup keeps the active and rollback versions. For each CUDA build it also keeps the newest installed version. The optional versions v0.5.26 and v0.6.3 count only if no other version of that build is installed. It removes only retired installations with matching records and extraction leftovers marked by the installer. Unrecognized folders stay in place.
 
 ### Windows validation
 
