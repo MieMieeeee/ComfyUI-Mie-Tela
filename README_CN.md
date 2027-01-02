@@ -16,7 +16,9 @@
 
 ## 插件实现了什么
 
-在 ComfyUI 中使用 Tela 官方运行时生成有声视频、编辑图片、替换视频角色，或放大已有图片和视频。
+在 ComfyUI 中用 **MAGI-2** 和 **MiniMax H3** 生成有声视频，编辑图片、替换视频角色，或放大已有图片和视频。
+
+**MAGI-2 快速入口**　[三种生成方式实测](#magi-2-实测) · [模型下载与配置](#magi-2) · [打开示例工作流](example_workflows/Tela%20MAGI-2%20Video.json)
 
 **Windows 和 Linux 推荐 [Tela v0.6.4](https://github.com/sfumato-ai/tela/releases/tag/v0.6.4)**（默认 cu128，可选 cu134）。新安装和 **Update Tela** 均使用这个推荐版本。更新插件会保留已安装的运行时。
 
@@ -305,6 +307,17 @@ Linux x86_64 下，cu128 和 cu134 的 Tela 0.5.20、0.5.22 现在分别安装�
 
 ## 实测作品
 
+### MAGI-2 实测
+
+| 文生视频 · 面包店按铃 | 首帧生成 · 转头微笑 | 参考图生成 · 户外追蝶 |
+| --- | --- | --- |
+| ![白猫在面包店柜台前按铃](assets/magi2-bakery16.webp) | ![白猫从放映机前转头看向镜头](assets/magi2-cinema.webp) | ![卷发白猫抬头看着蝴蝶飞起](assets/magi2-garden.webp) |
+| 只输入提示词 | 用 `first_frame` 延续放映室画面 | 用 `Reference Pictures` 保留白猫造型，换到草地 |
+
+中间和右边用的是同一张放映室白猫图。三条分别编写提示词，均使用 EXL3 2.5、Euler 16 步、种子 42。原片为 896 × 512、25 fps、2 秒，带音轨。上方动图已缩小并静音。
+
+[打开文生视频工作流](example_workflows/Tela%20MAGI-2%20Video.json) · [查看模型配置与接图方式](#magi-2)
+
 ### FaceFix
 
 **想保留原片表情，先用默认重绘。有同一人物的清晰照片，想让五官更接近角色设定，可以试人物参考。** 两份工作流都从原视频检测人脸，并保留原声。
@@ -401,6 +414,8 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 
 ## 核心功能
 
+- **[MAGI-2](#magi-2)** 支持文生视频、首帧动画和参考图生成，直接输出带音轨的视频。
+
 - **Ideogram 4.6** 支持文字海报、单图编辑和多图合成。
 - **RelayVSR 与 SeedVR2** 可独立放大图片和视频。
 - **FastH3 Omni 与 Viggle Remake** 支持参考图生成有声视频、视频换角和视频编辑。
@@ -420,7 +435,9 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 
 ### 从哪份工作流开始？
 
-还没下载权重？先按[模型配置](#h3-视频模型配置)选一套，再看[文件放置位置](#模型文件)。
+**使用 MAGI-2**，请先看 [MAGI-2 模型清单](#magi-2)。示例按秒设置时长，使用独立的分辨率和画面比例选项。
+
+**使用 MiniMax H3**，先按 [H3 模型配置](#h3-视频模型配置)选一套，再看[文件放置位置](#模型文件)。
 
 **第一次试跑，建议用 [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json)。** 选好本机模型和 Pika FL2VA LoRA，输入提示词即可用 `pika_6` 六步生成 960 × 544、124 帧的有声视频，无需外部素材。想提高分辨率，推荐用同一份 LoRA 跑 **Pika 4+2 原生放大**。
 
@@ -432,6 +449,7 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 
 | 目标 | 工作流 | 怎么用 |
 | --- | --- | --- |
+| MAGI-2 有声视频 | [Tela MAGI-2 Video](example_workflows/Tela%20MAGI-2%20Video.json) | 默认文生视频。让已有画面动起来，接 `first_frame`。保留角色换场景，接 `Reference Pictures`。[对比三种效果](#magi-2-实测) |
 | 文生视频 | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler.json) | 留空首尾帧，直接输入提示词。 |
 | 查看采样预览、调整显存预算 | FL2VA 预览 [V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | 沿用基础示例的 Pika 六步设置，按显卡容量调整显存预算。 |
 | 使用 CFG、负面提示词和分层引导 | [Guidance Settings V2](example_workflows/Tela%20Guidance%20Settings%20V2.json) | 基础模型、Euler 20 步、CFG 3、zero-star。 |
@@ -545,6 +563,7 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 
 | 插件功能 | 适用流程 | Tela 运行时要求 |
 | --- | --- | --- |
+| **[MAGI-2 有声视频](#magi-2)** | 文生视频、首帧生成、参考图生成、实时预览 | v0.6.4，已在 Windows cu134、RTX 5080 16 GB 实测 |
 | **Ideogram、像素超分、FastH3 Omni 和 Viggle Remake** | 独立 CLI 节点，FastH3 沿用 Ref2VA V2 | Windows cu128 已实测 v0.5.22 |
 | **H3 频谱追踪** | FL2VA、Ref2VA 和 H3 Image 通过设置节点控制采样分辨率。 | v0.5.23 · Windows cu128 三种路径均实测，cu134 实测 FL2VA 预览与 Segment 首段 |
 | **MiniMax H3 Image 图片生成与编辑** | 支持文生图和参考图指令编辑。`Steps = 0` 使用模型内置调度。 | Windows 已实测 v0.5.20 和 v0.5.22 的文生图与编辑 |

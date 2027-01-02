@@ -16,7 +16,9 @@
 
 ## What this plugin implements
 
-Use the official Tela runtime in ComfyUI to generate videos with audio, edit images, replace a subject in a clip, or upscale existing images and videos.
+Generate videos with sound using **MAGI-2** and **MiniMax H3** in ComfyUI, edit images, replace a subject in a clip, or upscale existing images and videos.
+
+**MAGI-2**　[Compare three generation modes](#magi-2-examples) · [Model downloads and setup](#magi-2) · [Open the example workflow](example_workflows/Tela%20MAGI-2%20Video.json)
 
 **Recommended runtime for Windows and Linux: [Tela v0.6.4](https://github.com/sfumato-ai/tela/releases/tag/v0.6.4)** (cu128 by default, cu134 optional). Fresh installs and **Update Tela** use this recommendation. Updating the plugin keeps your installed runtime.
 
@@ -305,6 +307,17 @@ Open **Tela Check Runtime** to verify the active version. Select **Update Tela**
 
 ## Generated examples
 
+### MAGI-2 examples
+
+| Text to video · Bakery bell | First frame · Turning to smile | Reference image · Butterfly |
+| --- | --- | --- |
+| ![A white cat rings a bell at a bakery counter](assets/magi2-bakery16.webp) | ![The cat turns from the projector to face the camera](assets/magi2-cinema.webp) | ![The curly-haired cat watches a butterfly take flight](assets/magi2-garden.webp) |
+| Text prompt only | Animate the projection room shot with `first_frame` | Keep the cat's appearance in a new setting with `Reference Pictures` |
+
+The middle and right clips use the same picture of the cat in the projection room. Each scene has its own prompt. All three used EXL3 2.5, 16 Euler steps and seed 42. The original clips include audio and run for 2 seconds at 896 × 512 and 25 fps. These previews are smaller and silent.
+
+[Open the text-to-video workflow](example_workflows/Tela%20MAGI-2%20Video.json) · [Set up the models and image inputs](#magi-2)
+
 ### FaceFix
 
 **Start with the default repair to preserve the original expression. Choose Portrait FaceFix if you have a clear photo of the same person and want it to guide facial features.** Both workflows detect the face in the video and keep the source audio.
@@ -401,6 +414,8 @@ All previews come from local runs. Videos are downscaled, silent loops at 12 fps
 
 ## Key Features
 
+- **[MAGI-2](#magi-2)** generates video with sound from text, animates a first frame or places a reference subject in a new scene.
+
 - **Ideogram 4.6** for typography, single-picture edits and multi-picture composition.
 - **RelayVSR and SeedVR2** for standalone image and video upscaling.
 - **FastH3 Omni and Viggle Remake** for reference video generation, subject replacement and video edits.
@@ -420,7 +435,9 @@ All previews come from local runs. Videos are downscaled, silent loops at 12 fps
 
 ### Which workflow should I start with?
 
-Before downloading weights, [choose a model configuration](#h3-video-model-configurations) and check the [model folders](#model-files).
+**For MAGI-2**, follow the [model setup guide](#magi-2). Set duration in seconds and choose a resolution and aspect ratio in the MAGI-2 node.
+
+**For MiniMax H3**, [choose a model configuration](#h3-video-model-configurations) and check the [model folders](#model-files).
 
 **Start with [FL2VA V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) for a first test.** Select your models and the Pika FL2VA LoRA, then enter a prompt. The `pika_6` preset generates a 960 × 544 video with 124 frames and audio in six steps. No input media is required. For higher resolution, use the same LoRA with **Pika 4+2 native upscaling**.
 
@@ -432,6 +449,7 @@ Except in H3 Image Canvas V2 and Ref2VA Picture Settings V2, each image loaded i
 
 | Goal | Workflow | How to use it |
 | --- | --- | --- |
+| MAGI-2 video with sound | [Tela MAGI-2 Video](example_workflows/Tela%20MAGI-2%20Video.json) | Start with text alone. Connect `first_frame` to animate a shot or `Reference Pictures` to reuse a character in a new scene. [Compare all three](#magi-2-examples) |
 | Generate video from text | FL2VA [V2](example_workflows/Tela%20FL2VA%20Sampler%20V2.json) · [V1](example_workflows/Tela%20FL2VA%20Sampler.json) | Leave both frame inputs disconnected and enter a prompt. |
 | Preview sampling and adjust VRAM usage | FL2VA preview [V2](example_workflows/Tela%20FL2VA%20Preview%20and%20VRAM%20Budget%20V2.json) | Keep the same six-step Pika settings and adjust the VRAM budget for your GPU. |
 | Use CFG, a negative prompt and skip-layer guidance | [Guidance Settings V2](example_workflows/Tela%20Guidance%20Settings%20V2.json) | Base model, 20 Euler steps, CFG 3 and zero-star. |
@@ -545,6 +563,7 @@ These examples default to **Tela v0.6.4**. Restart ComfyUI after upgrading the p
 
 | Plugin capability | Where it applies | Tela runtime requirement |
 | --- | --- | --- |
+| **[MAGI-2 video with sound](#magi-2)** | Text, first frame, reference images and live preview | v0.6.4, tested on Windows cu134 with an RTX 5080 16 GB |
 | **Ideogram, pixel upscaling, FastH3 Omni and Viggle Remake** | Standalone CLI nodes and existing Ref2VA V2 for FastH3 | Tested on Windows cu128 with v0.5.22 |
 | **H3 spectral tracing** | Schedule sampling resolution for FL2VA, Ref2VA and H3 Image. | v0.5.23 · All three tested on Windows cu128. FL2VA preview and the first segment also tested on cu134 |
 | **MiniMax H3 Image** | Generate images from text or edit a reference by prompt. `Steps = 0` uses the checkpoint's native schedule. | Both tested on Windows with v0.5.20 and v0.5.22 |
