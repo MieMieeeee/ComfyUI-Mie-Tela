@@ -51,10 +51,15 @@ class Magi2Tests(unittest.TestCase):
                 m.TelaMagi2Video.execute({"media": (m.MODELS, {})}, **values)
 
     def test_runtime_settings_and_prompt_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        sampler = load_plugin_module("sampler_node")
+        # Exercise the real RAM budget validation without requiring an installed runtime.
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(sampler, "find_executable", return_value=Path(__file__)),
+              patch.object(sampler, "manual_runtime_identity", return_value=("0.6.4", 5)) as identity):
             args = m.runtime_args({"attention_mode": "dense", "cfg": 3, "negative_prompt": "extra legs",
                                    "ram_budget": "56gb", "refiner_residency": "host"},
                                   work=Path(tmp), magi2=True)
+            identity.assert_called_once()
             self.assertEqual(args[args.index("--spark") + 1], "off")
             self.assertEqual(args[args.index("--ram-budget") + 1], "56gb")
             self.assertNotIn("--refiner-residency", args)
