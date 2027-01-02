@@ -1034,6 +1034,26 @@ for (const file of graphs) {
         }
         if (node.type === "MieTelaRuntimeSettingsV2") {
             assert.deepEqual(node.widgets_values, Object.values(node.widgets_values_named), file);
+            if (file === "Tela MAGI-2 Video.json") {
+                const values = node.widgets_values_named;
+                assert.deepEqual(node.widgets_values.slice(0, 4), ["Custom", 11, "GB", "spark"]);
+                assert.equal(values.ram_budget, "Custom");
+                assert.equal(values["ram_budget.amount"], 56);
+                assert.equal(values["ram_budget.unit"], "GB");
+                assert.equal(values.residency_policy, "Automatic");
+                assert.equal(values.gpu_device, "Follow ComfyUI");
+                const render = graph.nodes.find(n => n.type === "MieTelaMagi2Video");
+                const preview = graph.nodes.find(n => n.type === "MieTelaPreviewSettings");
+                const source = n => graph.links.find(l => l[0] === n.inputs.find(i => i.name === "options").link)?.[1];
+                assert.equal(source(render), preview.id);
+                assert.equal(source(preview), node.id);
+                assert.equal(source(node), graph.nodes.find(n => n.type === "MieTelaMagi2Options").id);
+                assert.equal(preview.widgets_values_named.live_preview, false);
+                assert.deepEqual(render.widgets_values, Object.values(render.widgets_values_named));
+                assert.deepEqual(render.widgets_values.slice(1, 7), ["540p", "16:9", "25", 2, "euler", 16]);
+                assert.equal(JSON.parse(render.widgets_values[0]).global_layer.video_metadata.duration, 2);
+                continue;
+            }
             const policy = /FaceFix (YOLO|SAM3|Portrait) V2/.test(file) ? "Release After Run" : "Automatic";
             assert.deepEqual(node.widgets_values.slice(-5), [policy, "default", "auto", "default", "auto"], file);
             assert.ok(!("custom_vram_budget" in node.widgets_values_named));

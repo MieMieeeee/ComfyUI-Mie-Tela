@@ -1,7 +1,7 @@
 import { app } from "../../scripts/app.js";
 
 const BATCH_REFERENCES = new Set(["MieTelaIdeogramImage", "MieTelaViggleRemake",
-    "MieTelaIdeogramImageV2", "MieTelaViggleRemakeV2", "MieTelaCreateRefMod"]);
+    "MieTelaIdeogramImageV2", "MieTelaViggleRemakeV2", "MieTelaCreateRefMod", "MieTelaMagi2Video"]);
 const REF2VA_NODES = new Set(["MieTelaRef2VASampler", "MieTelaRef2VAReferences", "MieTelaRef2VAReferencesV2"]);
 const REFERENCE_NODES = new Set([...REF2VA_NODES, "MieTelaImage",
     "MieTelaImageV2", ...BATCH_REFERENCES]);

@@ -80,6 +80,7 @@ RUNTIME_FEATURES = {
     ("0.5.26", 5): _FEATURES_0526,
     ("0.6.1", 5): _FEATURES_0601,
     ("0.6.3", 5): _FEATURES_0601,
+    ("0.6.4", 5): _FEATURES_0601 | {"magi2"},
 }
 
 

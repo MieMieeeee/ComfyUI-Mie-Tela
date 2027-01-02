@@ -2,13 +2,13 @@
 
 <img align="right" src="assets/icon.png" alt="ComfyUI-Mie-Tela 图标" width="96">
 
-[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.6.1 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1)
+[Tela 官方项目](https://github.com/sfumato-ai/tela) · [Tela v0.6.4 发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.4)
 
-**插件版本 0.29.2** · 2027-01-01
+**插件版本 0.30.0** · 2027-01-02
 
 [English](README.md) | [简体中文](README_CN.md)
 
-**快速导航**　[视频教程](#视频教程) · [功能介绍](#核心功能) · [效果展示](#实测作品) · [模型配置](#h3-视频模型配置) · [工作流入门](#从哪份工作流开始) · [更新历史](#更新历史) · [常见问题](#常见问题)
+**快速导航**　[视频教程](#视频教程) · [功能介绍](#核心功能) · [效果展示](#实测作品) · [模型配置](#h3-视频模型配置) · [工作流入门](#从哪份工作流开始) · [更新历史](#更新历史) · [常见问题](#常见问题) · [MAGI-2](#magi-2)
 
 **安装与更新**　[Windows](#windows-安装) · [Linux](#linux-安装) · [FFmpeg](#检查和安装-ffmpeg) · [更新 Tela](#更新-tela) · [模型文件位置](#模型文件)
 
@@ -18,9 +18,9 @@
 
 在 ComfyUI 中使用 Tela 官方运行时生成有声视频、编辑图片、替换视频角色，或放大已有图片和视频。
 
-**Windows 和 Linux 推荐 [Tela v0.6.1](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1)**（默认 cu128，可选 cu134）。新安装和 **Update Tela** 均使用这个推荐版本。更新插件会保留已安装的运行时。
+**Windows 和 Linux 推荐 [Tela v0.6.4](https://github.com/sfumato-ai/tela/releases/tag/v0.6.4)**（默认 cu128，可选 cu134）。新安装和 **Update Tela** 均使用这个推荐版本。更新插件会保留已安装的运行时。
 
-**已有用户**可以在 **Tela Check Runtime → Update Tela** 升级。[Tela v0.6.3](https://github.com/sfumato-ai/tela/releases/tag/v0.6.3) 可按需安装：下载官方包后用 **Update Tela → Import archive** 导入。普通更新不会安装它，也不会替换已选用的 v0.6.3。如果 v0.6.1 在 VRAM Budget 为 `auto` 时解码显存不足，可以试用该版。提示词中的 `##`、`###`，以及行首的 `#create` 等少数写法，在该版中的分词与 v0.6.1 不同，同一种子的结果会变。多数 # 标签不受影响。v0.5.26 仍可手动安装，部分 32 GB 机器使用该版时曾在采样结束后遇到[系统内存检查失败](https://github.com/sfumato-ai/tela/issues/497)。v0.6.1 已在 Windows 和 WSL2（45.84 GiB 内存）上用默认 One Shot 完成 498 帧原生放大，未验证 32 GB 实机。需要复现旧结果时可继续使用原运行时。[支持版本](runtime_release.json)
+**升级提示**　已有用户通过 **Tela Check Runtime → Update Tela** 升级。旧工作流无需改线。从 v0.6.1 升级时请注意，v0.6.3 引入的[分词器变更](https://github.com/sfumato-ai/tela/pull/620)在 v0.6.4 中沿用。读取内置 Qwen2 分词表时，Tela 会[跳过以 # 开头的合并规则](https://github.com/sfumato-ai/tela/issues/629)。由 Tela 用该分词表编码的提示词中，`##`、`###` 或行首的 `#create` 等写法可能产生不同的 token，同一种子也可能得到不同结果。独立二采和 Replay 中由 ComfyUI 编码的文本不受这项分词变化影响。需要复现旧结果时，保留原运行时，或用 **Restore Previous Version** 回滚。[支持版本](runtime_release.json)
 
 ## 视频教程
 
@@ -33,6 +33,13 @@
 
 ## 更新历史
 
+### 0.30.0 更新 · Tela v0.6.4 与 MAGI-2
+
+新增 [MAGI-2](#magi-2) 有声视频生成，支持文生视频、首帧生成和参考图生成。[示例工作流](example_workflows/Tela%20MAGI-2%20Video.json)使用 Euler 16 步。首次安装和常规更新推荐 v0.6.4。已安装的运行时保持原版本，升级前请阅读上方的分词兼容说明。
+
+<details>
+<summary>历史更新记录 · 0.29.2 至 0.18.0</summary>
+
 ### 0.29.2 更新 · 多行模型列表刷新与跨系统路径兼容
 
 - **Tela Add LoRA** 和 **Tela RefMod Options** 按 **R** 后会刷新每一行的文件列表，子图中的新增行也会同步刷新，已选文件保持不变。
@@ -40,9 +47,6 @@
 - [H3 Canvas 使用说明](#用-h3-canvas-局部重绘)补充了减轻遮罩边缘变色的方法，清理说明也明确了会保留哪些运行时版本。
 
 更新插件后请重启 ComfyUI 并刷新浏览器。旧工作流无需修改，推荐运行时仍为 Tela v0.6.1。感谢 [chobitsnerv](https://github.com/chobitsnerv) 提交 PR #113 和 #114。
-
-<details>
-<summary>历史更新记录 · 0.29.1 至 0.18.0</summary>
 
 ### 0.29.1 更新 · 独立选卡、多卡诊断与可选的 Tela v0.6.3
 
@@ -437,7 +441,7 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 
 **单段视频放大**
 
-打开 [Tela Pika Native Upscale V2（推荐 4+2）](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，在 **Tela Native Upscale Settings** 切换下表前四种模式即可。主采样器保持 `empty latent` 和 `denoise = 1`。原生放大需要 Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 或 v0.6.3，两个阶段共用主模型和 LoRA。
+打开 [Tela Pika Native Upscale V2（推荐 4+2）](example_workflows/Tela%20Pika%20Native%20Upscale%20V2.json)，在 **Tela Native Upscale Settings** 切换下表前四种模式即可。主采样器保持 `empty latent` 和 `denoise = 1`。原生放大需要 Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 或 v0.6.4，两个阶段共用主模型和 LoRA。
 
 | 目标 | 模式或工作流 | 关键设置 |
 | --- | --- | --- |
@@ -470,6 +474,22 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 | 参考图生成新场景 | [H3 Image Reference](example_workflows/Tela%20H3%20Image%20Reference.json) | 加载上面的人像，用描述性提示词让画中人在陶艺工作室端起茶杯。 |
 | 按指令编辑图片 | [H3 Image Edit](example_workflows/Tela%20H3%20Image%20Edit.json) | 加载原图，用 `<Picture 1>` 指代它。示例把蓝色茶壶改成亮红色。 |
 
+### MAGI-2
+
+[打开 MAGI-2 有声视频示例](example_workflows/Tela%20MAGI-2%20Video.json) · [官方提示词指南](https://github.com/sfumato-ai/tela/blob/v0.6.4/docs/MAGI2_PROMPT_GUIDE.md)
+
+使用 **Tela v0.6.4**。将 **Tela MAGI-2 Options → Tela Runtime Settings → Tela Preview Settings → Tela MAGI-2 Video → Save Video** 串联。文生视频直接填写提示词，图生视频连接 `first_frame`，视觉参考接 `Reference Pictures`。选用能处理图片的文本编码器。时长按秒填写，帧率可选 25 或 12.5。输出是带音轨的 VIDEO，不套用 H3 帧数公式。打开 **Live Preview** 可查看每步的原生预览，帧数、长边、刷新间隔与播放帧率可调。Decoder 选项只影响 H3。
+
+| 模型目录 | 在 MAGI-2 Options 中选择 |
+|---|---|
+| `diffusion_models` | [EXL3 2.5](https://huggingface.co/sfumato-ai/MAGI-2-UD-EXL3-2.5) 的 `model.safetensors.index.json`，同目录保留所有分片和 `config.json`。另选 `audio_latent_stats.safetensors`。 |
+| `text_encoders` | Qwen3.5-27B 权重和配套的 `tokenizer.json`。分片编码器也选索引。 |
+| `vae` | Wan 2.2 视频 VAE、Turbo-VAED 解码器、44.1 kHz EAR-VAE。后两者可能都叫 `model.safetensors`，请分目录存放。 |
+
+示例使用 **540p、2 秒、Euler 16 步**。官方指南中的 4–6 步搭配 DMD2 加速 LoRA。使用 `first_frame` 时，选一张想让它动起来的画面。要保留角色、换一个场景，接 **Reference Pictures**，在提示词里用 `figure_1` 指明第一张图要保留的特征。
+
+测试机为 RTX 5080 16 GB、约 94 GiB 系统内存及 NVMe SSD，工作流设置 11 GB 显存、56 GB 内存预算。模型与配套文件约 189 GB，另需 Wan VAE。权重会从内存和磁盘分批加载，16 GB 显存不能单独保证运行。每次生成启动独立 CLI 进程，无法复用 H3 常驻模型。
+
 ### 更多模型与独立超分
 
 **V2 接线**　以文生图为例，连接 **Tela Runtime Settings → Tela Ideogram Options → Tela Ideogram Image V2 → Save Image**。前两段线都是 `options`，最后一段是 `IMAGE`。Runtime Settings 可省略，也可以放在模型选项后面。同一套运行设置可以分给多个分支，每个分支使用一种模型选项。串联多个模型选项时，最后一个生效。
@@ -485,7 +505,7 @@ YOLO 示例用 `has_face` 在全片无有效人脸时直接输出原画。可选
 
 Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使用 H3 的常驻策略、TileShare、采样预览或原生潜空间放大，V9 上切换到此类任务会释放目标显卡上空闲的 H3 常驻进程（开启 Keep ComfyUI Models 且预算为显式数值时改为 park，进程及其主机内存保留，见模型驻留）。H3 Image V2 则在 Model Residency 允许时使用 H3 常驻进程渲染。没有常驻进程时（Release After Run 且无运行中的进程、不支持常驻的环境），关闭预览的渲染沿用 `tela render`，开启 Live Preview 仍走一次性原生进程；旧版 Tela Image 节点始终使用 CLI。视频输出文件保留给下游和缓存使用，临时输入会清理。旧单节点工作流可继续加载。
 
-下面的示例默认使用 Tela **v0.6.1**。升级插件后重启 ComfyUI，旧 H3 工作流保留原有接线。使用旧运行时的用户可以在 **Tela Check Runtime → Update Tela** 更新。模型需要单独下载，请遵循各模型的访问和许可条件。示例中的图片、视频文件名是占位符，运行前用加载节点选择自己的素材。
+下面的示例默认使用 Tela **v0.6.4**。升级插件后重启 ComfyUI，旧 H3 工作流保留原有接线。使用旧运行时的用户可以在 **Tela Check Runtime → Update Tela** 更新。模型需要单独下载，请遵循各模型的访问和许可条件。示例中的图片、视频文件名是占位符，运行前用加载节点选择自己的素材。
 
 | 目标 | 示例 | 设置 |
 | --- | --- | --- |
@@ -538,9 +558,9 @@ Ideogram、放大器和 Viggle 每次单独启动 Tela 命令行进程，不使�
 | **参考视频的像素面积和 Prompt Only** | 一采和二采。在 **Tela Ref2VA References V2** 的高级选项里，**Video Megapixels** 设定全部视频的面积，**Video N Megapixels** 和 **Video N Prompt Only** 只作用于其中一段。 | 像素面积：一采需要 v0.5.1 或更新的已验收版本（ABI 4 或 5）。Prompt Only 需要 v0.5.20 或更新版本 |
 | **加速 LoRA 与 AV Latent 二阶段放大** | 支持 Pika 六步和多 LoRA 独立调权重。`auto` 按主模型选择 `fold` 或 `branch`。放大一采视频 latent，同时把一采音频带入二采。 | 所有已验收版本 |
 | **[主机内存与性能提示](#主机内存与性能提示)** | V2 可预加载文本编码器和 VAE、设置系统内存预算。采样日志提示权重映射、文本编码器换出和 LoRA 性能。 | 预加载支持所有已验收版本。自定义 RAM 预算需要 v0.5.16 或更新的已适配版本。 |
-| **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 和 v0.6.3 |
-| **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 和 v0.6.3 单次渲染，v0.5.19 分两次渲染 |
-| **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片、H3 Image V2 连续出图或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 或 v0.6.3（ABI 5）及兼容的 ComfyUI 显存管理 |
+| **原生放大** | FL2VA / Ref2VA V2 从 `empty latent` 起步。使用 H3 3D-Conv 放大，前后共用模型和 LoRA。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 和 v0.6.4 |
+| **[Segment Sampler 音画续接](SEGMENT_API.md)** | 连接上一段 AV Latent，选择 `audio_video`，一次渲染续接画面与声音。动态遮罩或独立的续接模型仍先生成音轨。 | v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 和 v0.6.4 单次渲染，v0.5.19 分两次渲染 |
+| **[模型常驻](#模型驻留)** | 模型配置相同且显存充足时，连续出片、H3 Image V2 连续出图或从一采切到二采都能复用已加载的权重。ComfyUI 需要显存时，Tela 会让出空间。驻留策略随工作流保存。 | v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 或 v0.6.4（ABI 5）及兼容的 ComfyUI 显存管理 |
 | **采样器、调度器与自定义 `SIGMAS`** | V2 和 Segment Sampler 可直接选 Tela 的任一采样器或 `pika_6` 预设。多窗运行时，`res_multistep`、`er_sde` 和 `dpmpp` 系列选 `pin`。 | `euler`、`lcm`、`piflow` 和 `pika_6`：所有已验收版本。`res_2s`：v0.5.19 或更新版本。其余：v0.5.8 或更新版本（ABI 5） |
 | **显存预算与 Spark-H3 注意力优化** | 用于一采和二采。显存预算默认 `auto`，V2 可选档位，也可选 `Custom` 设为 7230 MB。 | 所有已验收版本 |
 | **[性能与精度调优](#性能与精度调优)** | 所有带 `options` 的渲染节点。Reference Tokens 在二采不起作用。 | 所有已验收版本。需要更新版本的取值见表中说明 |
@@ -653,7 +673,7 @@ RefMod 保存参考素材的潜空间数据。正向提示词仍负责指定角�
 
 分段二采时，把上一段**二采完成的 Video Latent** 接到 **previous**，把当前段**一采放大后的 AV Latent** 接到 **target_av**。打开 **keep_target_video**，将输出接入 FL2VA 或 Ref2VA 采样器，选择 `input latent`。二采会锁住重叠部分，其余帧从一采放大的画面继续细化。拼接时裁掉重复的历史，再统一解码。
 
-要让视频 VAE 在接点两侧都看到前后画面，可以先拼视频 latent 再统一解码。保留 A 段全部 latent，用 **LatentCut** 沿 `t` 轴去掉 B 段已重叠的开头，用 **LatentConcat** 沿 `t` 轴追加新部分，后面的段按同样方式追加。历史为 N 个像素帧时，跳过 `2 + 5 × ((N − 5) / 17)` 个 latent 时间步。例如 22 帧对应 7 步。最后用 **VAE Decode** 解码整条时间轴，配上 **Tela Join H3 Segments** 拼好的音轨。使用 Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 和 v0.6.3 的 INT8 权重时，原生一采可选 INT8 ConvRot 视频 VAE，续写和最终解码可单独选择 ComfyUI 支持的 FP16 视频 VAE。
+要让视频 VAE 在接点两侧都看到前后画面，可以先拼视频 latent 再统一解码。保留 A 段全部 latent，用 **LatentCut** 沿 `t` 轴去掉 B 段已重叠的开头，用 **LatentConcat** 沿 `t` 轴追加新部分，后面的段按同样方式追加。历史为 N 个像素帧时，跳过 `2 + 5 × ((N − 5) / 17)` 个 latent 时间步。例如 22 帧对应 7 步。最后用 **VAE Decode** 解码整条时间轴，配上 **Tela Join H3 Segments** 拼好的音轨。使用 Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 和 v0.6.4 的 INT8 权重时，原生一采可选 INT8 ConvRot 视频 VAE，续写和最终解码可单独选择 ComfyUI 支持的 FP16 视频 VAE。
 
 ## 什么时候用 Tela Segment Sampler 🐑
 
@@ -663,11 +683,11 @@ RefMod 保存参考素材的潜空间数据。正向提示词仍负责指定角�
 
 [打开两段续接示例「屋顶追蝶」](example_workflows/Tela%20Segment%20Sampler.json)。无需外部素材。选好本机模型和 8 步 LoRA，使用 FP16 视频 VAE 解码。两个 FL2VA 采样器各生成 124 帧，A 的 `av_latent` 接到 B 的 `previous`。左侧的整数同时控制 B 继承的帧数和 **Tela Join H3 Segments** 裁掉的帧数。默认 22 帧，输出 226 帧、24 fps 的 MP4，约 9.42 秒。可改为 5、39 等有效值。
 
-**只续画面。** B 段默认使用 `video_only`。把 A 的视频或 AV latent 接到 B 的 `previous`。使用 Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 和 v0.6.3、共用模型、漂移控制为 `off` 或 `anchor` 且不接 Keep Audio 时，B 自动用一次渲染续画面并生成新声音。重叠区使用 Audio VAE 编码的静音，拼接时仍需裁掉。对白按新增帧数安排。
+**只续画面。** B 段默认使用 `video_only`。把 A 的视频或 AV latent 接到 B 的 `previous`。使用 Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 和 v0.6.4、共用模型、漂移控制为 `off` 或 `anchor` 且不接 Keep Audio 时，B 自动用一次渲染续画面并生成新声音。重叠区使用 Audio VAE 编码的静音，拼接时仍需裁掉。对白按新增帧数安排。
 
 旧工作流无需改线。旧运行时、不同的续接模型或 Keep Audio 仍会先准备固定音轨再续画面，动态遮罩仍逐步回放。普通续接的生成方式已改变，即使种子相同，重新生成的音画也可能与旧版不同。
 
-**音画续接**。把 A 的 `av_latent` 接到 B 的 `previous`，选择 `audio_video`，建议先试 39 帧（1.625 秒）。Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 和 v0.6.3 在一次渲染中保留重叠区的音视频 latent，并一起生成后续音画。`audio_only` 仅继承声音。两者都需要 A 的 AV，不接 Keep Audio。重叠区 latent 一致仍可能听到接缝，建议回听对白和音乐。二采沿用本段一采音轨。
+**音画续接**。把 A 的 `av_latent` 接到 B 的 `previous`，选择 `audio_video`，建议先试 39 帧（1.625 秒）。Tela v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 和 v0.6.4 在一次渲染中保留重叠区的音视频 latent，并一起生成后续音画。`audio_only` 仅继承声音。两者都需要 A 的 AV，不接 Keep Audio。重叠区 latent 一致仍可能听到接缝，建议回听对白和音乐。二采沿用本段一采音轨。
 
 **Ref2VA 角色音色。** 有参考图片或视频时，单次续接可接多段声样，通过 V2 参考节点最多 16 段，`audio_only` 也支持。音画续接建议共用一套模型配置。即使 `continuation_model` 只更换视频 VAE，也会触发分开采样。成片解码仍可单独选 VAE。v0.5.19、独立续接模型或动态遮罩使用固定音轨继承声音，这时不能再接独立声样。
 
@@ -802,7 +822,7 @@ Windows cu134 另测了 FL2VA 的 **TAEH3 Native** 单帧与四帧动画预览�
 
 默认情况下，每次 Tela 任务前都会卸载目标显卡上的 ComfyUI 模型，任务后 ComfyUI 再重新加载自己的 VAE 或文本编码器。设置了显式 **VRAM Budget** 时，可在 **Tela Runtime Settings** 的高级选项开启 **Keep ComfyUI Models**，只释放该预算加 2 GiB 余量：能与 Tela 共存的 ComfyUI 模型继续驻留。ComfyUI 先卸载自己的模型；仍然不足时（例如运行 Ideogram 等命令行节点），空闲的 H3 常驻进程才改为 park 而不是关闭。已 park 的常驻进程仍保留进程和转存到主机内存的权重，主机内存需同时容纳它和命令行进程；主机内存紧张时请选择 Release After Run。常驻进程处于热状态时，插件只请求 ComfyUI 释放 2 GiB 余量：进程仍保留权重，且本次任务要么除逐次渲染输入（首尾帧、RefMod、pins）外引擎选项完全相同，要么是两阶段采样器在同一 checkpoint、LoRA、显存 / 内存预算和 Text Refiner Residency 上的精修阶段。park、上一次任务开了 One Shot、更换 checkpoint / LoRA / 预算 / Text Refiner Residency，或在精修阶段之后再做生成（此时 Tela 要重新加载文本编码器和 VAE）都会重新请求完整预算（GPU 行为待实测）。Text Refiner Residency 选 host 时只作用于生成阶段，因此带该设置的两阶段工作流在精修阶段总是请求完整预算。预算为 `auto`、V1 节点，以及仍然完整卸载的 Create RefMod 不受此开关影响。H3 Image V2 在常驻进程、一次性进程和命令行回退三条路径上都遵循该开关。请选择足够覆盖任务的预算；开启后如果 Tela 报显存不足，请调高预算或关闭该开关。
 
-使用 Tela v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1 或 v0.6.3，且启用兼容的 ComfyUI 显存管理时，默认选项 **Automatic（自动）** 会在显存允许时保留视频采样和 H3 Image V2 的进程与模型。没有接 Tela Runtime Settings 的 H3 Image V2 工作流同样如此，出图后常驻进程和权重继续保留；要恢复以前每张图单独启动进程的方式，请串入 Tela Runtime Settings 并把 Model Residency 设为 Release After Run。**Release After Run（运行后释放）** 在每次采样结束时关闭进程。旧工作流中的 `Follow Server Default` 现在按 Automatic 执行。以前设置了 `MIE_TELA_RESIDENCY=release` 的用户，请在工作流中选择 Release After Run。
+使用 Tela v0.5.19、v0.5.20、v0.5.22、v0.5.23、v0.5.24、v0.5.25、v0.5.26、v0.6.1、v0.6.3 或 v0.6.4，且启用兼容的 ComfyUI 显存管理时，默认选项 **Automatic（自动）** 会在显存允许时保留视频采样和 H3 Image V2 的进程与模型。没有接 Tela Runtime Settings 的 H3 Image V2 工作流同样如此，出图后常驻进程和权重继续保留；要恢复以前每张图单独启动进程的方式，请串入 Tela Runtime Settings 并把 Model Residency 设为 Release After Run。**Release After Run（运行后释放）** 在每次采样结束时关闭进程。旧工作流中的 `Follow Server Default` 现在按 Automatic 执行。以前设置了 `MIE_TELA_RESIDENCY=release` 的用户，请在工作流中选择 Release After Run。
 
 所选的模型文件大小或修改时间变化时，常驻进程会自动重启，例如重新训练 LoRA 并保存为同一个文件名之后。工作流没有任何改动时，ComfyUI 仍会直接返回缓存的结果，请同时更换种子。
 
@@ -880,7 +900,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 ## Windows 安装
 
 1. 在 **Mie V9 启动器**或 **ComfyUI Manager** 里通过 Git URL 安装 [MieMieeeee/ComfyUI-Mie-Tela](https://github.com/MieMieeeee/ComfyUI-Mie-Tela.git)。管理器会执行插件的安装脚本。部分 Manager 设置会等到下次启动 ComfyUI 时执行。
-2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.6.1（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
+2. 安装器会下载并校验已验收的 Windows x64 官方包，目前为 **v0.6.4（cu128）**。运行时按版本保存在插件内的 `.runtime/`。
 3. 启动 ComfyUI，添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。节点在当前 ComfyUI 服务器上检查运行时文件，并试启动 Tela 验证 CUDA。缺少运行时时，打开 **Update Tela** 查看下载链接和安装指引。显示 **Runtime ready** 后，导入示例工作流并选择模型和参考素材。
 
 手工安装时，把仓库克隆到 `ComfyUI/custom_nodes`，再用 ComfyUI 自带的 Python 在插件目录执行 `python install.py`。以下命令适用于标准 Windows 便携版，请在插件目录执行。
@@ -893,14 +913,14 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 **GitHub 镜像**　启动 ComfyUI 前设置环境变量 `GITHUB_ENDPOINT`，例如 `https://gh-proxy.com/https://github.com`，Tela 和 FFmpeg 就会先从该镜像下载。镜像失败或文件不符时，插件改从 GitHub 重新下载。ComfyUI 日志会显示实际使用的服务器。ComfyUI-Manager 也读取这个变量，启动器可能已经设置。地址须以 `https://` 开头。镜像只是速度慢时不会自动切换。用 **Update Tela** 下载时，点击 **Cancel download（取消下载）** 即可停止。**Install FFmpeg** 和首次安装没有这个按钮，请直接关闭 ComfyUI 的控制台窗口。然后去掉该变量，重新启动 ComfyUI。也可以用 `HTTPS_PROXY` 设置 HTTP 代理。
 
-1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版；上游同时提供 `tela-windows-x86_64-cu128.zip`，两种文件名插件都能识别。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.6.1 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+1. 如果 Python 提示 TLS 证书错误或下载卡住，结束当前安装任务，下载当前插件支持的 `tela-windows-x86_64.zip`。文件名无 CUDA 后缀的归档就是 cu128 版；上游同时提供 `tela-windows-x86_64-cu128.zip`，两种文件名插件都能识别。夸克网盘会持续更新 Windows 和 Linux 的离线包。 [Tela v0.6.4 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.4) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 2. 保持 ZIP 原样，放到**插件根目录**，和 `install.py` 同级。之前的下载半成品无需手动清理。
-3. 重启 ComfyUI。首次离线安装推荐用 **v0.6.1 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
+3. 重启 ComfyUI。首次离线安装推荐用 **v0.6.4 cu128** 和上面的原始文件名。启动时按 SHA-256 识别清单中的包，已有可用的托管版本时会保留当前版本。已有安装要升级或切换到 cu134，请用 **Tela Check Runtime 🐑 → Update Tela**。
 
 ## Linux 安装
 
 1. 通过 **ComfyUI Manager** 安装插件，或将仓库克隆到 `ComfyUI/custom_nodes`。手动安装时，激活 ComfyUI 使用的 Python 环境，再在插件目录执行 `python install.py`。
-2. 首次安装会下载并校验 **Tela v0.6.1（cu128）**。离线安装时，将 v0.6.1 的 `tela-linux-x86_64.tar.gz`（或 `tela-linux-x86_64-cu128.tar.gz`）完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.6.1 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
+2. 首次安装会下载并校验 **Tela v0.6.4（cu128）**。离线安装时，将 v0.6.4 的 `tela-linux-x86_64.tar.gz`（或 `tela-linux-x86_64-cu128.tar.gz`）完整归档放到 `install.py` 同级目录，然后重启 ComfyUI。若 Python 环境下载时报 TLS 证书错误，也可按这个步骤离线安装。 [Tela v0.6.4 官方发布页](https://github.com/sfumato-ai/tela/releases/tag/v0.6.4) · [夸克网盘离线包](https://pan.quark.cn/s/bdd6b7526ce2)
 3. 添加 **Tela Check Runtime 🐑**，点击 **Check Runtime**。确认 CUDA 初始化成功后，再运行工作流。
 
 ### 使用本地运行时
@@ -914,7 +934,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 无桌面环境或 Linux 缺少 Tk 时，在启动 ComfyUI 前设置 `TELA_EXECUTABLE` 指向可执行文件。这个环境变量优先于按钮选择。手动指定期间请自行更新运行时。
 
-**ARM64 等架构仅支持尝试手动指定**。需要 Windows 或 Linux 下与本机 Python 进程架构匹配的原生库，以及清单认可的 Tela 版本和 ABI。自动安装仅提供 x86_64 包。ARM64 尚未实机验证。Windows 版 0.5.25、0.5.26、0.6.1 和 0.6.3 只需 `tela.dll` 作为 H3 引擎库，无需另找 `h3.dll`。
+**ARM64 等架构仅支持尝试手动指定**。需要 Windows 或 Linux 下与本机 Python 进程架构匹配的原生库，以及清单认可的 Tela 版本和 ABI。自动安装仅提供 x86_64 包。ARM64 尚未实机验证。Windows 版 0.5.25、0.5.26、0.6.1、0.6.3 和 0.6.4 只需 `tela.dll` 作为 H3 引擎库，无需另找 `h3.dll`。
 
 ## 检查和安装 FFmpeg
 
@@ -935,7 +955,7 @@ ComfyUI 的「卸载所有模型和缓存」也会释放 Tela，当前工作流�
 
 Tela 从 v0.5.2 起更换了上游运行时许可，使用时请查看对应版本的条款。[Tela v0.5.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.1/LICENSE) · [Tela v0.5.8 BSL 1.1 许可](https://github.com/sfumato-ai/tela/blob/v0.5.8/LICENSE)
 
-Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install / update**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.6.1)
+Windows 和 Linux 都可以通过 **Update Tela** 选择 CUDA 构建，默认沿用当前构建。首次安装使用 cu128。选择 cu134 需要 NVIDIA 驱动支持 CUDA 13.0 或以上（R580+）。插件会在下载前检测驱动，并在启用新运行时前验证 CUDA 能否初始化。离线更新 cu134 时，把对应平台的归档（`tela-windows-x86_64-cu134.zip` 或 `tela-linux-x86_64-cu134.tar.gz`）放到插件根目录，选择 cu134 后点 **Install / update**。 [官方安装包和驱动要求](https://github.com/sfumato-ai/tela/releases/tag/v0.6.4)
 
 在 **Tela Check Runtime 🐑** 节点点 **Update Tela**，或在插件目录运行 `python install.py --update`，即可安装当前插件清单里对应平台和 CUDA 构建的推荐版本。ComfyUI Manager 日常更新插件时沿用当前仍在清单里的 Tela。切换运行时后，同一工作流会重新采样，固定种子的生成结果也可能变化。
 

@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-mie-tela"
-version = "0.29.2"
-description = "Generate and edit images and videos with MiniMax H3, FastH3 Omni, Ideogram 4.6 and Viggle Remake in ComfyUI. Use Tela for audio and video continuation, two-stage refinement and RefVSR, RelayVSR or SeedVR2 upscaling."
+version = "0.30.0"
+description = "Generate videos with sound using MAGI-2 or MiniMax H3 in ComfyUI. Use FastH3 Omni, Ideogram 4.6, Viggle Remake, audio and video continuation, two-stage refinement and RefVSR, RelayVSR or SeedVR2 upscaling."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

@@ -25,9 +25,9 @@ logger = logging.getLogger(__name__)
 SELECT = "Choose a model"
 
 
-def runtime_args(settings, *, h3=False, work=None, frames=None):
+def runtime_args(settings, *, h3=False, work=None, frames=None, magi2=False):
     """Translate the connected settings into CLI arguments. VRAM is resolved by the caller."""
-    opts = runtime_values(settings, h3=h3, frames=frames)
+    opts = runtime_values(settings, h3=h3, frames=frames, magi2=magi2)
     if "prompt-neg" in opts:
         path = work / "negative.txt"
         path.write_text(opts["prompt-neg"], encoding="utf-8")
@@ -35,7 +35,7 @@ def runtime_args(settings, *, h3=False, work=None, frames=None):
     return [value for key, val in option_items(opts) for value in ("--" + key, str(val))]
 
 
-def runtime_values(settings, *, h3=False, frames=None):
+def runtime_values(settings, *, h3=False, frames=None, magi2=False):
     if not settings:
         return {}
     if settings.get("native_upscale"):
@@ -62,12 +62,12 @@ def runtime_values(settings, *, h3=False, frames=None):
     if limit is not None:
         opts["gpu-limit"] = str(limit)
     if settings.get("prefix_noise_aug"):
-        if not h3:
+        if not (h3 or magi2):
             raise ValueError("Tela Prefix Noise Options requires an H3 render.")
         require_prefix_noise(find_executable())
         opts["prefix-noise-aug"] = f"{settings['prefix_noise_aug']:.9g}"
     if "cfg" in settings:
-        if not h3:
+        if not (h3 or magi2):
             raise ValueError("Tela Guidance Settings requires an H3 render.")
         opts["cfg"] = str(settings["cfg"])
         if settings.get("negative_prompt"):
@@ -75,11 +75,11 @@ def runtime_values(settings, *, h3=False, frames=None):
         for key, default in (("guidance", "linear"), ("slg", "off")):
             if settings.get(key) and settings[key] != default:
                 opts[key] = settings[key]
-    if h3:
+    if h3 or magi2:
         spark = ATTENTION_MODES[settings.get("attention_mode", "default")]
         if spark is not None:
             opts["spark"] = spark
-        if settings.get("refiner_residency", "auto") != "auto":
+        if h3 and settings.get("refiner_residency", "auto") != "auto":
             opts["refiner-residency"] = settings["refiner_residency"]
     # Tela Tuning Settings. Which model takes which option is up to Tela.
     opts.update(tuning_options(**{key: settings[key] for key in TUNING_KEYS if key in settings}))
@@ -150,7 +150,7 @@ def cli_handoff(settings, budget):
                 **device_handoff((settings or {}).get("gpu_device")))
 
 
-def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False, device=None):
+def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False, device=None, poll_preview=None):
     """Keep the diagnostic log. Only successful video outputs outlive their caller.
 
     vram_budget is the job's own --vram-budget text; with keep_comfy_models it bounds how much
@@ -165,8 +165,15 @@ def run_cli(task, build, name, *, vram_budget=None, keep_comfy_models=False, dev
         command[i] = spectral_wire_options({"spectral": command[i]}, executable)["spectral"]
     prepare_vram_for_subprocess(model_management, vram_budget=vram_budget, keep_comfy_models=keep_comfy_models, **target)
     try:
-        run_output_process(command, output, model_management.throw_exception_if_processing_interrupted,
+        def check():
+            model_management.throw_exception_if_processing_interrupted()
+            if poll_preview:
+                poll_preview()
+
+        run_output_process(command, output, check,
                            name, cwd=task, env=tela_subprocess_env(executable))
+        if poll_preview:
+            poll_preview(final=True)
     except BaseException:
         output.unlink(missing_ok=True)
         raise

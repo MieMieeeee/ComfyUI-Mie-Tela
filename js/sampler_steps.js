@@ -4,13 +4,15 @@ import { api } from "../../scripts/api.js";
 const SAMPLERS = new Set(["MieTelaFL2VASampler", "MieTelaRef2VASampler"]);
 const V2_SAMPLERS = new Set(["MieTelaFL2VASamplerV2", "MieTelaRef2VASamplerV2", "MieTelaSegmentSamplerV1"]);
 const TELA_WEIGHT_NODES = new Set([
+    "MieTelaMagi2Options",
     "MieTelaIdeogramImage", "MieTelaViggleRemake", "MieTelaCreateRefMod",
     "MieTelaIdeogramOptions", "MieTelaViggleOptions", "MieTelaH3ImageOptions",
     ...SAMPLERS, "MieTelaH3Sampler", "MieTelaPikaLatent", "MieTelaRefineLatent",
     "MieTelaRender", "MieTelaAddLoRA", "MieTelaRefModOptions", "MieTelaH3Models", "MieTelaImage", "MieTelaRefVSRSettings",
     "MieTelaNativeUpscaleSettings", "MieTelaControlNetSettings",
 ]);
-const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "plato_key", "video_vae", "audio_vae", "image_vae", "vae", "lora", "refmod", "upscale_model", "model"]);
+const TELA_WEIGHTS = new Set(["checkpoint", "text_encoder", "plato_key", "video_vae", "audio_vae", "image_vae",
+    "tokenizer", "turbo_vae", "audio_latent_stats", "vae", "lora", "refmod", "upscale_model", "model"]);
 const PREVIEW_CONTROLS = ["preview_interval", "preview_size", "preview_frames", "preview_fps", "preview_decoder"];
 const previewPanels = new WeakMap();
 const canonicalPath = (value) => value.replaceAll(String.fromCharCode(92), "/");
@@ -51,7 +53,7 @@ app.registerExtension({
         });
         api.addEventListener("mie_tela_live_preview", ({ detail }) => {
             const node = previewNode(detail.node_id);
-            if (node?.type !== "MieTelaImageV2" && !V2_SAMPLERS.has(node?.type) &&
+            if (node?.type !== "MieTelaImageV2" && node?.type !== "MieTelaMagi2Video" && !V2_SAMPLERS.has(node?.type) &&
                 (!SAMPLERS.has(node?.type) || !node.widgets?.find(w => w.name === "live_preview")?.value)) return;
             if (detail.mime !== "image/webp" && detail.mime !== "image/jpeg") return;
             let panel = previewPanels.get(node);

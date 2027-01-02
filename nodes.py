@@ -26,6 +26,10 @@ SAMPLER_MODEL_FIELDS = {
     "video_vae": "vae", "audio_vae": "vae",
 }
 TELA_MODEL_FIELDS = {
+    "MieTelaMagi2Options": {
+        "checkpoint": "mie_magi_dit", "text_encoder": "mie_magi_text", "tokenizer": "mie_magi_text",
+        "video_vae": "vae", "turbo_vae": "vae", "audio_vae": "vae", "audio_latent_stats": "diffusion_models",
+    },
     "MieTelaIdeogramImage": {"checkpoint": "diffusion_models", "text_encoder": "text_encoders", "vae": "vae"},
     "MieTelaViggleRemake": SAMPLER_MODEL_FIELDS,
     "MieTelaFL2VASampler": SAMPLER_MODEL_FIELDS,

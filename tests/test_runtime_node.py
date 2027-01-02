@@ -247,6 +247,7 @@ class RuntimeNodeTest(unittest.TestCase):
             "TelaRuntimeSettingsV2", "TelaUpscalerOptionsV2", "TelaRef2VAFramePinsV2",
             "TelaColorMatch", "TelaH3Soft",
             "TelaFaceDetection", "TelaFaceBlend",
+            "TelaMagi2Options", "TelaMagi2Video",
             "TelaIdeogramImage", "TelaImageUpscaler", "TelaVideoUpscaler", "TelaViggleRemake",
             "TelaIdeogramOptions", "TelaH3ImageOptions", "TelaViggleOptions", "TelaUpscalerOptions",
             "TelaIdeogramImageV2", "TelaH3ImageV2", "TelaViggleRemakeV2", "TelaImageUpscalerV2", "TelaVideoUpscalerV2",

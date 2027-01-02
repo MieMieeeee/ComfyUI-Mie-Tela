@@ -40,7 +40,7 @@ class ManifestTests(unittest.TestCase):
     def test_06x_dual_platform_packages_and_capabilities(self):
         packages = json.loads((ROOT / "runtime_release.json").read_text(encoding="utf-8"))
         for platform in ("linux", "win32"):
-            for version, recommended in (("v0.6.1", True), ("v0.6.3", False)):
+            for version, recommended in (("v0.6.1", True), ("v0.6.3", False), ("v0.6.4", True)):
                 entries = [item for item in packages[platform] if item["version"] == version]
                 self.assertEqual(sorted(map(install.runtime_build, entries)), ["cu128", "cu134"])
                 for entry in entries:
@@ -51,6 +51,7 @@ class ManifestTests(unittest.TestCase):
                     if platform == "linux":
                         self.assertIn("linux-x86_64", entry["directory"])
         self.assertEqual(install.runtime_features("0.6.3", 5), install.runtime_features("0.6.1", 5))
+        self.assertEqual(install.runtime_features("0.6.4", 5), install.runtime_features("0.6.3", 5) | {"magi2"})
         self.assertFalse(install.runtime_features("0.6.2", 5))
         self.assertNotIn("prefix_noise_aug", install.runtime_features("0.5.26", 5))
         self.assertFalse(install.runtime_features("0.6.1", 4))

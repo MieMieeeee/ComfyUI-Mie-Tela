@@ -496,7 +496,8 @@ class TelaPreviewSettings(io.ComfyNode):
     def define_schema(cls):
         return settings_schema("MieTelaPreviewSettings", "Tela Preview Settings", description=(
             "Turn live previews on and set their interval, size, animation and decoder. "
-            "Connect options to a V2 sampler that starts from an empty latent, or to Tela H3 Image V2."
+            "Connect to a V2 sampler starting from empty latent, H3 Image V2 or MAGI-2 Video. "
+            "MAGI-2 uses its own native preview. Decoder choices apply to H3 only."
         ), inputs=[
             io.Boolean.Input("live_preview", display_name="Live Preview", default=False,
                              tooltip="Preview H3 Image V2 or empty-latent video sampling. Stills ignore Frames and Playback FPS."),

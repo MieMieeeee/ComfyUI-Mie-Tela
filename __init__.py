@@ -37,6 +37,7 @@ from .refvsr_node import TelaRefVSRSettings, TelaRefVSRVideo, TelaVideoEncodingO
 from .extend_node import TelaExtendSettings
 from .controlnet_node import TelaControlNetSettings
 from .dub_node import TelaDubVideo
+from .magi2_node import TelaMagi2Options, TelaMagi2Video, register_magi_paths
 
 WEB_DIRECTORY = "./js"
 
@@ -47,6 +48,7 @@ class TelaExtension(ComfyExtension):
 
         register_refmods()
         register_plato_keys()
+        register_magi_paths()
         register_routes()
         server = getattr(PromptServer, "instance", None)
         if server is not None:
@@ -60,6 +62,7 @@ class TelaExtension(ComfyExtension):
                 TelaRender, TelaH3Sampler, TelaPikaLatent, TelaRefineLatent, TelaImage,
                 TelaFL2VASamplerV2, TelaRef2VASamplerV2, TelaH3Models, TelaH3Canvas,
                 TelaFaceDetection, TelaFaceBlend,
+                TelaMagi2Options, TelaMagi2Video,
                 TelaRuntimeSettingsV2, TelaUpscalerOptionsV2, TelaRef2VAFramePinsV2,
                 TelaRuntimeSettings, TelaWindowSettings, TelaPreviewSettings, TelaGuidanceSettings, TelaSpectralSettings,
                 TelaPrefixNoiseOptions,
